@@ -1461,7 +1461,7 @@ export function Sidebar({ open, onClose, onOpenTasks, collapseToIcons = false, w
               >
                 {rail && index > 0 && <SidebarRailSeparator />}
                 {layout.dropLine(id, "before")}
-                {density !== "icons" && !headless && !(workspace && id === BOTS_SECTION_ID && index === 0) && (
+                {density !== "icons" && !headless && (
                   <SidebarSectionHeader
                     name={sectionLabel(id)}
                     line={simple}

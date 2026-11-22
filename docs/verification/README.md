@@ -71,6 +71,7 @@ Use only mapped, tested commands:
 - [Proactive routines and the brief](proactive-routines.md)
 - [Waits: tell me when, with no AI while waiting](waits.md)
 - [A new Cloud's first hour](first-hour.md)
+- [Music: the player, the library and the bot's part in it](music.md)
 - [Chat widgets](widgets.md)
 - [Pages and apps in a room](room-pages.md)
 - [The Inbox on every plan](inbox.md)

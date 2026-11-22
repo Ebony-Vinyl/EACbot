@@ -8,7 +8,7 @@ const ACTIONS = [
   { id: "toggleDesktopLyric", accelerator: "Control+Alt+L" },
   { id: "volumeUp", accelerator: "Control+Alt+Shift+Up" },
   { id: "volumeDown", accelerator: "Control+Alt+Shift+Down" },
-];
+]; 
 
 export const MUSIC_SHORTCUT_UNAVAILABLE = Object.freeze({
   available: false,

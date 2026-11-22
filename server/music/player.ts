@@ -47,6 +47,7 @@ export class PlayerError extends Error {
     this.code = code;
   }
 }
+
 export const MUSIC_CONTROL_ACTIONS = ["play", "pause", "resume", "next", "prev", "seek", "volume", "quality", "repeat", "shuffle", "speed"] as const;
 export type MusicControlAction = (typeof MUSIC_CONTROL_ACTIONS)[number];
 
@@ -551,3 +552,4 @@ export function createPlayer(port: PlayerStatePort, options: PlayerOptions = {})
     },
   };
 }
+

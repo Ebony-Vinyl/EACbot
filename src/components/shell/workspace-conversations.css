@@ -116,7 +116,6 @@
     align-items: center;
     gap: 6px;
     margin-top: 0;
-    min-width: 0;
   }
 
   [data-workspace-sidebar] [data-workspace-connectors] [data-sidebar-footer="simple"] > :last-child > :nth-child(2) {
@@ -134,22 +133,6 @@
     justify-content: center;
     border-radius: 999px;
     background: var(--color-control);
-    color: var(--color-ink-secondary);
-    font-size: 14px;
-    font-weight: 500;
-    line-height: 20px;
-  }
-
-  [data-workspace-sidebar] [data-workspace-connectors] [data-tour="nav-apps"] > span:first-child {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  [data-workspace-sidebar] [data-workspace-connectors] [data-tour="nav-apps"] [data-app-face] {
-    width: 18px;
-    height: 18px;
   }
 
   [data-workspace-sidebar] [data-workspace-connectors] [data-sidebar-account] {

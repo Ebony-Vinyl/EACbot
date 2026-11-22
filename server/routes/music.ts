@@ -49,6 +49,7 @@ export interface MusicRouteDeps {
   connectivity(): Promise<{ online: boolean }>;
   jellyfinImport(libraryId: string): Promise<{ playlistId: string; name: string; albums: number; tracks: number; removed: number }>;
 }
+
 export function createMusicRoutes(deps: MusicRouteDeps): RouteHandler {
   return async ({ req, res, url, path, method, auth, json, readBody }) => {
     if (path !== "/api/music" && !path.startsWith("/api/music/")) return PASS;
@@ -522,3 +523,4 @@ async function resolveTracks(deps: MusicRouteDeps, ids: readonly string[]) {
   }
   return tracks;
 }
+

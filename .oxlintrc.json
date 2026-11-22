@@ -19,5 +19,26 @@
     "release/**",
     "third_party/**",
     "electron/resources/**"
+  ],
+  "overrides": [
+    {
+      "files": ["src/components/music/**/*.ts", "src/components/music/**/*.tsx", "src/lib/music/**/*.ts", "src/lib/music/**/*.tsx"],
+      "excludeFiles": ["src/lib/music/ports.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              "@/components/ui/*",
+              "@/lib/i18n",
+              "@/lib/cn",
+              "@/lib/tts",
+              "@/lib/live-events",
+              "@/state/*"
+            ]
+          }
+        ]
+      }
+    }
   ]
 }
