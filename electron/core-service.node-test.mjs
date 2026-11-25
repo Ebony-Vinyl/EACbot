@@ -10,10 +10,12 @@ import { createCoreService } from "./core-service.mjs";
 test("desktop-owned core authorizes, isolates origins, and recovers after a child restart", async () => {
   const directory = mkdtempSync(join(tmpdir(), "eac-core-desktop-"));
   const children = [];
+  let identities = join(directory, "identities.json");
   const service = createCoreService({
     entry: resolve("core/bootstrap/main.ts"), dataDir: () => directory,
     origin: () => "http://127.0.0.1:5199", source: true,
-    spawn: (entry, args, options) => { const child = fork(entry, args, { ...options, env: { ...options.env, HOME: directory, PATH: directory } }); children.push(child); return child; },
+    identityRegistry: () => identities,
+    spawn: (entry, args, options) => { assert.equal(options.env.EAC_SSH_IDENTITY_REGISTRY, identities); const child = fork(entry, args, { ...options, env: { ...options.env, HOME: directory, PATH: directory } }); children.push(child); return child; },
   });
   try {
     const first = await service.connect();
@@ -37,6 +39,9 @@ test("desktop-owned core authorizes, isolates origins, and recovers after a chil
     assert.notEqual(second.token, first.token);
     assert.equal((await fetch(second.baseUrl + "/agents", { headers: { authorization: `Bearer ${first.token}` } })).status, 401);
     assert.equal((await fetch(second.baseUrl + "/agents", { headers: { authorization: `Bearer ${second.token}` } })).status, 200);
+    identities = join(directory, "replacement-identities.json");
+    const third = await service.connect();
+    assert.notEqual(third.token, second.token);
   } finally {
     const exits = children.filter(child => child.exitCode === null && child.signalCode === null).map(child => once(child, "exit"));
     service.stop(); await Promise.all(exits); rmSync(directory, { recursive: true, force: true });

@@ -287,3 +287,15 @@ describe("EnvironmentStorePort.remove", () => {
     await expect(environments.remove("nope")).rejects.toBeInstanceOf(UnknownEnvironmentError);
   });
 });
+
+it("resolves an identity reference during the HTTP environment connection check", async () => {
+  const { store, port: environments } = port();
+  const created = await environments.create(input());
+  const current = store.require(created.id);
+  await store.update(current.id, current.revision, { identityFileRef: "credential:fixture-key" });
+  const references: string[] = [];
+  const checked = new EnvironmentStorePort({ store, runner: machine().runner, identity: reference => { references.push(reference); return "/fixture/private-key"; } });
+  expect((await checked.check(created.id)).reachable).toBe(true);
+  expect(references).toContain("credential:fixture-key");
+  expect(JSON.stringify(checked.get(created.id))).not.toContain("/fixture/private-key");
+});
