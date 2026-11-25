@@ -2530,6 +2530,7 @@ const localWorkspaceOnly = (channel, handler) => localOnly(channel, workspaceOnl
 const taskCore = createCoreService({
   entry: app.isPackaged ? path.join(process.resourcesPath, "server", "task-core.js") : path.join(__dirname, "..", "core", "bootstrap", "main.ts"),
   dataDir: () => path.join(runningDataDir ?? desktopDataDir(), "task-core"),
+  identityRegistry: () => path.join(runningDataDir ?? desktopDataDir(), "ssh", "identity-files.json"),
   origin: rendererOrigin,
   source: !app.isPackaged,
 });

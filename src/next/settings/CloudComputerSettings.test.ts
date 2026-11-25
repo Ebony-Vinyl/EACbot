@@ -23,6 +23,8 @@ vi.mock("../personal/foundation.ts", () => ({
   actionFailureMessage: (error: unknown) => (error instanceof Error ? error.message : "请求失败"),
 }));
 
+vi.mock("./RemoteHostInventory", () => ({ RemoteHostInventory: () => null }));
+
 const { CloudComputerSettings } = await import("./CloudComputerSettings.tsx");
 
 /** The mocked hooks return these; a test sets the state it wants to exercise
@@ -262,5 +264,24 @@ describe("the four states", () => {
     expect(host.textContent).toContain("服务器没有响应");
     click(button("重试"));
     expect(retry).toHaveBeenCalled();
+  });
+});
+
+describe("computer operation serialization", () => {
+  it("blocks a second host operation until the current probe finishes", async () => {
+    let finish!: (value: unknown) => void;
+    wire.test.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+    wire.environments = { status: "ready", data: [record(), record({ id: "env-2", label: "Second" })], refresh: vi.fn() };
+    render(h(CloudComputerSettings));
+    click(button("测试连接"));
+    await settle();
+    const second = host.querySelector('[data-testid="computer-row-env-2"] button') as HTMLButtonElement;
+    expect(second.disabled).toBe(true);
+    click(second);
+    expect(wire.test).toHaveBeenCalledTimes(1);
+    finish({ reachable: true, checkedAt: new Date().toISOString() });
+    await settle();
+    expect(second.disabled).toBe(false);
+    expect(wire.environments.refresh).toHaveBeenCalledOnce();
   });
 });

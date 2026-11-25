@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 
 import type { EnvironmentRef } from "../../packages/agent-protocol/environment.ts";
 import { assertEnvironmentRef } from "../../packages/agent-protocol/guards.ts";
-import { verifyEnvironment } from "../environments/connect.ts";
+import { verifyEnvironment, type IdentityResolver } from "../environments/connect.ts";
 import { UnknownEnvironmentError } from "../environments/errors.ts";
 import { firstContact } from "../environments/first-contact.ts";
 import type { SshRunner } from "../environments/ssh.ts";
@@ -105,6 +105,7 @@ export class InMemoryEnvironmentStore implements EnvironmentPort {
 }
 
 export interface EnvironmentStorePortOptions {
+  readonly identity?: IdentityResolver;
   readonly store: EnvironmentStore;
   readonly local?: EnvironmentRecord;
   readonly runner: SshRunner;
@@ -134,6 +135,7 @@ export class EnvironmentStorePort implements EnvironmentPort {
   readonly #store: EnvironmentStore;
   readonly #local: EnvironmentRecord | undefined;
   readonly #runner: SshRunner;
+  readonly #identity: IdentityResolver | undefined;
   readonly #now: () => string;
   readonly #newId: () => string;
   readonly #readKnownHosts: (path: string) => string | null;
@@ -144,6 +146,7 @@ export class EnvironmentStorePort implements EnvironmentPort {
     this.#store = options.store;
     this.#local = options.local;
     this.#runner = options.runner;
+    this.#identity = options.identity;
     this.#now = options.now ?? (() => new Date().toISOString());
     this.#newId = options.id ?? randomUUID;
     this.#readKnownHosts = options.readKnownHosts ?? readKnownHostsFile;
@@ -195,6 +198,7 @@ export class EnvironmentStorePort implements EnvironmentPort {
     const started = Date.now();
     const result = await verifyEnvironment(this.#store, record, {
       runner: this.#runner,
+      identity: this.#identity,
       readKnownHosts: this.#readKnownHosts,
       now: this.#now,
     }).catch((error: unknown) => {
@@ -221,6 +225,7 @@ export class EnvironmentStorePort implements EnvironmentPort {
     try {
       const result = await verifyEnvironment(this.#store, record, {
         runner: this.#runner,
+        identity: this.#identity,
         readKnownHosts: this.#readKnownHosts,
         now: this.#now,
       });

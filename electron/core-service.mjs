@@ -1,7 +1,7 @@
 import { fork } from "node:child_process";
 
 /** Credentials arrive only from the child this desktop owns, never from a discovered port. */
-export function createCoreService({ entry, dataDir, origin, execPath = process.execPath, source = false, spawn = fork }) {
+export function createCoreService({ entry, dataDir, origin, identityRegistry, execPath = process.execPath, source = false, spawn = fork }) {
   let child;
   let ready;
   let stopped = false;
@@ -16,7 +16,8 @@ export function createCoreService({ entry, dataDir, origin, execPath = process.e
   function connect(commandPath = process.env.PATH) {
     const directory = dataDir();
     const allowedOrigin = origin();
-    const nextKey = JSON.stringify([directory, allowedOrigin]);
+    const identities = identityRegistry?.();
+    const nextKey = JSON.stringify([directory, allowedOrigin, identities]);
     if (key !== nextKey) { stop(); key = nextKey; }
     if (ready && expiresAt && expiresAt <= Date.now()) stop();
     if (ready) return ready;
@@ -24,7 +25,7 @@ export function createCoreService({ entry, dataDir, origin, execPath = process.e
     const proc = spawn(entry, [], {
       execPath,
       execArgv: source ? ["--experimental-strip-types"] : [],
-      env: { ...process.env, PATH: commandPath, ELECTRON_RUN_AS_NODE: "1", EAC_CORE_DATA_DIR: directory, EAC_CORE_PORT: "0", EAC_CORE_HOST: "127.0.0.1", EAC_CORE_DESKTOP_ORIGIN: allowedOrigin, EAC_CORE_FAKE_AGENTS: "0" },
+      env: { ...process.env, PATH: commandPath, ELECTRON_RUN_AS_NODE: "1", EAC_CORE_DATA_DIR: directory, EAC_SSH_IDENTITY_REGISTRY: identities ?? "", EAC_CORE_PORT: "0", EAC_CORE_HOST: "127.0.0.1", EAC_CORE_DESKTOP_ORIGIN: allowedOrigin, EAC_CORE_FAKE_AGENTS: "0" },
       stdio: ["ignore", "ignore", "ignore", "ipc"],
       windowsHide: true,
     });

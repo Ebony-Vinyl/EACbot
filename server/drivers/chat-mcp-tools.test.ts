@@ -948,6 +948,21 @@ describe("Chat MCP startup budgets", () => {
     }
   });
 
+  it("gives the harness SSH computer a bounded 30 second startup", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const f = fixture(`if (message.method === "tools/list") return;`);
+      const mounting = watch(mountChatTools({ localComputer: { ...f.server, transport: "ssh" } }, f.controller.signal, true));
+      await untilReal(() => { try { return f.read().calls.some(call => call.method === "tools/list"); } catch { return false; } });
+      await vi.advanceTimersByTimeAsync(8_100);
+      expect(mounting.done).toBe(false);
+      await vi.advanceTimersByTimeAsync(22_000);
+      await settleWithin(1_000, () => mounting.done);
+      expect(mounting.error).toBeInstanceOf(Error);
+      expect(String(mounting.error)).toMatch(/timed out/);
+    } finally { vi.useRealTimers(); }
+  });
+
   it("still gives a command server 8 seconds", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {

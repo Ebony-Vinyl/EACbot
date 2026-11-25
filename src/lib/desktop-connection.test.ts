@@ -109,3 +109,16 @@ describe("connecting to a desktop", () => {
     expect(sent).toEqual([0x61, 0xff0d, 0xff09, 0x0100041f]);
   });
 });
+
+it("keeps the control lease on both HTTP and WebSocket without opening an unbound tunnel", async () => {
+  const controller = new AbortController();
+  try {
+    await connectDesktop(document.createElement("div"), "vps/scout", { botId: "scout", controlLeaseId: "a".repeat(32), signal: controller.signal, events: events() });
+    expect(asked).toEqual([`GET /api/desktop-viewer/vps/scout?botId=scout&controlLeaseId=${"a".repeat(32)}`]);
+    expect(new URL(clients[0].url).searchParams.get("controlLeaseId")).toBe("a".repeat(32));
+  } finally { controller.abort(); }
+});
+it("rejects incomplete lease credentials before any request", async () => {
+  await expect(connectDesktop(document.createElement("div"), "vps/scout", { botId: "scout", signal: new AbortController().signal, events: events() })).rejects.toBeInstanceOf(DesktopUnreachable);
+  expect(asked).toEqual([]);
+});

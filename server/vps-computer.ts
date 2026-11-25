@@ -1,5 +1,6 @@
+import { supportsWorkspaceCapability } from "./remote-workspaces/access.ts";
 // BYO Linux VPS: Docker's SSH transport reaches the user's daemon; one Cua MCP container per bot.
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import { createConnection, createServer, type AddressInfo } from "node:net";
 
@@ -28,6 +29,14 @@ import { killCliTree, spawnCli } from "./procs.ts";
 import { prepareVpsSsh } from "./vps-ssh.ts";
 import { loadEnvironmentId } from "./environment.ts";
 import { SPAWNED_PROXIES } from "./proxy-paths.ts";
+import { assertWorkspaceVolume, ensureWorkspaceVolume, isWorkspaceVolumeMount, workspaceVolumeName, removeWorkspaceVolume } from "./remote-workspaces/volume.ts";
+import { snapshotStoppedWorkspace } from "./remote-workspaces/migration-snapshot.ts";
+import { copySnapshotToWorkspaceVolume, stopMigrationCopy } from "./remote-workspaces/migration-copy.ts";
+import type { WorkspaceRegistry, WorkspaceRecord } from "./remote-workspaces/registry.ts";
+import type { WorkspaceMigrationState } from "./remote-workspaces/migration-state.ts";
+import { stableRemoteId } from "./remote-hosts/identity.ts";
+import { restoreMigrationContainerNames } from "./remote-workspaces/migration-recovery.ts";
+import { removeMigrationArtifacts } from "./remote-workspaces/migration-cleanup.ts";
 
 export const VPS_IMAGE = CUA_IMAGE;
 export const VPS_MANAGED_LABEL = "com.eacbot.vps";
@@ -78,7 +87,7 @@ const STATUS_CACHE_TTL_MS = 10_000;
 const statusCache = new Map<string, { status: VpsComputerStatus; expiresAt: number }>();
 const pendingStatuses = new Map<string, Promise<VpsComputerStatus>>();
 const pendingProvisions = new Map<string, Promise<VpsComputerStatus>>();
-const SCREENSHOT_BUDGET_MS = 45_000;
+const SCREENSHOT_BUDGET_MS = 90_000;
 const SCREENSHOT_CLEANUP_BUDGET_MS = 10_000;
 const PREPARATION_LOCK_TIMEOUT_MS = SCREENSHOT_BUDGET_MS + LOCK_ACQUIRE_TIMEOUT_MS;
 type VpsScreenshot = { png: string; format: "png" | "jpeg" };
@@ -130,7 +139,7 @@ export interface VpsComputerStatus {
   managed: boolean;
   container: "running" | "stopped" | "missing";
   network: "private" | "unsafe" | "unknown";
-  mounts: "none" | "unsafe" | "unknown";
+  mounts: "none" | "workspace" | "unsafe" | "unknown";
   security: "hardened" | "unsafe" | "unknown";
   desktopReady: boolean;
   desktop_error: string | null;
@@ -563,6 +572,16 @@ async function computeVpsComputerStatus(
     if (status.managed && status.container_id) raisePidsLimit(status.container_id, detail?.HostConfig?.PidsLimit, run);
     status.network = hasNoPublishedPorts(detail?.HostConfig, detail?.NetworkSettings?.Networks) ? "private" : "unsafe";
     status.mounts = hasNoHostMounts(detail ?? {}) ? "none" : "unsafe";
+    if (/^ws-[a-f0-9-]{36}$/.test(botId) && status.managed &&
+      !detail?.HostConfig?.Binds?.length && !detail?.HostConfig?.VolumesFrom?.length) {
+      const volumeName = workspaceVolumeName(vpsEnvironmentId(), botId);
+      if (isWorkspaceVolumeMount(detail?.Mounts, volumeName)) {
+        const volumes = JSON.parse((await inspect(["volume", "inspect", volumeName])).stdout);
+        if (!Array.isArray(volumes) || volumes.length !== 1) throw new Error("Unexpected workspace volume inspection");
+        assertWorkspaceVolume(volumes[0], vpsEnvironmentId(), botId);
+        status.mounts = "workspace";
+      }
+    }
     status.security = dockerSecurityIsHardened(detail?.HostConfig, { restartPolicy: "any" })
       ? "hardened"
       : "unsafe";
@@ -583,7 +602,7 @@ async function computeVpsComputerStatus(
       status.imageMatches &&
       status.managed &&
       status.network === "private" &&
-      status.mounts === "none" &&
+      (status.mounts === "none" || status.mounts === "workspace") &&
       status.security === "hardened";
     if (canProbe && containerRef) {
       try {
@@ -710,6 +729,7 @@ async function scanManagedVpsAlias(
   alias: string,
   owners: ManagedVpsOwner[],
   runner: VpsCommandRunner,
+  retryMissingContainer = true,
 ): Promise<ManagedVpsAliasScan> {
   try {
     const listed = await runner(vpsDockerArgs(alias, [
@@ -729,10 +749,18 @@ async function scanManagedVpsAlias(
       return { available: true, problem: null, instances: [], containerIds: new Map() };
     }
 
-    const inspected = await runner(
-      vpsDockerArgs(alias, ["container", "inspect", ...ids]),
-      { timeoutMs: 20_000 },
-    );
+    let inspected: Awaited<ReturnType<VpsCommandRunner>>;
+    try {
+      inspected = await runner(
+        vpsDockerArgs(alias, ["container", "inspect", ...ids]),
+        { timeoutMs: 20_000 },
+      );
+    } catch (error) {
+      if (retryMissingContainer && error instanceof Error && /No such (?:container|object):/i.test(error.message)) {
+        return scanManagedVpsAlias(alias, owners, runner, false);
+      }
+      throw error;
+    }
     const details = JSON.parse(inspected.stdout) as unknown;
     if (!Array.isArray(details) || details.length !== ids.length) {
       throw new Error("the VPS returned an incomplete managed-container inventory");
@@ -823,11 +851,13 @@ export function vpsContainerRunArgs(
   containerName: string,
   imageRef = VPS_IMAGE,
   viewerSecret = randomBytes(18).toString("base64url"),
+  workspaceVolume?: string,
 ): string[] {
   if (!CONTAINER_NAME.test(containerName) || (imageRef !== VPS_IMAGE && !IMAGE_ID.test(imageRef))) {
     throw new Error("invalid managed VPS container or image reference");
   }
   if (!/^[A-Za-z0-9_-]{8,128}$/.test(viewerSecret)) throw new Error("invalid managed VPS viewer secret");
+  if (workspaceVolume !== undefined && !/^eacbot-data-[a-f0-9]{64}$/.test(workspaceVolume)) throw new Error("invalid workspace volume");
   return [
     "run",
     "-d",
@@ -875,6 +905,7 @@ export function vpsContainerRunArgs(
     "unless-stopped",
     "-e",
     `VNC_PW=${viewerSecret}`,
+    ...(workspaceVolume ? ["--mount", `type=volume,source=${workspaceVolume},target=/home/cua/workspace`] : []),
     imageRef,
   ];
 }
@@ -885,7 +916,7 @@ function assertUsableContainer(status: VpsComputerStatus) {
     !status.imageMatches ||
     !status.managed ||
     status.network !== "private" ||
-    status.mounts !== "none" ||
+    (status.mounts !== "none" && status.mounts !== "workspace") ||
     status.security !== "hardened"
   ) {
     throw Object.assign(new Error(status.problem ?? "The existing VPS container is unsafe or incompatible"), {
@@ -934,15 +965,12 @@ async function waitForVpsReady(
       !status.managed ||
       status.container !== "running" ||
       status.network !== "private" ||
-      status.mounts !== "none" ||
+      (status.mounts !== "none" && status.mounts !== "workspace") ||
       status.security !== "hardened"
     ) {
       return status;
     }
-    await new Promise((resolve) => {
-      const sleep = setTimeout(resolve, Math.min(delayMs, Math.max(0, deadline - Date.now())));
-      sleep.unref?.();
-    });
+    await new Promise((resolve) => setTimeout(resolve, Math.min(delayMs, Math.max(0, deadline - Date.now()))));
     delayMs = Math.min(delayMs * 2, 4_000);
     const container = status.container_id ?? status.container_name;
     const driverAnswers = await boundedRunner(
@@ -1091,7 +1119,8 @@ export async function vpsComputerAction(
             imageRef = (await computeVpsComputerStatus(cfg, botId, runner)).image_id;
           }
           if (!imageRef) throw Object.assign(new Error("The prepared VPS image could not be identified"), { status: 409 });
-          await run(vpsContainerRunArgs(before.container_name, imageRef));
+          const volume = /^ws-[a-f0-9-]{36}$/.test(botId) ? await ensureWorkspaceVolume(args => run(args), vpsEnvironmentId(), botId) : undefined;
+          await run(vpsContainerRunArgs(before.container_name, imageRef, undefined, volume));
         } else {
           assertUsableContainer(before);
           if (before.container === "stopped") await run(["start", containerRef]);
@@ -1126,6 +1155,178 @@ export async function vpsComputerAction(
   if (action === "provision") pendingProvisions.set(key, preparation);
   try { return await preparation; }
   finally { if (pendingProvisions.get(key) === preparation) pendingProvisions.delete(key); }
+}
+
+export async function stageWorkspaceMigration(
+  cfg: AppConfig, workspaceId: string, revision: number, registry: WorkspaceRegistry,
+  runner: VpsCommandRunner = defaultRunner,
+): Promise<WorkspaceRecord> {
+  cfg = snapshotVpsConfig(cfg);
+  const alias = vpsSshAlias(cfg);
+  if (!alias) throw new Error("VPS is not configured");
+  const containerName = vpsContainerName(workspaceId);
+  return withVpsLifecycleLock(`${alias}:${containerName}`, async () => {
+    let record = registry.get(workspaceId);
+    if (!record || record.revision !== revision || record.hostId !== stableRemoteId("vps", alias)) throw new Error("Workspace revision or host changed");
+    if (record.migration) throw new Error("Recover the existing migration before starting another");
+    const before = await computeVpsComputerStatus(cfg, workspaceId, runner);
+    assertUsableContainer(before);
+    if (!before.container_id || before.mounts !== "none" || !["running", "stopped"].includes(before.container)) throw new Error("Migration requires an existing workspace without a data volume");
+    let migration: WorkspaceMigrationState = { operationId: randomUUID(), sourceContainerId: before.container_id, wasRunning: before.container === "running", phase: "prepared" };
+    const save = (next: WorkspaceMigrationState) => {
+      record = registry.saveMigration(workspaceId, record!.revision, next);
+      migration = next;
+    };
+    save(migration);
+    const run: VpsCommandRunner = (args, options) => runner(vpsDockerArgs(alias, args), options);
+    try {
+      stopDesktopTunnel(workspaceId);
+      if (migration.wasRunning) await run(["stop", migration.sourceContainerId], { timeoutMs: 120_000 });
+      save({ ...migration, phase: "stopped" });
+      const snapshot = await snapshotStoppedWorkspace(run, { containerId: migration.sourceContainerId, containerName, workspaceId, environmentId: vpsEnvironmentId() }, migration.operationId);
+      save({ ...migration, phase: "snapshotted", snapshotImageId: snapshot.imageId });
+      const volumeName = await ensureWorkspaceVolume(run, vpsEnvironmentId(), workspaceId);
+      await copySnapshotToWorkspaceVolume(run, snapshot.imageId, volumeName);
+      save({ ...migration, phase: "copied", volumeName });
+      return record!;
+    } finally { invalidateVpsStatus(`${alias}:${containerName}`); }
+  });
+}
+
+export async function switchWorkspaceMigration(
+  cfg: AppConfig, workspaceId: string, revision: number, registry: WorkspaceRegistry,
+  runner: VpsCommandRunner = defaultRunner,
+): Promise<WorkspaceRecord> {
+  cfg = snapshotVpsConfig(cfg);
+  const alias = vpsSshAlias(cfg);
+  if (!alias) throw new Error("VPS is not configured");
+  const containerName = vpsContainerName(workspaceId);
+  const key = `${alias}:${containerName}`;
+  return withVpsLifecycleLock(key, async () => {
+    let record = registry.get(workspaceId);
+    if (!record || record.revision !== revision || record.hostId !== stableRemoteId("vps", alias)) throw new Error("Workspace revision or host changed");
+    let migration = record.migration;
+    if (!migration || migration.phase !== "copied" || !migration.volumeName || migration.volumeName !== workspaceVolumeName(vpsEnvironmentId(), workspaceId)) throw new Error("Migration copy is not ready for switching");
+    const save = (next: WorkspaceMigrationState) => {
+      record = registry.saveMigration(workspaceId, record!.revision, next);
+      migration = next;
+    };
+    const run: VpsCommandRunner = (args, options) => runner(vpsDockerArgs(alias, args), options);
+    try {
+      const before = await computeVpsComputerStatus(cfg, workspaceId, runner);
+      assertUsableContainer(before);
+      if (before.container_id !== migration.sourceContainerId || before.container !== "stopped" || before.mounts !== "none" || !before.image_id) throw new Error("Migration source changed before switching");
+      const volumes = JSON.parse((await run(["volume", "inspect", migration.volumeName])).stdout);
+      if (!Array.isArray(volumes) || volumes.length !== 1) throw new Error("Unexpected workspace volume inspection");
+      assertWorkspaceVolume(volumes[0], vpsEnvironmentId(), workspaceId);
+      save({ ...migration, phase: "switching" });
+      await run(["rename", migration.sourceContainerId, `eac-migration-source-${migration.sourceContainerId}`]);
+      const args = vpsContainerRunArgs(containerName, before.image_id, undefined, migration.volumeName);
+      args.splice(args.length - 1, 0, "--label", `com.eacbot.migration=${migration.operationId}`);
+      const created = await run(args, { timeoutMs: 120_000 });
+      const replacementContainerId = created.stdout.trim();
+      if (!FULL_CONTAINER_ID.test(replacementContainerId)) throw new Error("Replacement container returned an invalid identity");
+      save({ ...migration, phase: "replaced", replacementContainerId });
+      const ready = await waitForVpsReady(cfg, workspaceId, runner);
+      if (!ready.ready || ready.container_id !== replacementContainerId || ready.mounts !== "workspace") throw new Error("Replacement workspace is not ready; recovery is required");
+      if (!migration.wasRunning) {
+        await run(["stop", replacementContainerId], { timeoutMs: 120_000 });
+        const stopped = await computeVpsComputerStatus(cfg, workspaceId, runner);
+        if (stopped.container_id !== replacementContainerId || stopped.container !== "stopped") throw new Error("Replacement workspace did not stop");
+      }
+      save({ ...migration, phase: "complete" });
+      return record!;
+    } finally { invalidateVpsStatus(key); }
+  });
+}
+
+export async function restoreStagedWorkspaceMigration(
+  cfg: AppConfig, workspaceId: string, revision: number, registry: WorkspaceRegistry,
+  runner: VpsCommandRunner = defaultRunner,
+): Promise<WorkspaceRecord> {
+  cfg = snapshotVpsConfig(cfg);
+  const alias = vpsSshAlias(cfg);
+  if (!alias) throw new Error("VPS is not configured");
+  const key = `${alias}:${vpsContainerName(workspaceId)}`;
+  return withVpsLifecycleLock(key, async () => {
+    const record = registry.get(workspaceId);
+    if (!record || record.revision !== revision || record.hostId !== stableRemoteId("vps", alias)) throw new Error("Workspace revision or host changed");
+    const migration = record.migration;
+    if (!migration || !["prepared", "stopped", "snapshotted", "copied", "switching", "replaced", "complete"].includes(migration.phase)) throw new Error("Migration is not eligible for source-container recovery");
+    try {
+      if (migration.snapshotImageId) await stopMigrationCopy((args, options) => runner(vpsDockerArgs(alias, args), options), migration.snapshotImageId, workspaceVolumeName(vpsEnvironmentId(), workspaceId));
+      if (["switching", "replaced", "complete"].includes(migration.phase)) {
+        const run: VpsCommandRunner = (args, options) => runner(vpsDockerArgs(alias, args), options);
+        await restoreMigrationContainerNames(run, vpsContainerName(workspaceId), vpsEnvironmentId(), migration);
+      }
+      const current = await computeVpsComputerStatus(cfg, workspaceId, runner);
+      assertUsableContainer(current);
+      if (current.container_id !== migration.sourceContainerId || current.mounts !== "none") throw new Error("Migration source changed; automatic recovery refused");
+      if (migration.wasRunning && current.container === "stopped") {
+        await runner(vpsDockerArgs(alias, ["start", migration.sourceContainerId]), { timeoutMs: 120_000 });
+        const resumed = await waitForVpsReady(cfg, workspaceId, runner);
+        if (!resumed.ready || resumed.container_id !== migration.sourceContainerId) throw new Error("Original workspace has not recovered");
+      } else if (!migration.wasRunning && current.container === "running") {
+        await runner(vpsDockerArgs(alias, ["stop", migration.sourceContainerId]), { timeoutMs: 120_000 });
+        const stopped = await computeVpsComputerStatus(cfg, workspaceId, runner);
+        if (stopped.container !== "stopped" || stopped.container_id !== migration.sourceContainerId) throw new Error("Original workspace has not stopped");
+      } else if (migration.wasRunning && !current.ready) {
+        throw new Error("Original workspace is not ready");
+      }
+      return registry.saveMigration(workspaceId, revision, { ...migration, phase: "rolled-back" });
+    } finally { invalidateVpsStatus(key); }
+  });
+}
+
+export async function finalizeWorkspaceMigration(
+  cfg: AppConfig, workspaceId: string, revision: number, registry: WorkspaceRegistry,
+  runner: VpsCommandRunner = defaultRunner,
+): Promise<WorkspaceRecord> {
+  cfg = snapshotVpsConfig(cfg);
+  const alias = vpsSshAlias(cfg);
+  if (!alias) throw new Error("VPS is not configured");
+  const name = vpsContainerName(workspaceId);
+  const key = `${alias}:${name}`;
+  return withVpsLifecycleLock(key, async () => {
+    const record = registry.get(workspaceId);
+    if (!record || record.revision !== revision || record.hostId !== stableRemoteId("vps", alias)) throw new Error("Workspace revision or host changed");
+    const migration = record.migration;
+    if (!migration || !["complete", "rolled-back"].includes(migration.phase)) throw new Error("Migration is not ready for finalization");
+    const retained = migration.phase === "complete" ? migration.replacementContainerId : migration.sourceContainerId;
+    const current = await computeVpsComputerStatus(cfg, workspaceId, runner);
+    assertUsableContainer(current);
+    if (!retained || current.container_id !== retained || current.mounts !== (migration.phase === "complete" ? "workspace" : "none")) throw new Error("Current workspace changed; cleanup refused");
+    const run: VpsCommandRunner = (args, options) => runner(vpsDockerArgs(alias, args), options);
+    try {
+      if (migration.snapshotImageId) await stopMigrationCopy(run, migration.snapshotImageId, workspaceVolumeName(vpsEnvironmentId(), workspaceId));
+      await removeMigrationArtifacts(run, workspaceId, name, vpsEnvironmentId(), migration, retained);
+      if (migration.phase === "rolled-back") await removeWorkspaceVolume(run, vpsEnvironmentId(), workspaceId);
+      return registry.finishMigration(workspaceId, revision);
+    } finally { invalidateVpsStatus(key); }
+  });
+}
+
+export async function removeWorkspaceData(
+  cfg: AppConfig,
+  workspaceId: string,
+  runner: VpsCommandRunner = defaultRunner,
+): Promise<void> {
+  const alias = vpsSshAlias(cfg);
+  if (!alias) throw new Error("VPS is not configured");
+  await withVpsLifecycleLock(`${alias}:${vpsContainerName(workspaceId)}`, () => removeWorkspaceVolume((args, options) => runner(vpsDockerArgs(alias, args), options), vpsEnvironmentId(), workspaceId));
+}
+
+export async function removeWorkspaceMigrationArtifacts(cfg: AppConfig, workspaceId: string, migration: WorkspaceMigrationState, runner: VpsCommandRunner = defaultRunner): Promise<void> {
+  const alias = vpsSshAlias(cfg);
+  if (!alias) throw new Error("VPS is not configured");
+  workspaceVolumeName(vpsEnvironmentId(), workspaceId);
+  if (!["complete", "rolled-back"].includes(migration.phase)) throw new Error("Recover migration before deleting artifacts");
+  const name = vpsContainerName(workspaceId);
+  await withVpsLifecycleLock(`${alias}:${name}`, async () => {
+    const run: VpsCommandRunner = (args, options) => runner(vpsDockerArgs(alias, args), options);
+    if (migration.snapshotImageId) await stopMigrationCopy(run, migration.snapshotImageId, workspaceVolumeName(vpsEnvironmentId(), workspaceId));
+    await removeMigrationArtifacts(run, workspaceId, name, vpsEnvironmentId(), migration);
+  });
 }
 
 export async function reuseVps(
@@ -1183,7 +1384,7 @@ export async function vpsComputerJoin(
 
   // Always re-inspect: a cached IP or password may predate a container replacement.
   const status = await computeVpsComputerStatus(cfg, botId, runner);
-  if (!status.ready) {
+  if (!supportsWorkspaceCapability(status, "desktop")) {
     throw Object.assign(new Error(status.problem ?? "The VPS computer is not ready"), { status: 409 });
   }
   const connection = viewerConnections.get(`${alias}:${status.container_name}`);
@@ -1314,7 +1515,7 @@ export async function vpsComputerScreenshot(
       if (cacheable) statusCache.delete(key);
       throw timeoutError();
     }
-    if (!status.ready) {
+    if (!supportsWorkspaceCapability(status, "desktop")) {
       if (cacheable) statusCache.delete(key);
       throw Object.assign(new Error(status.problem ?? "The VPS computer is not ready"), { status: 409 });
     }

@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { discoverLocalComputer, localAgents } from "../environments/local.ts";
 import { EnvironmentStore } from "../environments/store.ts";
 import { defaultSshRunner } from "../environments/ssh.ts";
+import { resolveIdentityFileReference } from "../environments/identity-files.ts";
 import { FakeAdapterRegistry } from "../missions/fake-registry.ts";
 import { MissionRuntime } from "../missions/runtime.ts";
 import {
@@ -102,9 +103,11 @@ interface Computers {
 function openComputers(directory: string): Computers {
   try {
     const store = EnvironmentStore.open({ dataDir: directory });
+    const identity = (reference: string) => resolveIdentityFileReference(process.env.EAC_SSH_IDENTITY_REGISTRY || join(directory, "ssh", "identity-files.json"), reference);
     return {
-      environments: new EnvironmentStorePort({ store, runner: defaultSshRunner, local }),
+      environments: new EnvironmentStorePort({ store, runner: defaultSshRunner, local, identity }),
       terminals: createProductionTerminalService({
+        identity,
         environments: { get: (id) => id === local?.id ? local : store.get(id) },
         refsPath: join(directory, "terminals.json"),
         log: (line) => process.stderr.write(`${line}\n`),

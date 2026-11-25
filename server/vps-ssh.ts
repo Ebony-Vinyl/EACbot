@@ -1,3 +1,4 @@
+import { synchronizeManagedSsh } from "./remote-hosts/managed-ssh.ts";
 // An ssh_config and an `ssh` shim that add connection sharing and fail-fast timeouts to every VPS command, whatever the user's alias sets.
 import { createHash } from "node:crypto";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
@@ -45,10 +46,11 @@ function writeIfChanged(path: string, content: string, mode: number): void {
 }
 
 /** ssh keeps the first value it sees, so the person's file goes first; -F skips the system file, so it goes last. */
-export function vpsSshConfigText(sshDir: string, userConfig = join(homedir(), ".ssh", "config"), systemConfig = "/etc/ssh/ssh_config"): string {
+export function vpsSshConfigText(sshDir: string, userConfig = join(homedir(), ".ssh", "config"), systemConfig = "/etc/ssh/ssh_config", managedConfig?: string): string {
   return [
     "# Written by EACbot for its VPS computer connections. Do not edit;",
     "# it is regenerated. Your own ~/.ssh/config is included first and wins.",
+    ...(managedConfig && existsSync(managedConfig) ? [`Include ${JSON.stringify(managedConfig)}`] : []),
     ...(existsSync(userConfig) ? [`Include ${JSON.stringify(userConfig)}`] : []),
     "Host *",
     "  ControlMaster auto",
@@ -74,8 +76,9 @@ export function prepareVpsSsh(dataDir: string, pathValue: string, platform: Node
   const binDir = join(sshDir, "bin");
   mkdirSync(binDir, { recursive: true, mode: 0o700 });
   chmodSync(sshDir, 0o700);
+  synchronizeManagedSsh(dataDir);
   const configPath = join(sshDir, "config");
-  writeIfChanged(configPath, vpsSshConfigText(controlDirectory(sshDir)), 0o600);
+  writeIfChanged(configPath, vpsSshConfigText(controlDirectory(sshDir), undefined, undefined, join(sshDir, "managed-hosts.conf")), 0o600);
   const realSsh = findExecutable("ssh", pathValue, binDir);
   if (!realSsh) return { configPath, path: pathValue };
   const shim = [

@@ -1,5 +1,11 @@
 // Import first: it reads a Cloud home's secrets off the launcher's pipe before any module can start a process.
 import { BOOT_CLOUD_SECRETS } from "./cloud-secrets-boot.ts";
+import { resolveWorkspaceIdentity, supportsWorkspaceCapability } from "./remote-workspaces/access.ts";
+import { WorkspaceTerminals } from "./remote-workspaces/terminals.ts";
+import { WorkspaceRegistry } from "./remote-workspaces/registry.ts";
+import { managedSshEnvironments } from "./remote-hosts/managed-ssh.ts";
+import { DesktopSessions } from "./remote-workspaces/desktop-sessions.ts";
+import { remoteViewerLease, boundRemoteViewerLease } from "./remote-workspaces/viewer-lease.ts";
 import { createUsageMetering } from "./host/usage-metering.ts";
 import { KanbanStore } from "./plugins/kanban.ts";
 import { TaskRuntime } from "./tasks/runtime.ts";
@@ -441,7 +447,12 @@ import { createLoopGuard, loopGuardSettings } from "./host/loop-guard.ts"; impor
 import { claudeUserSkillsEnabled, settingsTurnFields } from "./turn-settings.ts";
 import { addHeldSecretScrubber, redactSecretsInText, scrubHeldSecrets } from "./redact.ts";
 import * as vps from "./vps-computer.ts";
-import { vpsConfigForBot, vpsSshAliasForBot } from "./vps-hosts.ts";
+import { vpsConfigForBot, vpsSshAliasForBot, vpsAliasesInPlay } from "./vps-hosts.ts";
+import { boundWorkspaceTarget } from "./remote-workspaces/bot-target.ts";
+import { environmentSshAlias } from "./remote-hosts/ssh-config.ts";
+import { boundWorkspaceChangeError, boundWorkspaceDispatchError } from "./remote-workspaces/binding-policy.ts";
+import { NodeEnrollmentStore } from "./remote-hosts/node-enrollment.ts";
+import { createOwnedNodeRoutes } from "./routes/owned-nodes.ts";
 import { ROUTINE_RESTARTED, RoutineManager, type Routine, type RoutineRun, type RoutineRunOn, type RoutineRunTrigger } from "./routines.ts"; import { routineModelRefusal, routineThreadModel, type RoutineModelChecks } from "./routine-input.ts"; import { routineRunsFor } from "./routine-run-window.ts"; import { batchSaves } from "./save-batch.ts";
 import { CalendarCallManager, type CalendarCall } from "./calendar-calls.ts";
 import { BROWSER_UPLOAD_TOOL, browserRuntimeEnv } from "./browser-runtime.ts";
@@ -4719,14 +4730,20 @@ function audienceChanged(): void {
 }
 // Before any revocation callback: Cloud boot can revoke sessions before routes are registered.
 const upgrades = createUpgrades();
+const remoteWorkspaceRegistry = new WorkspaceRegistry(join(DATA_DIR, "remote-workspaces.json"));
+remoteWorkspaceRegistry.detachMissingBots(new Set(store.bots.map(bot => bot.id)));
+const remoteWorkspaceTerminals = new WorkspaceTerminals();
+const remoteDesktopSessions = new DesktopSessions();
+const ownedNodes = createOwnedNodeRoutes(new NodeEnrollmentStore(join(DATA_DIR, "owned-nodes.json")), () => managedSshEnvironments(DATA_DIR), Date.now, publicUrl);
 const desktopViewer = createDesktopViewer({
   upgrades,
   target: (id) => {
     if (id.startsWith("vps/")) {
       const botId = id.slice(4);
-      if (store.bot(botId)?.cloudBackend !== "vps") return;
+      if (store.bot(botId)?.cloudBackend !== "vps" && !remoteWorkspaceRegistry.get(botId)) return;
       return { key: id, resolve: async () => {
-        const connection = vps.vpsDesktopConnection(botId);
+        const binding = store.bot(botId)?.cloudBackend === "vps" ? remoteWorkspaceRegistry.forBot(botId) : undefined;
+        const connection = vps.vpsDesktopConnection(binding?.id ?? botId);
         if (!connection) throw Object.assign(new Error("VPS viewer is not open"), { status: 409 });
         return connection;
       } };
@@ -4743,13 +4760,39 @@ const desktopViewer = createDesktopViewer({
   // A control lease opens only the computer it holds, and only when that is the desktop being viewed.
   lease: (id, botId, controlLeaseId, threadId) => {
     const bot = store.bot(botId);
-    if (!bot || viewerTargetId(localVmTargetForStatus(bot.id, threadId)) !== id) return;
+    const workspace = remoteWorkspaceRegistry.get(botId);
+    if (workspace && id === `vps/${workspace.id}`) {
+      const holds = () => remoteWorkspaceRegistry.get(workspace.id)?.revision === workspace.revision
+        && remoteWorkspaceRegistry.get(workspace.id)?.hostId === workspace.hostId
+        && computerControl.ownsLease(workspace.id, controlLeaseId);
+      return holds() ? holds : undefined;
+    }
+    if (!bot) return;
+    if (id.startsWith("vps/")) {
+      const key = botComputerControlKey(bot);
+      const binding = bot.cloudBackend === "vps" ? remoteWorkspaceRegistry.forBot(bot.id) : undefined;
+      if (binding) {
+        return boundRemoteViewerLease({ target: id, botId: bot.id, workspaceId: binding.id, revision: binding.revision,
+          current: () => remoteWorkspaceRegistry.forBot(bot.id), currentBackend: () => store.bot(bot.id)?.cloudBackend,
+          ownsLease: () => computerControl.ownsLease(binding.id, controlLeaseId) });
+      }
+      return remoteViewerLease({
+        target: id, botId, backend: bot.cloudBackend,
+        alias: vpsSshAliasForBot(cfg, bot),
+        currentAlias: () => vpsSshAliasForBot(cfg, store.bot(botId)),
+        currentBackend: () => store.bot(botId)?.cloudBackend,
+        ownsLease: () => computerControl.ownsLease(key, controlLeaseId),
+      });
+    }
+    if (viewerTargetId(localVmTargetForStatus(bot.id, threadId)) !== id) return;
     const key = botComputerControlKey(bot);
     const holds = () => computerControl.ownsLease(key, controlLeaseId);
     return holds() ? holds : undefined;
   },
 });
 function closeSessionStreams(sessionId: string): void {
+  remoteDesktopSessions.closeOwner(sessionId);
+  remoteWorkspaceTerminals.closeOwner(sessionId);
   browserLive.closeForOwner(sessionId);
   desktopViewer.closeForOwner(sessionId);
   for (const client of sseClients) {
@@ -5762,6 +5805,8 @@ function teamComputerPrompt(computer: TeamComputerRecord | undefined): string {
 }
 
 function botComputerControlKey(bot: BotRecord): string {
+  const workspace = bot.cloudBackend === "vps" ? remoteWorkspaceRegistry.forBot(bot.id) : undefined;
+  if (workspace) return workspace.id;
   const computer = inheritedTeamComputer(bot);
   return computer ? teamComputerOwner(computer.id) : bot.id;
 }
@@ -5838,6 +5883,8 @@ function claimTeamComputerLifecycle(computer: TeamComputerRecord): () => void {
 function assertTeamComputerChangeIdle(before: BotRecord, after: BotRecord): void {
   const previous = inheritedTeamComputer(before);
   const next = inheritedTeamComputer(after);
+  const bindingError = boundWorkspaceChangeError({ bound: !!remoteWorkspaceRegistry.forBot(before.id), before, after, inheritsTeamComputer: !!next });
+  if (bindingError) throw Object.assign(new Error(bindingError), { status: 409 });
   if (previous?.id === next?.id) return;
   if (botHasActiveTurn(before.id) || routines?.activeRunForBot(before.id) || botComputerControlSnapshot(before.id).held ||
       [previous, next].some(computer => computer && (teamComputerInUse(computer) || boatLifecycleBusyBots.has(teamComputerOwner(computer.id))))) {
@@ -5930,34 +5977,60 @@ async function mountHostComputer(owner: TurnOwner, botId: string, providerSuppor
   return gatedLocalComputer(cua, controlIntegration(botId, owner.threadId, owner.generation, "this computer"), journal);
 }
 
+function botVpsTarget(bot: BotRecord) {
+  const binding = boundWorkspaceTarget(remoteWorkspaceRegistry, bot.id, [...vpsAliasesInPlay(cfg, store.bots), ...managedSshEnvironments(DATA_DIR).map(environment => environmentSshAlias(environment.id))]);
+  return { binding, ownerId: binding?.workspaceId ?? bot.id, config: binding ? { vps: { sshAlias: binding.sshAlias } } : vpsConfigForBot(cfg, bot) };
+}
+
+async function botVpsStatus(bot: BotRecord) {
+  const target = botVpsTarget(bot);
+  const status = await vps.vpsComputerStatus(target.config, target.ownerId);
+  const current = botVpsTarget(bot);
+  if (current.ownerId !== target.ownerId || current.binding?.revision !== target.binding?.revision || vpsSshAliasForBot(current.config, null) !== vpsSshAliasForBot(target.config, null)) throw new Error("Workspace binding changed while checking its status");
+  return status;
+}
+
 /** Checked and started at dispatch, unlike the Boat: the VPS bridge execs into the container as soon as the engine launches and dies if it is not up. */
 async function mountBotVps(
   bot: BotRecord,
   owner: TurnOwner,
   opts: { start: boolean; onClaimed: (capture: () => Promise<{ png: string; format: string }>) => void; onRejected?: (failure: string) => void },
 ) {
-  const botVpsConfig = vpsConfigForBot(cfg, bot);
-  const vpsResource = `computer:vps:${vpsSshAliasForBot(cfg, bot)}:${bot.id}`;
-  const remote = await (opts.start ? vps.vpsComputerAction("provision", botVpsConfig, bot.id) : vps.inspectVpsForAuto(botVpsConfig, bot.id));
-  if (!remote?.ready || !remote.sshAlias) return { problem: remote?.problem ?? null, reachable: remote?.daemonUp === true, outdated: vpsDesktopOutdated(remote) };
+  const { binding, ownerId: workspaceOwner, config: botVpsConfig } = botVpsTarget(bot);
+  if (boatLifecycleBusyBots.has(workspaceOwner)) throw new Error("The bound workspace is being changed; wait before running this bot");
+  const vpsResource = `computer:vps:${vpsSshAliasForBot(botVpsConfig, null)}:${workspaceOwner}`;
+  const remote = await (opts.start ? vps.vpsComputerAction("provision", botVpsConfig, workspaceOwner) : vps.inspectVpsForAuto(botVpsConfig, workspaceOwner));
+  if (!remote || !supportsWorkspaceCapability(remote, "computer-mcp") || !remote.sshAlias) {
+    if (binding) throw new Error(remote?.problem ?? "The bound workspace is not ready");
+    return { problem: remote?.problem ?? null, reachable: remote?.daemonUp === true, outdated: vpsDesktopOutdated(remote) };
+  }
   const targetCfg = { ...cfg, vps: { sshAlias: remote.sshAlias } };
-  const vpsMcp = vps.vpsComputerMcp(targetCfg, bot.id, remote.container_id ?? undefined);
+  const vpsMcp = vps.vpsComputerMcp(targetCfg, workspaceOwner, remote.container_id ?? undefined);
   const vpsControl = controlIntegration(bot.id, owner.threadId, owner.generation);
   // Live frames only once this turn holds the desktop, or it would publish another turn's screen as its own.
-  const vpsCapture = () => vps.vpsComputerScreenshot(targetCfg, bot.id);
+  const assertBinding = () => {
+    const current = remoteWorkspaceRegistry.forBot(bot.id);
+    if (binding ? !resolveWorkspaceIdentity({ authorized: true, target: { hostId: binding.hostId, workspaceId: binding.workspaceId }, expectedRevision: binding.revision,
+      snapshot: current && { hostId: current.hostId, workspaceId: current.id, revision: current.revision } }).allowed : current !== undefined) throw new Error("Workspace binding changed during the turn");
+  };
+  assertBinding();
+  const vpsCapture = () => { assertBinding(); return vps.vpsComputerScreenshot(targetCfg, workspaceOwner); };
   autoVmClaims.set(owner.threadId, {
     owner,
     lazy: true,
     label: "the VPS computer",
     onRejected: opts.onRejected,
     claim: async () => {
+      assertBinding();
       await bindTurnComputer(owner, vpsResource, true);
+      assertBinding();
       opts.onClaimed(vpsCapture);
     },
   });
   return {
     integration: {
       ...vpsMcp,
+      transport: "ssh" as const,
       env: { ...vpsMcp.env, EAC_CONTROL_URL: vpsControl.url, EAC_CONTROL_TOKEN: vpsControl.token },
     },
   };
@@ -6106,7 +6179,8 @@ async function computerPreviewSurface(bot: BotRecord, threadId?: string) {
   if (plan.computer !== undefined) return plan.computer === "off" && plan.browser ? "browser" : plan.computer;
   const instance = registry.get(bot.modelSelection.instanceId);
   if (bot.cloudBackend === "vps") {
-    const remote = await vps.vpsComputerStatus(vpsConfigForBot(cfg, bot), bot.id);
+    const remote = await botVpsStatus(bot);
+    if (remoteWorkspaceRegistry.forBot(bot.id)) return "cloud";
     if (remote.ready || vpsDesktopOutdated(remote)) return "cloud";
   }
   const target = localVmTargetForStatus(bot.id, threadId);
@@ -6140,10 +6214,10 @@ async function selectableComputers(bot: BotRecord) {
       else if (toolsLeaveOut && surface !== "browser") reason = toolsLeaveOut;
       else if (surface === "cloud") {
         if (bot.cloudBackend === "vps") {
-          const status = canWorkOnCloud(cloudEngine(instance)) ? await vps.vpsComputerStatus(vpsConfigForBot(cfg, bot), bot.id) : null;
+          const status = canWorkOnCloud(cloudEngine(instance)) ? await botVpsStatus(bot) : null;
           ready = status?.ready === true;
           canStart = Boolean(status?.daemonUp && status.managed && status.container === "stopped" &&
-            status.image && status.imageMatches && status.network === "private" && status.mounts === "none" && status.security === "hardened");
+            status.image && status.imageMatches && status.network === "private" && (status.mounts === "none" || status.mounts === "workspace") && status.security === "hardened");
           canCreate = Boolean(status?.configured && status.daemonUp && status.container === "missing");
           ownDesktopAwaitsUpdate ||= vpsDesktopOutdated(status);
           reason = status?.problem ? `${status.problem}${vpsDesktopOutdated(status) ? `. ${VPS_OUTDATED_HINT}` : ""}` : reason;
@@ -6276,14 +6350,20 @@ function claimManagedBoatMutation(instance: boat.ManagedBoatInventoryInstance): 
 
 /** One synchronous lane: whichever lifecycle operation starts first excludes the other. */
 function claimBotComputerLifecycle(botId: string, allowPreview = false): () => void {
-  if (boatLifecycleBusyBots.has(botId)) {
+  const independent = remoteWorkspaceRegistry.get(botId);
+  if (independent?.botId && (botHasActiveTurn(independent.botId) || routines?.activeRunForBot(independent.botId))) {
+    throw Object.assign(new Error("The workspace's bot is active; stop its work before changing the workspace"), { status: 409 });
+  }
+  const bound = store.bot(botId)?.cloudBackend === "vps" ? remoteWorkspaceRegistry.forBot(botId) : undefined;
+  const lifecycleOwnerId = bound?.id ?? botId;
+  if (boatLifecycleBusyBots.has(lifecycleOwnerId)) {
     throw Object.assign(new Error("this bot's cloud computer is being changed — wait for it to finish"), { status: 409 });
   }
-  if (!allowPreview && computerPreviews.has(botId)) {
+  if (!allowPreview && computerPreviews.has(lifecycleOwnerId)) {
     throw Object.assign(new Error("a screen preview is still refreshing — wait before changing this computer"), { status: 409 });
   }
-  boatLifecycleBusyBots.add(botId);
-  return () => boatLifecycleBusyBots.delete(botId);
+  boatLifecycleBusyBots.add(lifecycleOwnerId);
+  return () => boatLifecycleBusyBots.delete(lifecycleOwnerId);
 }
 
 function claimManagedVpsMutation(containerName: string): () => void {
@@ -8060,7 +8140,8 @@ async function beginTurn(
       const dwebUrl = process.env.DWEB_URL?.trim();
       if (dwebUrl) integrations.dweb = { url: dwebUrl };
       let teamComputer = computerSkipped || proactive.fence.confines(threadId) || botApiThread(threadId) ? undefined : inheritedTeamComputer(bot);
-      const cloudBackend = teamComputer || opts?.runOn === "cloud" || bot.cloudBackend !== "vps" ? "box" : "vps";
+      const boundWorkspace = bot.cloudBackend === "vps" ? remoteWorkspaceRegistry.forBot(bot.id) : undefined;
+      const cloudBackend = boundWorkspace ? "vps" : teamComputer || opts?.runOn === "cloud" || bot.cloudBackend !== "vps" ? "box" : "vps";
       const mountsComputerMcp = instance.adapter.capabilities.computerMcp === true;
       const mountsLocalComputer = instance.adapter.capabilities.localComputerMcp === true;
       const dispatchTask = store.taskByThread(bot.id, threadId);
@@ -8077,7 +8158,7 @@ async function beginTurn(
         releaseTurnComputer(resourceOwner);
       };
       const wantedKind = teamComputer ? "box" : wants === "local" ? "thisComputer" : wants === "vm" ? "localVm"
-        : wants === "cloud" ? (cloudBackend === "vps" ? "vps" : "box") : undefined;
+        : wants === "cloud" ? (cloudBackend === "vps" ? "vps" : "box") : boundWorkspace && wants === undefined ? "vps" : undefined;
       const placeRefusal = wantedKind && computerPlaceRefusal(wantedKind);
       if (placeRefusal) skipComputer(Object.assign(new Error(placeRefusal.message), { status: 409, code: placeRefusal.code }));
       const namedPlace = teamComputer || wants === undefined || wants === "off" ? undefined : wants;
@@ -8280,6 +8361,8 @@ async function beginTurn(
       };
       // An explicit place that cannot be attached fails the turn; it never quietly moves the work elsewhere.
       try {
+        const bindingFailure = boundWorkspaceDispatchError({ bound: !!boundWorkspace, automatic: wants === undefined || wants === "cloud", supportsCloud: canWorkOnCloud(cloudEngine(instance)), inheritsTeamComputer: !!teamComputer });
+        if (bindingFailure) throw new Error(bindingFailure);
         if (wants === "vm") {
           if (await attachLocalVm(true)) computerKind = "vm";
         } else if (wants === "local") {
@@ -8299,7 +8382,7 @@ async function beginTurn(
             },
             onRejected: surfaceLazyClaimRejection("the VPS computer"),
           }).catch((error: unknown) => {
-            if (wants === "cloud") throw error;
+            if (wants === "cloud" || remoteWorkspaceRegistry.forBot(bot.id)) throw error;
             return { problem: error instanceof Error ? error.message : String(error), reachable: undefined };
           });
           if ("integration" in mounted) {
@@ -8339,9 +8422,9 @@ async function beginTurn(
       }
 
       // Electron owns cua-driver and its TCC attribution; the harness only reads its running connection descriptor.
-      if (wants === undefined && !integrations.localComputer && !computerPlaceRefusal("localVm") && await attachLocalVm(false)) computerKind = "vm";
+      if (!boundWorkspace && wants === undefined && !integrations.localComputer && !computerPlaceRefusal("localVm") && await attachLocalVm(false)) computerKind = "vm";
       // An unattended run with a VPS configured never lands on the host's own desktop, nor does a bot whose own desktop awaits an update.
-      const hostBarred = (cloudBackend === "vps" && Boolean(opts?.automationSource)) || autoVpsOutdated || Boolean(vmUpdateNote);
+      const hostBarred = !!boundWorkspace || (cloudBackend === "vps" && Boolean(opts?.automationSource)) || autoVpsOutdated || Boolean(vmUpdateNote);
       if (
         !integrations.localComputer &&
         wants === undefined &&
@@ -9150,6 +9233,7 @@ const memberOwnBot = createMemberOwnBot({ store: () => store, routines: () => ro
   interruptTurn: (bot, threadId) => runningTurnInstance(bot, threadId)?.adapter.interruptTurn(threadId), closeOpenApprovals, deleteBot: (botId) => deleteBotWithLifecycle(botId) });
 
 async function deleteBotWithLifecycle(botId: string, revalidate: () => void = () => {}, setupRequest?: TeamSetupRequest) {
+  let preservedWorkspaceName: string | undefined;
   const deletionResponse = (status: number, body: { error?: string; ok?: boolean; notice?: string }) => ({ status, body });
       revalidate();
       const bot = store.bot(botId);
@@ -9288,7 +9372,9 @@ async function deleteBotWithLifecycle(botId: string, revalidate: () => void = ()
           localVmIdles.delete(target.key);
           // Re-check the reviewed receipt at the final durable mutation, so a concurrent profile edit cannot be erased under a stale approval.
           revalidate();
+          preservedWorkspaceName = remoteWorkspaceRegistry.forBot(bot.id)?.name;
           store.deleteBot(bot.id, setupRequest);
+          remoteWorkspaceRegistry.detachMissingBots(new Set(store.bots.map(entry => entry.id)));
           skillReview.dropBot(bot.id);
           memoryUpkeep.forgetBot(bot.id);
           calendarCalls!.removeBot(bot.id);
@@ -9309,7 +9395,9 @@ async function deleteBotWithLifecycle(botId: string, revalidate: () => void = ()
           const acknowledged = await browserCleanup.ensure(committedCleanup);
           requireBrowserCleanupAcknowledged(acknowledged, `Browser data for ${bot.name}`);
         }
-        return deletionResponse(200, { ok: true, ...(vpsLeftOn ? { notice: vpsLeftBehindNotice("Deleted", vpsLeftOn, vps.vpsContainerName(bot.id)) } : {}) });
+        const notice = [vpsLeftOn ? vpsLeftBehindNotice("Deleted", vpsLeftOn, vps.vpsContainerName(bot.id)) : null,
+          preservedWorkspaceName ? `Workspace ${JSON.stringify(preservedWorkspaceName)} and its files were kept; its bot binding was removed.` : null].filter(Boolean).join(" ");
+        return deletionResponse(200, { ok: true, ...(notice ? { notice } : {}) });
       } finally {
         if (claimedLocalVmTarget) localVmLifecycleBusy.delete(claimedLocalVmTarget.key);
         releaseComputerLifecycle();
@@ -12601,7 +12689,41 @@ const platformInbound = createPlatformInboundHost({ accounts: platformAccounts, 
     }, inbound: platformInbound, outbox: platformOutbox }); ROUTES.push(pluginsHost.route); const pluginsMcp = createPluginsMcp({ registry: pluginsHost.registry, origin: `http://127.0.0.1:${PORT}`, identity: ({ botId, threadId }) => turnPluginIdentity(memoryContexts, botId, threadId, store.taskByThread(botId, threadId)?.platformContext, cloudGuestDriven(threadId)) }); ROUTES.push(createAnnouncementRoutes({ announcements: createAnnouncements(DATA_DIR), feed: createAnnouncementFeed({ url: process.env.EAC_ANNOUNCEMENTS_URL ?? "" }), mayManage: ownerOrAdmin }));
 ROUTES.push(createSetupImportRoutes({ local: DESKTOP_MANAGED && !CLOUD_HOME && !HOSTED_WORKSPACE, cfg, mcpPolicyRefusal, persistMcpServers: persistAnnouncedMcpServers,
   mcpConfigBusy: mcpConfig.busy }));
+ROUTES.push(ownedNodes.admin);
 ROUTES.push(createComputerRoutes({
+  desktopSessions: remoteDesktopSessions,
+  workspaceTerminals: remoteWorkspaceTerminals,
+  workspaceRegistry: remoteWorkspaceRegistry,
+  managedEnvironments: () => managedSshEnvironments(DATA_DIR),
+  workspaceBotChoices: workspaceId => store.bots.filter(bot => bot.cloudBackend === "vps" && !inheritedTeamComputer(bot)).map(bot => {
+    const assigned = remoteWorkspaceRegistry.forBot(bot.id);
+    const unavailable = assigned && assigned.id !== workspaceId ? "已绑定其他工作区"
+      : botHasActiveTurn(bot.id) || routines?.activeRunForBot(bot.id) || botComputerControlSnapshot(bot.id).held ? "正在执行或被接管" : undefined;
+    return { id: bot.id, name: bot.name, ...(unavailable ? { unavailable } : {}) };
+  }),
+  bindWorkspaceBot: (workspaceId, revision, botId) => {
+    const workspace = remoteWorkspaceRegistry.get(workspaceId);
+    if (!workspace || workspace.revision !== revision) throw Object.assign(new Error("Workspace changed; refresh before binding"), { status: 409 });
+    const bots = [...new Set([workspace.botId, botId].filter((id): id is string => !!id))];
+    for (const id of bots) {
+      const bot = store.bot(id);
+      if (!bot) {
+        if (id === botId) throw Object.assign(new Error("No such bot"), { status: 404 });
+        continue;
+      }
+      if (botHasActiveTurn(id) || routines?.activeRunForBot(id) || botComputerControlSnapshot(id).held) throw Object.assign(new Error("Stop the bot and release its desktop before changing its binding"), { status: 409 });
+      if (id === botId && (bot.cloudBackend !== "vps" || inheritedTeamComputer(bot))) throw Object.assign(new Error("Choose a bot configured for its own VPS computer"), { status: 409 });
+    }
+    const releases: Array<() => void> = [];
+    try {
+      releases.push(claimBotComputerLifecycle(workspaceId));
+      for (const id of bots) {
+        const bot = store.bot(id);
+        if (bot && botComputerControlKey(bot) !== workspaceId) releases.push(claimBotComputerLifecycle(id));
+      }
+      return remoteWorkspaceRegistry.bindBot(workspaceId, revision, botId);
+    } finally { for (const release of releases.reverse()) release(); }
+  },
   store, cfg, sessions, teamComputers, computerControl,
   routines: () => routines,
   controlLeaseIdSchema, boatLifecycleBusyBots, computerProviderConfigTransitions, localVmActiveThreads,
@@ -12788,6 +12910,11 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
     if (method === "POST" && remoteAccessPaths(CLOUD_TEAM !== null).includes(path)) {
       const refusal = managedPolicy.remoteAccessRefusal();
       if (refusal) return json(res, 403, { error: refusal, code: "managed_policy" });
+    }
+    if (path.startsWith("/api/owned-nodes/")) {
+      const refusal = managedPolicy.remoteAccessRefusal();
+      if (refusal) return json(res, 403, { error: refusal, code: "managed_policy" });
+      if (await ownedNodes.publicRoute({ path, method, req, res, readBody, json })) return;
     }
     // Public like the loopback listener it stands in for: the state is the credential, checked once.
     if (path === MCP_OAUTH_CALLBACK_PATH) {
@@ -15356,7 +15483,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
       const teamComputer = inheritedTeamComputer(bot);
       if (teamComputer) return json(res, 200, { surface, backend: "box", teamComputer: { id: teamComputer.id, name: teamComputer.name }, ...(await boat.boatStatus(cfg, teamComputerOwner(teamComputer.id))) });
       return bot.cloudBackend === "vps"
-        ? json(res, 200, { surface, backend: "vps", ...(await vps.vpsComputerStatus(vpsConfigForBot(cfg, bot), bot.id)) })
+        ? json(res, 200, { surface, backend: "vps", ...(await botVpsStatus(bot)) })
         : json(res, 200, { surface, backend: "box", ...(await boat.boatStatus(cfg, bot.id)) });
     }
     // The person's take and release; the bot has no verb here, only a sign-in request its card settles.
@@ -15461,9 +15588,14 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         } finally { release(); if (m[2] !== "sleep") cloudComputerPower.used(key); }
       }
       if (bot.cloudBackend === "vps") {
+        const target = botVpsTarget(bot);
+        if (target.binding && m[2] === "remove") return json(res, 409, { error: "Delete this bound workspace from the cloud computers page, where its files and migration backups can be reviewed" });
         if (m[2] === "screenshot") {
           res.setHeader("cache-control", "private, no-store");
-          return json(res, 200, await computerPreviews.capture(botId, () => vps.vpsComputerScreenshot(vpsConfigForBot(cfg, bot), botId)));
+          const frame = await computerPreviews.capture(target.ownerId, () => vps.vpsComputerScreenshot(target.config, target.ownerId));
+          const current = botVpsTarget(bot);
+          if (current.ownerId !== target.ownerId || current.binding?.revision !== target.binding?.revision) return json(res, 409, { error: "workspace binding changed" });
+          return json(res, 200, frame);
         }
         const releaseComputerLifecycle = claimBotComputerLifecycle(botId, m[2] === "join");
         // Settles only after the lane is released, so a waiter can claim it.
@@ -15481,12 +15613,13 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
           }
           if (m[2] === "join") {
             const remote = auth.kind !== "loopback";
-            const result = await vps.vpsComputerJoin(vpsConfigForBot(cfg, bot), botId, undefined, remote);
-            return json(res, 200, { ...result, joinUrl: remote
+            const result = await vps.vpsComputerJoin(target.config, target.ownerId, undefined, remote || !!target.binding);
+            return json(res, 200, { ...result, joinUrl: remote || target.binding
               ? desktopViewerUrl(`vps/${botId}`, bot.threadId) : result.joinUrl });
           }
           const action = m[2] === "provision" ? "provision" : m[2] === "remove" ? "remove" : "stop";
-          return json(res, 200, await vps.vpsComputerAction(action, vpsConfigForBot(cfg, bot), botId));
+          if (target.binding) remoteWorkspaceRegistry.advanceRevision(target.ownerId, target.binding.revision);
+          return json(res, 200, await vps.vpsComputerAction(action, target.config, target.ownerId));
         } finally {
           releaseComputerLifecycle();
           if (joinSettled) {

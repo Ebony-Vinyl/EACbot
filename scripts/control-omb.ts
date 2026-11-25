@@ -2,9 +2,9 @@
 // The eacbot headless verbs for verifying an isolated fixture. A verb that
 // changes something never runs on a server it merely found.
 import { spawn, type ChildProcess } from "node:child_process";
-import { closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, dirname, join } from "node:path";
+import { delimiter, dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs, type ParseArgsOptionsConfig } from "node:util";
 
@@ -277,8 +277,11 @@ export async function launchVerificationServer(
   boatFixtureApi?: string,
   /** Programmatic web UI qualification against the fixture's static server. */
   staticDir?: string,
-  startup: { timeoutMs?: number; note?: (phase: string) => void } = {},
+  startup: { timeoutMs?: number; note?: (phase: string) => void; ownedVpsBinDir?: string } = {},
 ): Promise<VerificationServer> {
+  if (startup.ownedVpsBinDir && (!isAbsolute(startup.ownedVpsBinDir) || !existsSync(join(startup.ownedVpsBinDir, "docker")) || localVm)) {
+    throw new ControlOmbError("Owned VPS verification requires an explicit wrapper directory and cannot use the local VM fixture");
+  }
   if (boatFixtureApi) {
     if (!/^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/.test(boatFixtureApi)) {
       throw new ControlOmbError("Boat verification requires an explicit loopback HTTP provider");
@@ -355,6 +358,7 @@ export async function launchVerificationServer(
     CONTAINER_SSHKEY: localVm.sshKey,
     EAC_STATIC_DIR: localVm.staticDir,
   });
+  if (startup.ownedVpsBinDir) childEnv.EAC_EXTRA_PATH = startup.ownedVpsBinDir;
   if (enterprise) Object.assign(childEnv, { EAC_ENTERPRISE_DIR: enterprise.dir, EAC_LICENSE_KEY: enterprise.licenseKey });
   if (browser) Object.assign(childEnv, {
     EAC_AGENT_BROWSER_PATH: browser.binaryPath,

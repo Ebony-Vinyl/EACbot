@@ -1,3 +1,14 @@
+import { resolveWorkspaceIdentity } from "../remote-workspaces/access.ts";
+import type { WorkspaceTerminals } from "../remote-workspaces/terminals.ts";
+import type { WorkspaceRegistry } from "../remote-workspaces/registry.ts";
+import type { EnvironmentRecord } from "../../core/environments/types.ts";
+import { environmentSshAlias } from "../remote-hosts/ssh-config.ts";
+import { uploadCommand, uploadWorkspaceChunk } from "../remote-workspaces/upload.ts";
+import { listWorkspaceFiles, workspacePathParts, readWorkspaceFile, fileReadCommand } from "../remote-workspaces/files.ts";
+import { runWorkspaceCommand } from "../remote-workspaces/command.ts";
+import { randomUUID } from "node:crypto";
+import { createOwnedHostSetupRoutes } from "./owned-host-setup.ts";
+import type { DesktopSessions } from "../remote-workspaces/desktop-sessions.ts";
 import { z, type ZodString } from "zod";
 import * as boat from "../boat.ts";
 import type { ComputerControl } from "../computer-control.ts";
@@ -24,7 +35,8 @@ import type { SessionRegistry } from "../sessions.ts";
 import { sectionKey, type BotRecord, type Store } from "../store.ts";
 import { teamComputerAssignment, teamComputerCreate, teamComputerOwner, type TeamComputerRecord, type TeamComputers } from "../team-computers.ts";
 import * as vps from "../vps-computer.ts";
-import { vpsAliasesInPlay } from "../vps-hosts.ts";
+import { remoteHostCatalog, stableRemoteId } from "../remote-hosts/catalog.ts";
+import { vpsAliasesInPlay, vpsSshAliasForBot, vpsConfigForBot } from "../vps-hosts.ts";
 import type { BusyFlag, RemoteComputerProvider } from "./config.ts";
 import { createComputerFramesRoutes } from "./computer-frames.ts";
 import { createComputerUsageRoutes } from "./computer-usage.ts";
@@ -37,6 +49,12 @@ async function keepSignInsBeforeRemove(target: LocalVmTarget): Promise<void> {
 }
 
 export interface ComputerRouteDeps {
+  desktopSessions?: DesktopSessions;
+  workspaceTerminals?: WorkspaceTerminals;
+  workspaceRegistry?: WorkspaceRegistry;
+  managedEnvironments?: () => EnvironmentRecord[];
+  bindWorkspaceBot?: (workspaceId: string, revision: number, botId: string | null) => unknown;
+  workspaceBotChoices?: (workspaceId: string) => Array<{ id: string; name: string; unavailable?: string }>;
   store: Pick<Store, "bot" | "bots" | "sections">;
   cfg: AppConfig;
   sessions: Pick<SessionRegistry, "isLive">;
@@ -93,7 +111,9 @@ export function createComputerRoutes(deps: ComputerRouteDeps): RouteHandler {
   } = deps;
   const usage = createComputerUsageRoutes(deps);
   const frames = createComputerFramesRoutes(deps);
+  const hostSetup = createOwnedHostSetupRoutes({ environments: () => deps.managedEnvironments?.() ?? [] });
   return async (context) => {
+    if (await hostSetup(context) !== PASS) return;
     if (await usage(context) !== PASS) return;
     if (await frames(context) !== PASS) return;
     const { req, res, url, path, method, auth, json, readBody } = context;
@@ -233,15 +253,274 @@ export function createComputerRoutes(deps: ComputerRouteDeps): RouteHandler {
         releaseInventoryRequest();
       }
     }
+    m = path.match(/^\/api\/computers\/hosts\/(vps-[a-f0-9]{64})\/workspaces$/);
+    if (m && method === "POST") {
+      if (!auth.scopes.includes("admin")) return json(res, 403, { error: "forbidden" });
+      if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) return json(res, 415, { error: "content-type must be application/json" });
+      const body = await readBody(req);
+      if (typeof body.name !== "string" || !body.name.trim() || body.name.trim().length > 200) return json(res, 400, { error: "workspace name is required (1-200 characters)" });
+      if (body.requestId !== undefined && (typeof body.requestId !== "string" || !/^[a-f0-9-]{36}$/.test(body.requestId))) return json(res, 400, { error: "invalid requestId" });
+      const aliases = [...vpsAliasesInPlay(cfg, store.bots), ...(deps.managedEnvironments?.() ?? []).map(environment => environmentSshAlias(environment.id))];
+      if (!aliases.some(alias => stableRemoteId("vps", alias) === m![1])) return json(res, 404, { error: "host not found" });
+      if (!deps.workspaceRegistry) return json(res, 503, { error: "workspace registry unavailable" });
+      return json(res, 201, { workspace: deps.workspaceRegistry.create(m[1], body.name, body.requestId), provisioned: false });
+    }
+    m = path.match(/^\/api\/computers\/terminal-sessions\/([a-f0-9-]{36})\/(poll|input|resize|close)$/);
+    if (m && method === "POST") {
+      if (!auth.scopes.includes("admin")) return json(res, 403, { error: "forbidden" });
+      if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) return json(res, 415, { error: "content-type must be application/json" });
+      const body = await readBody(req);
+      if (!deps.workspaceTerminals) return json(res, 503, { error: "terminals unavailable" });
+      const owner = auth.kind === "loopback" ? "loopback" : auth.session.id;
+      const terminal = deps.workspaceTerminals.get(m[1]);
+      if (m[2] === "poll") return json(res, 200, terminal.poll(owner, body.since));
+      if (m[2] === "close") terminal.close(owner);
+      else if (m[2] === "input") terminal.send(owner, { type: "input", data: body.data });
+      else terminal.send(owner, { type: "resize", rows: body.rows, cols: body.cols });
+      return json(res, 200, { ok: true });
+    }
+    m = path.match(/^\/api\/computers\/desktop-sessions\/([a-f0-9-]{36})\/(renew|close)$/);
+    if (m && method === "POST") {
+      if (!auth.scopes.includes("admin")) return json(res, 403, { error: "forbidden" });
+      if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) return json(res, 415, { error: "content-type must be application/json" });
+      const body = await readBody(req);
+      const ownerId = auth.kind === "loopback" ? "loopback" : auth.session.id;
+      const manager = deps.desktopSessions;
+      if (!manager) return json(res, 503, { error: "desktop sessions unavailable" });
+      if (m[2] === "close") return json(res, 200, { closed: manager.close(m[1], ownerId) });
+      if (typeof body.hostId !== "string" || typeof body.workspaceId !== "string") return json(res, 400, { error: "hostId and workspaceId required" });
+      return manager.renew(m[1], ownerId, body.hostId, body.workspaceId)
+        ? json(res, 200, { renewed: true }) : json(res, 409, { error: "desktop session expired" });
+    }
+    m = path.match(/^\/api\/computers\/hosts\/(vps-[a-f0-9]{64})\/workspaces\/(workspace-[a-f0-9]{64}|ws-[a-f0-9-]{36})(?:\/(provision|start|stop|screenshot|join|exec|files|read-file|upload|terminal|remove|migrate|recover|finish-migration|bind))?$/);
+    if (m && ((method === "GET" && (!m[3] || m[3] === "bind")) || (method === "POST" && m[3]))) {
+      res.setHeader("cache-control", "private, no-store");
+      if (!auth.scopes.includes("admin")) return json(res, 403, { error: "forbidden" });
+      const hostId = m[1];
+      const workspaceId = m[2];
+      const independent = deps.workspaceRegistry?.get(workspaceId);
+      const aliases = [...vpsAliasesInPlay(cfg, store.bots), ...(deps.managedEnvironments?.() ?? []).map(environment => environmentSshAlias(environment.id))];
+      const independentAlias = independent?.hostId === hostId ? aliases.find(alias => stableRemoteId("vps", alias) === hostId) : undefined;
+      const bot = store.bots.find(candidate => {
+        if (candidate.cloudBackend !== "vps") return false;
+        const alias = vpsSshAliasForBot(cfg, candidate);
+        return alias !== null && stableRemoteId("vps", alias) === hostId
+          && stableRemoteId("workspace", JSON.stringify([alias, vps.vpsContainerName(candidate.id)])) === workspaceId;
+      });
+      if (independent && independentAlias) {
+        const configuration = { vps: { sshAlias: independentAlias } };
+        const matches = (record: { hostId: string; id: string; revision: number } | undefined) => resolveWorkspaceIdentity({
+          authorized: auth.scopes.includes("admin"), target: { hostId, workspaceId }, expectedRevision: independent.revision,
+          snapshot: record && { hostId: record.hostId, workspaceId: record.id, revision: record.revision },
+        }).allowed;
+        const action = m[3];
+        if (action === "bind" && method === "GET") {
+          return json(res, 200, { hostId, workspaceId, revision: independent.revision, botId: independent.botId ?? null, choices: deps.workspaceBotChoices?.(independent.id) ?? [] });
+        }
+        if (action === undefined) {
+          const status = await vps.vpsComputerStatus(configuration, independent.id);
+          const observed = deps.workspaceRegistry!.get(independent.id);
+          if (!observed || observed.hostId !== hostId) return json(res, 409, { error: "workspace changed" });
+          return json(res, 200, { hostId, workspaceId, status, revision: observed.revision, migration: observed.migration ?? null });
+        }
+        if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) return json(res, 415, { error: "content-type must be application/json" });
+        const body = await readBody(req);
+        if (["provision", "start", "stop"].includes(action) && body.revision !== independent.revision) return json(res, 409, { error: "refresh the workspace before changing its power state" });
+        if (action === "remove" && (body.confirmName !== independent.name || body.revision !== independent.revision)) return json(res, 409, { error: "confirm the current workspace name and revision before deleting" });
+        if (["migrate", "recover", "finish-migration"].includes(action) && (body.confirmName !== independent.name || body.revision !== independent.revision)) return json(res, 409, { error: "confirm the current workspace name and revision before migration" });
+        if (action === "upload") {
+          try { uploadCommand(body); } catch { return json(res, 400, { error: "invalid upload request" }); }
+        }
+        if (action === "read-file") {
+          if (typeof body.path !== "string" || typeof body.offset !== "number" || (body.version !== undefined && (typeof body.version !== "string" || body.version.length > 256))) return json(res, 400, { error: "invalid file request" });
+          try { fileReadCommand(body.path, body.offset, body.version, body.chunkBytes); } catch { return json(res, 400, { error: "invalid file path or offset" }); }
+        }
+        if (action === "files") {
+          if (typeof body.path !== "string") return json(res, 400, { error: "path is required" });
+          try { workspacePathParts(body.path); } catch { return json(res, 400, { error: "invalid workspace path" }); }
+        }
+        if (action === "exec" && typeof body.command !== "string") return json(res, 400, { error: "command is required" });
+
+        if (computerProviderConfigTransitions.has("vps")) return json(res, 409, { error: providerTransitionMessage("vps") });
+        const current = deps.workspaceRegistry?.get(independent.id);
+        if (!current || !matches(current)) return json(res, 409, { error: "workspace changed" });
+        if (current.migration && !["complete", "rolled-back"].includes(current.migration.phase) && action !== "recover" && !(action === "migrate" && current.migration.phase === "copied")) return json(res, 409, { error: "workspace migration requires recovery before other operations" });
+        if (action !== "join" && computerControl.snapshot(independent.id).held) return json(res, 409, { error: "release desktop control before changing this workspace" });
+        if (action === "bind") {
+          if (body.revision !== current.revision || (body.botId !== null && (typeof body.botId !== "string" || !body.botId))) return json(res, 409, { error: "current revision and botId or null are required" });
+          if (!deps.bindWorkspaceBot) return json(res, 503, { error: "workspace binding unavailable" });
+          const workspace = deps.bindWorkspaceBot(independent.id, current.revision, body.botId);
+          return json(res, 200, { hostId, workspaceId, workspace });
+        }
+        if (action === "terminal") {
+          if (!deps.workspaceTerminals) return json(res, 503, { error: "terminals unavailable" });
+          const release = claimBotComputerLifecycle(independent.id);
+          const terminalId = await deps.workspaceTerminals.open(configuration, independent.id, auth.kind === "loopback" ? "loopback" : auth.session.id, release, () => {
+            const record = deps.workspaceRegistry?.get(independent.id);
+            return matches(record) && (auth.kind === "loopback" || sessions.isLive(auth.session.id));
+          });
+          if (res.destroyed) { deps.workspaceTerminals.get(terminalId).close(auth.kind === "loopback" ? "loopback" : auth.session.id); return; }
+          return json(res, 201, { hostId, workspaceId, terminalId });
+        }
+        const release = claimBotComputerLifecycle(independent.id);
+        try {
+          if (action === "migrate") {
+            const staged = current.migration?.phase === "copied" ? current : await vps.stageWorkspaceMigration(configuration, independent.id, current.revision, deps.workspaceRegistry!);
+            const migrated = await vps.switchWorkspaceMigration(configuration, independent.id, staged.revision, deps.workspaceRegistry!);
+            return json(res, 200, { hostId, workspaceId, revision: migrated.revision, migration: migrated.migration });
+          }
+          if (action === "finish-migration") {
+            const finished = await vps.finalizeWorkspaceMigration(configuration, independent.id, current.revision, deps.workspaceRegistry!);
+            return json(res, 200, { hostId, workspaceId, revision: finished.revision, migration: null });
+          }
+          if (action === "recover") {
+            const recovered = await vps.restoreStagedWorkspaceMigration(configuration, independent.id, current.revision, deps.workspaceRegistry!);
+            return json(res, 200, { hostId, workspaceId, revision: recovered.revision, migration: recovered.migration });
+          }
+          if (action === "join") {
+            const manager = deps.desktopSessions;
+            if (!manager) return json(res, 503, { error: "desktop sessions unavailable" });
+            const leaseId = randomUUID();
+            const lease = computerControl.acquireLease(independent.id, leaseId);
+            if (!lease.owned) return json(res, 409, { error: "workspace is already controlled" });
+            try {
+              await vps.vpsComputerJoin(configuration, independent.id, undefined, true);
+              if (res.destroyed) { computerControl.releaseLease(independent.id, leaseId); return; }
+              const sessionId = manager.create({
+                ownerId: auth.kind === "loopback" ? "loopback" : auth.session.id, hostId, workspaceId,
+                valid: () => {
+                  const record = deps.workspaceRegistry?.get(independent.id);
+                  return matches(record)
+                    && computerControl.ownsLease(independent.id, leaseId)
+                    && (auth.kind === "loopback" || sessions.isLive(auth.session.id));
+                },
+                release: () => { computerControl.releaseLease(independent.id, leaseId); },
+              });
+              const params = new URLSearchParams({ target: `vps/${independent.id}`, botId: independent.id, controlLeaseId: leaseId });
+              return json(res, 200, { hostId, workspaceId, sessionId, viewerUrl: `/desktop-viewer#${params}` });
+            } catch (error) { computerControl.releaseLease(independent.id, leaseId); throw error; }
+          }
+          if (action === "upload") {
+            return json(res, 200, { hostId, workspaceId, path: body.path, uploadId: body.uploadId, ...(await uploadWorkspaceChunk(configuration, independent.id, body)) });
+          }
+          if (action === "read-file") {
+            return json(res, 200, { hostId, workspaceId, path: body.path, ...(await readWorkspaceFile(configuration, independent.id, body.path, body.offset, body.version, body.chunkBytes)) });
+          }
+          if (action === "files") {
+            return json(res, 200, { hostId, workspaceId, path: body.path, ...(await listWorkspaceFiles(configuration, independent.id, body.path)) });
+          }
+          if (action === "exec") {
+            const output = await runWorkspaceCommand(configuration, independent.id, body.command);
+            return json(res, 200, { hostId, workspaceId, ...output });
+          }
+          if (action === "screenshot") return json(res, 200, { hostId, workspaceId, ...(await vps.vpsComputerScreenshot(configuration, independent.id)) });
+          const operationRevision = action === "remove" ? current.revision : deps.workspaceRegistry!.advanceRevision(independent.id, current.revision).revision;
+          const status = await vps.vpsComputerAction(action as "provision" | "start" | "stop" | "remove", configuration, independent.id);
+          if (action === "remove") {
+            if (current.migration) await vps.removeWorkspaceMigrationArtifacts(configuration, independent.id, current.migration);
+            await vps.removeWorkspaceData(configuration, independent.id);
+            deps.workspaceRegistry!.remove(independent.id, independent.revision);
+          }
+          return json(res, 200, { hostId, workspaceId, status, revision: operationRevision, ...(action === "remove" ? { removed: true } : {}) });
+        } finally { release(); }
+      }
+      if (!bot) return json(res, 404, { error: "workspace is not assigned to this host" });
+      if (m[3] === "migrate" || m[3] === "recover" || m[3] === "finish-migration" || m[3] === "bind") return json(res, 405, { error: "operation requires an independent workspace" });
+      if (m[3] === "remove") return json(res, 405, { error: "remove bot workspaces through their existing management endpoint" });
+      const targetConfig = vpsConfigForBot(cfg, bot);
+      const action = m[3] as "provision" | "start" | "stop" | "screenshot" | "join" | "exec" | "files" | "read-file" | "upload" | "terminal" | undefined;
+      if (action) {
+        if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) return json(res, 415, { error: "content-type must be application/json" });
+        const body = await readBody(req);
+        if (action === "upload") {
+          try { uploadCommand(body); } catch { return json(res, 400, { error: "invalid upload request" }); }
+        }
+        if (action === "read-file") {
+          if (typeof body.path !== "string" || typeof body.offset !== "number" || (body.version !== undefined && (typeof body.version !== "string" || body.version.length > 256))) return json(res, 400, { error: "invalid file request" });
+          try { fileReadCommand(body.path, body.offset, body.version, body.chunkBytes); } catch { return json(res, 400, { error: "invalid file path or offset" }); }
+        }
+        if (action === "files") {
+          if (typeof body.path !== "string") return json(res, 400, { error: "path is required" });
+          try { workspacePathParts(body.path); } catch { return json(res, 400, { error: "invalid workspace path" }); }
+        }
+        if (action === "exec" && typeof body.command !== "string") return json(res, 400, { error: "command is required" });
+        if (computerProviderConfigTransitions.has("vps")) return json(res, 409, { error: providerTransitionMessage("vps") });
+        const current = store.bot(bot.id);
+        if (!current || current.cloudBackend !== "vps" || vpsSshAliasForBot(cfg, current) !== vpsSshAliasForBot(targetConfig, null)) return json(res, 409, { error: "workspace assignment changed" });
+        if (action === "terminal") {
+          if (!deps.workspaceTerminals) return json(res, 503, { error: "terminals unavailable" });
+          const release = claimManagedVpsMutation(vps.vpsContainerName(bot.id));
+          const terminalId = await deps.workspaceTerminals.open(targetConfig, bot.id, auth.kind === "loopback" ? "loopback" : auth.session.id, release, () => {
+            const current = store.bot(bot.id);
+            return current?.cloudBackend === "vps" && vpsSshAliasForBot(cfg, current) === vpsSshAliasForBot(targetConfig, null) && (auth.kind === "loopback" || sessions.isLive(auth.session.id));
+          });
+          if (res.destroyed) { deps.workspaceTerminals.get(terminalId).close(auth.kind === "loopback" ? "loopback" : auth.session.id); return; }
+          return json(res, 201, { hostId, workspaceId, terminalId });
+        }
+        const release = claimManagedVpsMutation(vps.vpsContainerName(bot.id));
+        try {
+          if (action === "upload") {
+            return json(res, 200, { hostId, workspaceId, path: body.path, uploadId: body.uploadId, ...(await uploadWorkspaceChunk(targetConfig, bot.id, body)) });
+          }
+          if (action === "read-file") {
+            return json(res, 200, { hostId, workspaceId, path: body.path, ...(await readWorkspaceFile(targetConfig, bot.id, body.path, body.offset, body.version, body.chunkBytes)) });
+          }
+          if (action === "files") {
+            return json(res, 200, { hostId, workspaceId, path: body.path, ...(await listWorkspaceFiles(targetConfig, bot.id, body.path)) });
+          }
+          if (action === "exec") {
+            const output = await runWorkspaceCommand(targetConfig, bot.id, body.command);
+            return json(res, 200, { hostId, workspaceId, ...output });
+          }
+          if (action === "join") {
+            const manager = deps.desktopSessions;
+            if (!manager) return json(res, 503, { error: "desktop sessions unavailable" });
+            const leaseId = randomUUID();
+            const key = botComputerControlKey(bot);
+            const lease = computerControl.acquireLease(key, leaseId);
+            if (!lease.owned) return json(res, 409, { error: "computer is already controlled" });
+            try {
+              await vps.vpsComputerJoin(targetConfig, bot.id, undefined, true);
+              const sessionId = manager.create({
+                ownerId: auth.kind === "loopback" ? "loopback" : auth.session.id,
+                hostId, workspaceId,
+                valid: () => {
+                  const current = store.bot(bot.id);
+                  return current?.cloudBackend === "vps"
+                    && vpsSshAliasForBot(cfg, current) === vpsSshAliasForBot(targetConfig, null)
+                    && computerControl.ownsLease(key, leaseId)
+                    && (auth.kind === "loopback" || sessions.isLive(auth.session.id));
+                },
+                release: () => { computerControl.releaseLease(key, leaseId); },
+              });
+              const params = new URLSearchParams({ target: `vps/${bot.id}`, botId: bot.id, controlLeaseId: leaseId });
+              return json(res, 200, { hostId, workspaceId, sessionId, viewerUrl: `/desktop-viewer#${params}` });
+            } catch (error) { computerControl.releaseLease(key, leaseId); throw error; }
+          }
+          if (action === "screenshot") {
+            const frame = await vps.vpsComputerScreenshot(targetConfig, bot.id);
+            return json(res, 200, { hostId, workspaceId, ...frame });
+          }
+          const status = await vps.vpsComputerAction(action, targetConfig, bot.id);
+          if (action === "start") cloudComputerUsed(bot.id);
+          return json(res, 200, { hostId, workspaceId, botId: bot.id, status });
+        } finally { release(); }
+      }
+      const status = await vps.vpsComputerStatus(targetConfig, bot.id);
+      const current = store.bot(bot.id);
+      if (!current || current.cloudBackend !== "vps" || vpsSshAliasForBot(cfg, current) !== vpsSshAliasForBot(targetConfig, null)) {
+        return json(res, 409, { error: "workspace assignment changed; refresh the host list" });
+      }
+      return json(res, 200, { hostId, workspaceId, botId: bot.id, status });
+    }
     if (method === "GET" && path === "/api/computers/vps") {
       res.setHeader("cache-control", "private, no-store");
       // Computers live on the default server and on each bot's own: list them all, tagged by alias.
-      return json(res, 200, await vps.listManagedVpsComputers(
-        cfg,
-        managedBoatOwners(),
-        undefined,
-        vpsAliasesInPlay(cfg, store.bots),
-      ));
+      const environments = deps.managedEnvironments?.() ?? [];
+      const aliases = [...new Set([...vpsAliasesInPlay(cfg, store.bots), ...environments.map(environment => environmentSshAlias(environment.id))])];
+      const independentOwners = (deps.workspaceRegistry?.list() ?? []).map(workspace => ({ botId: workspace.id, name: workspace.name, inUse: boatLifecycleBusyBots.has(workspace.id) }));
+      const inventory = await vps.listManagedVpsComputers(cfg, [...managedBoatOwners(), ...independentOwners], undefined, aliases);
+      return json(res, 200, { ...inventory, hosts: remoteHostCatalog(environments, inventory, deps.workspaceRegistry?.list() ?? []) });
     }
     m = path.match(/^\/api\/computers\/vps\/([\w-]+)\/remove$/);
     if (m && method === "POST") {
