@@ -10,8 +10,9 @@
  * never names a path for it, and a sign-in mode belongs to an agent instance,
  * so it is chosen in Agent settings.
  */
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 
+import { RemoteHostInventory } from "./RemoteHostInventory";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -40,25 +41,32 @@ const STATUS_TONE: Readonly<Record<string, string>> = {
 export function CloudComputerSettings(): ReactNode {
   const environments = useEnvironments();
   const [adding, setAdding] = useState(false);
+  const operationPending = useRef(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [report, setReport] = useState<{ readonly id: string; readonly report: ConnectionReport } | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [confirmingRemove, setConfirmingRemove] = useState<EnvironmentRecord | null>(null);
 
   const test = async (id: string): Promise<void> => {
+    if (operationPending.current) return;
+    operationPending.current = true;
     setBusyId(id);
     setFailure(null);
     try {
       const result = await environmentActions.test(id);
       setReport({ id, report: result });
+      refreshIfReady(environments);
     } catch (error) {
       setFailure(actionFailureMessage(error));
     } finally {
+      operationPending.current = false;
       setBusyId(null);
     }
   };
 
   const remove = async (record: EnvironmentRecord): Promise<void> => {
+    if (operationPending.current) return;
+    operationPending.current = true;
     setBusyId(record.id);
     setFailure(null);
     try {
@@ -68,12 +76,13 @@ export function CloudComputerSettings(): ReactNode {
     } catch (error) {
       setFailure(actionFailureMessage(error));
     } finally {
+      operationPending.current = false;
       setBusyId(null);
     }
   };
 
   return (
-    <section className="neutral-resource-page" data-testid="cloud-computer-settings">
+    <section className="neutral-resource-page overflow-y-auto" data-testid="cloud-computer-settings">
       <header className="flex flex-col gap-1">
         <h2 className="neutral-resource-title">我的电脑</h2>
         <p className="text-[10px] leading-relaxed text-ink-secondary">
@@ -81,8 +90,11 @@ export function CloudComputerSettings(): ReactNode {
         </p>
       </header>
 
+      <RemoteHostInventory />
+
       {failure !== null && <Notice title="操作没有完成" detail={failure} onDismiss={() => setFailure(null)} />}
 
+      <details className="mt-5 border-t border-hairline pt-4"><summary className="cursor-pointer text-sm text-ink-secondary">电脑连接设置</summary>
       <LoadableView state={environments} label="正在读取已连接的电脑" what="云电脑设置">
         {(records) =>
           records.length === 0 && !adding ? (
@@ -101,7 +113,7 @@ export function CloudComputerSettings(): ReactNode {
                 <ComputerRow
                   key={record.id}
                   record={record}
-                  busy={busyId === record.id}
+                  busy={busyId !== null}
                   report={report?.id === record.id ? report.report : record.lastTest}
                   onTest={() => void test(record.id)}
                   onRemove={() => setConfirmingRemove(record)}
@@ -129,6 +141,8 @@ export function CloudComputerSettings(): ReactNode {
         />
       )}
 
+      </details>
+
       <Dialog open={confirmingRemove !== null} onOpenChange={(open) => !open && setConfirmingRemove(null)}>
         <DialogContent className="max-w-[460px]">
           <DialogTitle>删除这台电脑？</DialogTitle>
@@ -144,6 +158,7 @@ export function CloudComputerSettings(): ReactNode {
             <Button
               variant="danger"
               size="sm"
+              disabled={busyId !== null}
               onClick={() => confirmingRemove !== null && void remove(confirmingRemove)}
             >
               删除
