@@ -214,6 +214,11 @@ The [remote desktop viewer fixture](desktop-viewer.md) checks the bundled
 noVNC page, authenticated WebSocket proxy, desktop input, reconnect and logout
 against an isolated server, synthetic desktop and VPS SSH forward.
 
+The [self-hosted Linux cloud computer fixtures](owned-cloud-computers.md) check
+host enrollment and revocation, independent workspaces, Bot bindings, persistent
+storage, migration recovery, files, terminals and desktop control. Each record
+distinguishes injected runners, synthetic UI endpoints and real-server evidence.
+
 The [bot settings fixture](bot-settings.md) checks profile saves, standing
 instructions, history restore, skill/memory refresh, and stale-response isolation.
 
