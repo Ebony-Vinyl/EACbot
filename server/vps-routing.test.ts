@@ -548,7 +548,8 @@ createServer(socket => socket.end()).listen(port, '127.0.0.1');
       expect(echo).toContain("self-hosted remote Linux computer");
       expect(echo).toContain("This is the user's own VPS");
       expect(echo).toContain("using it does not require a Boat API key");
-      expect(echo).toContain("wiped whenever its container is recreated");
+      expect(echo).toContain("A legacy workspace without a data volume loses its container files on recreation");
+      expect(echo).toContain("preserves /home/cua/workspace across container recreation");
 
       // SAFETY: the fake ACP CLI wrote this dump from session/new's mcpServers; fake-acp-cli.ts pins the shape.
       const mcpServers = JSON.parse(readFileSync(`${acpDump}.mcp.json`, "utf8")) as Array<{

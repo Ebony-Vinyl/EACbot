@@ -20,13 +20,18 @@ export class DesktopUnreachable extends Error {
  * desktop proxy; the VM never supplies page code. A VPS opens its tunnel first; a Local VM's viewer runs with it. */
 export async function connectDesktop(screen: HTMLElement, target: string, options: {
   threadId?: string | null;
+  botId?: string | null;
+  controlLeaseId?: string | null;
   signal: AbortSignal;
   events: DesktopConnectionEvents;
 }): Promise<RFB> {
   if (!DESKTOP_VIEWER_TARGET.test(target)) throw new DesktopUnreachable(true);
+  if (Boolean(options.botId) !== Boolean(options.controlLeaseId)) throw new DesktopUnreachable(true);
+  if (options.botId && (!/^[\w-]+$/.test(options.botId) || !/^[A-Za-z0-9_-]{16,120}$/.test(options.controlLeaseId!))) throw new DesktopUnreachable(true);
+  const leaseQuery = options.botId ? new URLSearchParams({ botId: options.botId, controlLeaseId: options.controlLeaseId! }).toString() : "";
   const { signal: cancelled, events } = options;
   const signal = AbortSignal.any([cancelled, AbortSignal.timeout(30_000)]);
-  if (target.startsWith("vps/")) {
+  if (target.startsWith("vps/") && !leaseQuery) {
     const query = options.threadId ? `?${new URLSearchParams({ threadId: options.threadId })}` : "";
     const joined = await fetch(`/api/bots/${target.slice(4)}/computer/join${query}`, {
       method: "POST", headers: { "content-type": "application/json" }, body: "{}", signal,
@@ -34,11 +39,12 @@ export async function connectDesktop(screen: HTMLElement, target: string, option
     if (!joined.ok) throw new DesktopUnreachable();
   }
   const path = `/api/desktop-viewer/${target}`;
-  const response = await fetch(path, { signal, credentials: "same-origin", cache: "no-store" });
+  const response = await fetch(leaseQuery ? `${path}?${leaseQuery}` : path, { signal, credentials: "same-origin", cache: "no-store" });
   if (!response.ok) throw new DesktopUnreachable();
   const config = await response.json();
   cancelled.throwIfAborted();
   const websocket = new URL(`${path}/websockify`, location.href);
+  if (leaseQuery) websocket.search = leaseQuery;
   websocket.protocol = location.protocol === "https:" ? "wss:" : "ws:";
   const client = new RFB(screen, websocket.href, {
     credentials: { password: config.password ?? "", username: "", target: "" },

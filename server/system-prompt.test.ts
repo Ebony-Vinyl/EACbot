@@ -216,6 +216,9 @@ describe("computerPrompt", () => {
     expect(computerPrompt("vm-shared")).toContain("a shared, isolated Cua sandbox");
     expect(computerPrompt("box")).toContain("You control the assigned cloud computer");
     expect(computerPrompt("vps")).toContain("self-hosted remote Linux computer");
+    expect(computerPrompt("vps")).toContain("preserves /home/cua/workspace across container recreation");
+    expect(computerPrompt("vps")).toContain("A legacy workspace without a data volume loses its container files on recreation");
+    expect(computerPrompt("vps")).toContain("Deleting a workspace deletes its managed data volume too");
     expect(computerPrompt("local")).toContain("act on the user's computer");
     for (const kind of ["vm-private", "vm-shared", "box", "vps", "local"] as const) {
       expect(computerPrompt(kind).endsWith(SIGN_IN_PROMPT)).toBe(true);

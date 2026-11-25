@@ -179,6 +179,8 @@ export interface SendTurnInput {
       env: Record<string, string>;
       platform?: "darwin" | "linux" | "win32";
       generation?: string;
+      /** SSH startup includes remote process launch and network round trips. */
+      transport?: "ssh";
       scope?: "local-computer";
     };
     /** Loopback URL and turn-scoped bearer for the engine's hook helper; hooks observe and inject context, never decide state. */
