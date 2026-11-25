@@ -50,6 +50,11 @@ import {
   vpsUnavailableHint,
   inspectVpsForAuto,
   reuseVps,
+  removeWorkspaceData,
+  stageWorkspaceMigration,
+  restoreStagedWorkspaceMigration,
+  switchWorkspaceMigration,
+  finalizeWorkspaceMigration,
   type VpsCommandRunner,
 } from "./vps-computer.ts";
 
@@ -784,18 +789,18 @@ describe("VPS computer", () => {
       const start = Date.now();
       let settled = false;
       const first = vpsComputerScreenshot(CONFIG, BOT_ID, runner).finally(() => { settled = true; });
-      const rejected = expect(first).rejects.toMatchObject({ status: 504 });
-      await vi.advanceTimersByTimeAsync(35_000);
-      expect(calls.find(({ args }) => args.includes("eacbot-preview"))?.timeoutMs).toBe(13_000);
-      expect(calls.find(({ args }) => args.includes("rm"))?.timeoutMs).toBe(4_000);
+      const rejected = expect(first).rejects.toThrow("timed out");
+      await vi.advanceTimersByTimeAsync(52_000);
+      expect(calls.find(({ args }) => args.includes("eacbot-preview"))?.timeoutMs).toBe(30_000);
+      expect(calls.find(({ args }) => args.includes("rm"))?.timeoutMs).toBe(5_000);
       expect(vpsLifecycleBusy()).toBe(true);
       expect(settled).toBe(false);
-      const joined = expect(vpsComputerScreenshot(CONFIG, BOT_ID, runner)).rejects.toMatchObject({ status: 504 });
-      await vi.advanceTimersByTimeAsync(9_999);
+      const joined = expect(vpsComputerScreenshot(CONFIG, BOT_ID, runner)).rejects.toThrow("timed out");
+      await vi.advanceTimersByTimeAsync(10_999);
       expect(settled).toBe(false);
       await vi.advanceTimersByTimeAsync(1);
       await Promise.all([rejected, joined]);
-      expect(Date.now() - start).toBe(45_000);
+      expect(Date.now() - start).toBe(63_000);
       expect(calls.filter(({ args }) => args.includes("--screenshot-out-file"))).toHaveLength(1);
       expect(vpsLifecycleBusy()).toBe(false);
       await expect(vpsComputerScreenshot(CONFIG, BOT_ID, fixture().runner)).resolves.toMatchObject({ format: "png" });
@@ -879,7 +884,7 @@ describe("VPS computer", () => {
     }
   });
 
-  it("keeps a preview bounded when an independently owned status poll is slower", async () => {
+  it("allows a slow healthy shared status within the extended preview budget", async () => {
     vi.useFakeTimers();
     const cfg: AppConfig = { vps: { sshAlias: "slow-shared-status-vps" } };
     const fake = fixture();
@@ -891,14 +896,14 @@ describe("VPS computer", () => {
     try {
       const status = vpsComputerStatus(cfg, BOT_ID);
       await vi.advanceTimersByTimeAsync(0);
-      const preview = expect(vpsComputerScreenshot(cfg, BOT_ID)).rejects.toMatchObject({ status: 504 });
-      await vi.advanceTimersByTimeAsync(35_000);
+      const preview = expect(vpsComputerScreenshot(cfg, BOT_ID)).resolves.toMatchObject({ format: "png" });
+      await vi.advanceTimersByTimeAsync(80_000);
       await preview;
       expect(vpsLifecycleBusy()).toBe(false);
       await vi.advanceTimersByTimeAsync(20_000);
       expect((await status).ready).toBe(true);
       const refreshed = vpsComputerStatus(cfg, BOT_ID);
-      await vi.advanceTimersByTimeAsync(55_000);
+      await vi.advanceTimersByTimeAsync(100_000);
       expect((await refreshed).ready).toBe(true);
       expect(fake.calls.filter(({ args }) => args[2] === "image")).toHaveLength(2);
     } finally { spawnMock.mockReset(); vi.useRealTimers(); }
@@ -1254,4 +1259,189 @@ describe("remote desktop tunnel ownership", () => {
       expect(child.kill).toHaveBeenCalledTimes(1);
     } finally { closeAllVpsDesktopTunnels(); vi.useRealTimers(); }
   });
+});
+
+it("deletes only the independently owned plain local workspace volume", async () => {
+  const workspace = "ws-aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+  const environment = vpsContainerRunArgs(vpsContainerName(workspace)).find(arg => arg.startsWith(`${VPS_ENVIRONMENT_LABEL}=`))!.split("=")[1];
+  const calls: string[][] = [];
+  const runner: VpsCommandRunner = async args => {
+    calls.push(args);
+    return { stdout: args[3] === "inspect" ? JSON.stringify([{ Name: args[4], Driver: "local", Scope: "local", Options: null, Labels: { "com.eacbot.workspace-data": workspace, [VPS_ENVIRONMENT_LABEL]: environment } }]) : "", stderr: "" };
+  };
+  await removeWorkspaceData(CONFIG, workspace, runner);
+  expect(calls.map(args => args.slice(0, 4))).toEqual([["-H", "ssh://production-vps", "volume", "inspect"], ["-H", "ssh://production-vps", "volume", "rm"]]);
+  expect(calls[1][4]).toBe(calls[0][4]);
+});
+
+it("does not turn inaccessible or foreign volumes into successful deletion", async () => {
+  const workspace = "ws-bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
+  for (const error of [new Error("SSH unreachable"), new Error("No such volume: unrelated")]) {
+    const runner = vi.fn().mockRejectedValue(error);
+    await expect(removeWorkspaceData(CONFIG, workspace, runner)).rejects.toThrow(error.message);
+    expect(runner).toHaveBeenCalledOnce();
+  }
+  const foreign = vi.fn().mockImplementation(async args => ({ stdout: JSON.stringify([{ Name: args[4], Driver: "local", Scope: "local", Options: null, Labels: {} }]), stderr: "" }));
+  await expect(removeWorkspaceData(CONFIG, workspace, foreign)).rejects.toThrow("ownership");
+  expect(foreign).toHaveBeenCalledOnce();
+  const absent = vi.fn().mockImplementation(async args => { throw new Error(`No such volume: ${args[4]}`); });
+  await expect(removeWorkspaceData(CONFIG, workspace, absent)).resolves.toBeUndefined();
+});
+
+it("probes an independent desktop only after verifying its volume ownership", async () => {
+  const { workspaceVolumeName } = await import("./remote-workspaces/volume.ts");
+  const workspace = "ws-cccccccc-cccc-cccc-cccc-cccccccccccc";
+  const environment = vpsContainerRunArgs(vpsContainerName(workspace)).find(arg => arg.startsWith(`${VPS_ENVIRONMENT_LABEL}=`))!.split("=")[1]!;
+  const name = workspaceVolumeName(environment, workspace);
+  for (const owned of [true, false]) {
+    const fake = fixture();
+    const runner: VpsCommandRunner = async (args, options) => {
+      if (args[2] === "volume") return { stdout: JSON.stringify([{ Name: name, Driver: "local", Scope: "local", Options: null, Labels: { "com.eacbot.workspace-data": owned ? workspace : "foreign", [VPS_ENVIRONMENT_LABEL]: environment } }]), stderr: "" };
+      const result = await fake.runner(args, options);
+      if (args[2] !== "inspect") return result;
+      const details = JSON.parse(result.stdout);
+      details[0].Config.Labels[VPS_CONTAINER_LABEL] = vpsContainerName(workspace);
+      details[0].Config.Labels[VPS_ENVIRONMENT_LABEL] = environment;
+      details[0].Mounts = [{ Type: "volume", Name: name, Destination: "/home/cua/workspace", RW: true }];
+      return { ...result, stdout: JSON.stringify(details) };
+    };
+    const result = await vpsComputerStatus(CONFIG, workspace, runner);
+    expect(result.ready).toBe(owned);
+    expect(result.mounts).toBe(owned ? "workspace" : "unsafe");
+    expect(fake.calls.some(call => call.args[2] === "exec")).toBe(owned);
+  }
+});
+
+it("persists migration intent before stopping and retains it on transport failure", async () => {
+  const { WorkspaceRegistry } = await import("./remote-workspaces/registry.ts");
+  const { stableRemoteId } = await import("./remote-hosts/identity.ts");
+  const dir = mkdtempSync(join(tmpdir(), "eac-migration-failure-"));
+  try {
+    const file = join(dir, "registry.json");
+    const registry = new WorkspaceRegistry(file);
+    const workspace = registry.create(stableRemoteId("vps", "production-vps"), "Work");
+    const fake = fixture();
+    const runner: VpsCommandRunner = async (args, options) => {
+      if (args[2] === "stop") {
+        const saved = new WorkspaceRegistry(file).get(workspace.id);
+        expect(saved?.migration).toMatchObject({ phase: "prepared", sourceContainerId: CONTAINER_ID, wasRunning: true });
+        throw new Error("SSH disconnected during stop");
+      }
+      const result = await fake.runner(args, options);
+      if (args[2] !== "inspect") return result;
+      const details = JSON.parse(result.stdout);
+      details[0].Config.Labels[VPS_CONTAINER_LABEL] = vpsContainerName(workspace.id);
+      return { ...result, stdout: JSON.stringify(details) };
+    };
+    await expect(stageWorkspaceMigration(CONFIG, workspace.id, workspace.revision, registry, runner)).rejects.toThrow("SSH disconnected");
+    expect(new WorkspaceRegistry(file).get(workspace.id)?.migration?.phase).toBe("prepared");
+    expect(fake.calls.some(call => ["rm", "commit", "run"].includes(call.args[2]!))).toBe(false);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+it("restores the recorded source and refuses to restart a replacement container", async () => {
+  const { WorkspaceRegistry } = await import("./remote-workspaces/registry.ts");
+  const { stableRemoteId } = await import("./remote-hosts/identity.ts");
+  for (const matching of [true, false]) {
+    const dir = mkdtempSync(join(tmpdir(), "eac-migration-restore-"));
+    try {
+      const file = join(dir, "registry.json"), registry = new WorkspaceRegistry(file);
+      const workspace = registry.create(stableRemoteId("vps", "production-vps"), "Restore");
+      const saved = registry.saveMigration(workspace.id, workspace.revision, { operationId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", sourceContainerId: CONTAINER_ID, wasRunning: true, phase: "prepared" });
+      const fake = fixture({ running: false, containerId: matching ? CONTAINER_ID : "c".repeat(64) });
+      const runner: VpsCommandRunner = async (args, options) => {
+        const result = await fake.runner(args, options);
+        if (args[2] !== "inspect") return result;
+        const details = JSON.parse(result.stdout);
+        details[0].Config.Labels[VPS_CONTAINER_LABEL] = vpsContainerName(workspace.id);
+        return { ...result, stdout: JSON.stringify(details) };
+      };
+      if (matching) {
+        const restored = await restoreStagedWorkspaceMigration(CONFIG, workspace.id, saved.revision, registry, runner);
+        expect(restored.migration?.phase).toBe("rolled-back");
+        expect(new WorkspaceRegistry(file).get(workspace.id)?.migration?.phase).toBe("rolled-back");
+        expect(fake.calls.some(call => call.args[2] === "start")).toBe(true);
+      } else {
+        await expect(restoreStagedWorkspaceMigration(CONFIG, workspace.id, saved.revision, registry, runner)).rejects.toThrow("source changed");
+        expect(fake.calls.some(call => call.args[2] === "start")).toBe(false);
+        expect(registry.get(workspace.id)?.migration?.phase).toBe("prepared");
+      }
+      expect(fake.calls.some(call => call.args[2] === "rm")).toBe(false);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  }
+});
+
+it("records switching before renaming the source and retains recovery state on failure", async () => {
+  const { WorkspaceRegistry } = await import("./remote-workspaces/registry.ts");
+  const { stableRemoteId } = await import("./remote-hosts/identity.ts");
+  const { workspaceVolumeName } = await import("./remote-workspaces/volume.ts");
+  const dir = mkdtempSync(join(tmpdir(), "eac-migration-switch-"));
+  try {
+    const file = join(dir, "registry.json"), registry = new WorkspaceRegistry(file);
+    let workspace = registry.create(stableRemoteId("vps", "production-vps"), "Switch");
+    const environment = vpsContainerRunArgs(vpsContainerName(workspace.id)).find(arg => arg.startsWith(`${VPS_ENVIRONMENT_LABEL}=`))!.split("=")[1]!;
+    const volumeName = workspaceVolumeName(environment, workspace.id);
+    const base = { operationId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", sourceContainerId: CONTAINER_ID, wasRunning: true };
+    for (const phase of ["prepared", "stopped", "snapshotted", "copied"] as const) {
+      workspace = registry.saveMigration(workspace.id, workspace.revision, { ...base, phase, ...(["snapshotted", "copied"].includes(phase) ? { snapshotImageId: IMAGE_ID } : {}), ...(phase === "copied" ? { volumeName } : {}) });
+    }
+    const fake = fixture({ running: false });
+    const runner: VpsCommandRunner = async (args, options) => {
+      if (args[2] === "volume") return { stdout: JSON.stringify([{ Name: volumeName, Driver: "local", Scope: "local", Options: null, Labels: { "com.eacbot.workspace-data": workspace.id, [VPS_ENVIRONMENT_LABEL]: environment } }]), stderr: "" };
+      if (args[2] === "rename") {
+        expect(new WorkspaceRegistry(file).get(workspace.id)?.migration?.phase).toBe("switching");
+        throw new Error("Disconnected during rename");
+      }
+      const result = await fake.runner(args, options);
+      if (args[2] !== "inspect") return result;
+      const details = JSON.parse(result.stdout);
+      details[0].Config.Labels[VPS_CONTAINER_LABEL] = vpsContainerName(workspace.id);
+      return { ...result, stdout: JSON.stringify(details) };
+    };
+    await expect(switchWorkspaceMigration(CONFIG, workspace.id, workspace.revision, registry, runner)).rejects.toThrow("Disconnected during rename");
+    expect(registry.get(workspace.id)?.migration?.phase).toBe("switching");
+    expect(fake.calls.some(call => ["rm", "run"].includes(call.args[2]!))).toBe(false);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+it.each(["success", "offline", "changed"])("finalizes rollback safely when %s", async outcome => {
+  const { WorkspaceRegistry } = await import("./remote-workspaces/registry.ts");
+  const { stableRemoteId } = await import("./remote-hosts/identity.ts");
+  const dir = mkdtempSync(join(tmpdir(), "eac-migration-finalize-"));
+  try {
+    const registry = new WorkspaceRegistry(join(dir, "registry.json"));
+    let workspace = registry.create(stableRemoteId("vps", "production-vps"), "Keep");
+    const migration = { operationId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", sourceContainerId: CONTAINER_ID, wasRunning: false, phase: "prepared" as const };
+    workspace = registry.saveMigration(workspace.id, workspace.revision, migration);
+    workspace = registry.saveMigration(workspace.id, workspace.revision, { ...migration, phase: "rolled-back" });
+    const environmentId = vpsContainerRunArgs(vpsContainerName(workspace.id)).find(arg => arg.startsWith(`${VPS_ENVIRONMENT_LABEL}=`))!.split("=")[1]!;
+    const fake = fixture({ running: false, environmentId, containerId: outcome === "changed" ? "c".repeat(64) : CONTAINER_ID });
+    let labels: Record<string, string>;
+    const removals: string[][] = [];
+    const runner: VpsCommandRunner = async (args, options) => {
+      if (args[2] === "inspect") {
+        const result = await fake.runner(args, options);
+        const details = JSON.parse(result.stdout);
+        details[0].Config.Labels[VPS_CONTAINER_LABEL] = vpsContainerName(workspace.id);
+        labels = details[0].Config.Labels;
+        return { ...result, stdout: JSON.stringify(details) };
+      }
+      if (args[2] === "ps") {
+        if (outcome === "offline") throw new Error("SSH unavailable");
+        return { stdout: "", stderr: "" };
+      }
+      if (args[2] === "container" && args[3] === "inspect") return { stdout: JSON.stringify([{ Id: CONTAINER_ID, Config: { Labels: labels } }]), stderr: "" };
+      if (args[2] === "image" && args[3] === "ls") return { stdout: "", stderr: "" };
+      if (args[2] === "volume" && args[3] === "inspect") throw new Error(`No such volume: ${args[4]}`);
+      if (args.includes("rm")) removals.push(args);
+      return fake.runner(args, options);
+    };
+    if (outcome === "success") {
+      expect((await finalizeWorkspaceMigration(CONFIG, workspace.id, workspace.revision, registry, runner)).migration).toBeUndefined();
+    } else {
+      await expect(finalizeWorkspaceMigration(CONFIG, workspace.id, workspace.revision, registry, runner)).rejects.toThrow(outcome === "offline" ? "SSH unavailable" : "workspace changed");
+      expect(registry.get(workspace.id)?.migration?.phase).toBe("rolled-back");
+    }
+    expect(removals).toEqual([]);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });

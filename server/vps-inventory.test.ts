@@ -79,6 +79,32 @@ function inventoryRunner(initial: ContainerFixture[]) {
 }
 
 describe("managed VPS inventory", () => {
+  it("refreshes the inventory when a listed container is removed before inspection", async () => {
+    const survivor = inventoryRunner([{ id: "b".repeat(64), name: vpsContainerName(OWNER.botId) }]);
+    let lists = 0;
+    let inspections = 0;
+    const runner: VpsCommandRunner = async args => {
+      if (args[3] === "ls" && ++lists === 1) return { stdout: "aaaaaaaaaaaa\nbbbbbbbbbbbb", stderr: "" };
+      if (args[3] === "inspect" && ++inspections === 1) throw new Error("Error response from daemon: No such container: aaaaaaaaaaaa");
+      return survivor.runner(args);
+    };
+    const result = await listManagedVpsComputers(CONFIG, [OWNER], runner);
+    expect(result.available).toBe(true);
+    expect(result.instances.map(item => item.ownerBotId)).toEqual([OWNER.botId]);
+    expect(lists).toBe(2);
+  });
+
+  it("bounds retries when containers keep disappearing", async () => {
+    let inspections = 0;
+    const runner: VpsCommandRunner = async args => {
+      if (args[3] === "ls") return { stdout: "aaaaaaaaaaaa", stderr: "" };
+      inspections++;
+      throw new Error("No such container: aaaaaaaaaaaa");
+    };
+    expect((await listManagedVpsComputers(CONFIG, [OWNER], runner)).available).toBe(false);
+    expect(inspections).toBe(2);
+  });
+
   it("does nothing when no SSH alias is configured", async () => {
     const fake = inventoryRunner([]);
 
