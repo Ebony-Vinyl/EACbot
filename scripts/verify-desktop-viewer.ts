@@ -1,7 +1,10 @@
+import { stableRemoteId } from "../server/remote-hosts/catalog.ts";
+import { vpsContainerName } from "../server/vps-computer.ts";
 // Full server + built viewer + synthetic Docker/RFB, in disposable homes.
 // Build first, then run with explicit EAC_AGENT_BROWSER_PATH and
 // AGENT_BROWSER_EXECUTABLE_PATH if reusing installed browser binaries.
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -30,7 +33,7 @@ const labels = ${JSON.stringify({ "com.eacbot.local-vm": "1", "com.eacbot.cua-dr
 let result;
 const imageId = 'sha256:' + 'a'.repeat(64);
 if (args[0] === 'inspect' && /^eacbot-vps-/.test(args[1])) result = [{
-  Id:'b'.repeat(64), Image:imageId, State:{Running:true}, Mounts:[],
+  Id:require('node:crypto').createHash('sha256').update(args[1]).digest('hex'), Image:imageId, State:{Running:true}, Mounts:[],
   Config:{Image:${JSON.stringify(IMAGE)}, Env:['VNC_PW=fixture-password'], Labels:{...labels,
     'com.eacbot.vps':'1', 'com.eacbot.container':args[1], 'com.eacbot.vps-viewer':'1'}},
   HostConfig:{Privileged:false,NetworkMode:'bridge',PortBindings:{},Memory:4294967296,MemorySwap:4294967296,NanoCpus:2000000000,
@@ -48,7 +51,7 @@ else if (args[0] === 'inspect' && args[1] === 'eacbot-computer') result = [{
   HostConfig:{PortBindings:{'6901/tcp':[{HostIp:'127.0.0.1',HostPort:'${desktop.port}'}]}},
   NetworkSettings:{Ports:{'6901/tcp':[{HostIp:'127.0.0.1',HostPort:'${desktop.port}'}]}}
 }];
-else if (args[0] === 'ps') result = '';
+else if (args[0] === 'ps' || (args[0] === 'container' && args[1] === 'ls')) result = '';
 else process.exit(1);
 process.stdout.write(typeof result === 'string' ? result : JSON.stringify(result));
 `, { mode: 0o700 });
@@ -78,7 +81,13 @@ process.on('SIGTERM',()=>{fs.appendFileSync(log,'close ');process.exit(0)});
   const { binary, chrome } = await ensureUiBrowser(process.env);
   const env = sessionEnv({ home: scratch, session: `viewer-${process.pid}`, chrome });
   browser = { binary, env };
-  const command = (...args: string[]) => agentBrowser(binary, env, args);
+  const command = async (...args: string[]) => {
+    try { return await agentBrowser(binary, env, args); }
+    catch (cause) {
+      if (args[0] === "wait") console.error(JSON.stringify({ failedWait: args.slice(1) }));
+      throw cause;
+    }
+  };
   const evaluate = async <T = unknown>(js: string) => (await command("eval", js)).result as T;
   await command("open", `${fixture.info.url}/desktop-viewer#target=local%2Fshared`);
   // Pair through the actual HTTP endpoint in this disposable browser. The
@@ -88,13 +97,14 @@ process.on('SIGTERM',()=>{fs.appendFileSync(log,'close ');process.exit(0)});
   let nextConnection = desktop.nextConnection();
   await command("click", "#retry");
   await nextConnection;
-  await command("wait", "--fn", "document.getElementById('status').textContent === 'Desktop connected'");
+  await command("wait", "--fn", "['Desktop connected', '桌面已连接'].includes(document.getElementById('status').textContent)");
   assert.equal(await evaluate("document.querySelector('canvas').width"), 16);
   await command("wait", "--fn", "document.querySelector('canvas').getContext('2d').getImageData(0,0,1,1).data[0] === 255");
   assert.equal(await evaluate("document.querySelector('canvas').getContext('2d').getImageData(0,0,1,1).data[0]"), 255);
   const status = await evaluate<{ viewer_url: string }>("fetch('/api/local-computer').then(r=>r.json())");
   assert.equal(status.viewer_url, "/desktop-viewer#target=local%2Fshared");
   assert.equal(status.viewer_url.includes("password"), false);
+  const matchesToken = (id: string, token: string) => `(() => { const probe = document.createElement('span'); probe.style.color = 'var(${token})'; document.body.append(probe); const expected = getComputedStyle(probe).color; probe.remove(); return getComputedStyle(document.getElementById('${id}')).color === expected; })()`;
   const matchingBackgrounds = "getComputedStyle(document.querySelector('#screen > div')).backgroundColor === getComputedStyle(document.querySelector('main')).backgroundColor";
   assert.equal(await evaluate(matchingBackgrounds), true);
   const evidenceDir = process.env.EAC_UI_EVIDENCE_DIR ? resolve(root, process.env.EAC_UI_EVIDENCE_DIR) : dirname(fixture.info.logPath);
@@ -132,8 +142,8 @@ process.on('SIGTERM',()=>{fs.appendFileSync(log,'close ');process.exit(0)});
   assert.equal(await evaluate("document.getElementById('fit') === null"), true);
   const normalFit = "(() => { const r = document.getElementById('screen').getBoundingClientRect(), m = document.querySelector('main').getBoundingClientRect(); return r.width / m.width > .94 && r.width / m.width < .96 && r.height / m.height > .94 && r.height / m.height < .96; })()";
   assert.equal(await evaluate(normalFit), true);
-  assert.equal(await evaluate("document.getElementById('keyboard').title"), "Keyboard");
-  assert.equal(await evaluate("document.getElementById('viewer-notice').title"), "noVNC licenses and source");
+  assert.ok(["Keyboard", "键盘"].includes(await evaluate<string>("document.getElementById('keyboard').title")));
+  assert.ok(["noVNC licenses and source", "noVNC 许可与源码"].includes(await evaluate<string>("document.getElementById('viewer-notice').title")));
   assert.equal(await evaluate("document.getElementById('viewer-notice').target"), "_blank");
   assert.ok((await api("GET", "/api/local-computer")).viewer_url);
   const notice = await fetch(await evaluate<string>("document.getElementById('viewer-notice').href"));
@@ -187,15 +197,15 @@ process.on('SIGTERM',()=>{fs.appendFileSync(log,'close ');process.exit(0)});
   await command("screenshot", phoneScreenshot);
   assert.equal(await evaluate("(() => { const r = document.querySelector('section').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight; })()"), true);
   await evaluate("document.documentElement.dataset.skin = 'daylight'");
-  await command("wait", "--fn", "getComputedStyle(document.getElementById('retry')).color === 'rgb(87, 87, 87)'");
+  await command("wait", "--fn", matchesToken("retry", "--color-ink-secondary"));
   assert.equal(await evaluate(matchingBackgrounds), true);
   const lightScreenshot = join(evidenceDir, `viewer-${process.pid}-light.png`);
   await command("screenshot", lightScreenshot);
   // Match the shared skin rules for both enabled and disabled accent buttons.
   await evaluate("document.documentElement.dataset.skin = 'foundry'");
-  await command("wait", "--fn", "getComputedStyle(document.getElementById('send')).color === 'rgb(176, 166, 150)'");
+  await command("wait", "--fn", matchesToken("send", "--color-ink-secondary"));
   await command("fill", "#text", "Foundry preview");
-  await command("wait", "--fn", "getComputedStyle(document.getElementById('send')).color === 'rgb(28, 21, 12)'");
+  await command("wait", "--fn", matchesToken("send", "--color-accent-ink"));
   const foundryScreenshot = join(evidenceDir, `viewer-${process.pid}-foundry.png`);
   await command("screenshot", foundryScreenshot);
   // A short landscape viewport must keep both the dock and panel scrollable.
@@ -212,7 +222,7 @@ process.on('SIGTERM',()=>{fs.appendFileSync(log,'close ');process.exit(0)});
   nextConnection = desktop.nextConnection();
   await command("click", "#retry");
   await nextConnection;
-  await command("wait", "--fn", "document.getElementById('status').textContent === 'Desktop connected'");
+  await command("wait", "--fn", "['Desktop connected', '桌面已连接'].includes(document.getElementById('status').textContent)");
   // Leaving while the credentials request is in flight must abort it. A
   // persisted-page restore must then establish a fresh connection.
   await evaluate(`(() => {
@@ -233,7 +243,7 @@ process.on('SIGTERM',()=>{fs.appendFileSync(log,'close ');process.exit(0)});
   nextConnection = desktop.nextConnection();
   await evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted:true}))");
   await nextConnection;
-  await command("wait", "--fn", "document.getElementById('status').textContent === 'Desktop connected'");
+  await command("wait", "--fn", "['Desktop connected', '桌面已连接'].includes(document.getElementById('status').textContent)");
   // Exercise the real VPS join route, SSH process lifecycle and the same UI.
   await runControlOmb(["new-bot", "--name", "VPS fixture", "--url", fixture.info.url]);
   const { bots } = await api("GET", "/api/bots?messages=0");
@@ -253,24 +263,111 @@ process.on('SIGTERM',()=>{fs.appendFileSync(log,'close ');process.exit(0)});
   await command("wait", "--fn", "document.getElementById('clipboard-text').value === 'Only on the previous desktop'");
   nextConnection = desktop.nextConnection();
   await Promise.all([nextConnection, command("open", `${fixture.info.url}${joined.joinUrl}`)]);
-  await command("wait", "--fn", "document.getElementById('status').textContent === 'Desktop connected'");
+  await command("wait", "--fn", "['Desktop connected', '桌面已连接'].includes(document.getElementById('status').textContent)");
   assert.equal(await evaluate("document.querySelector('section') === null || document.querySelector('section').inert"), true);
   await command("click", "#clipboard");
   assert.equal(await evaluate("document.getElementById('clipboard-text').value"), "");
   await command("click", "#clipboard");
-  await command("wait", "--fn", "document.getElementById('status').textContent === 'Desktop connected'");
+  await command("wait", "--fn", "['Desktop connected', '桌面已连接'].includes(document.getElementById('status').textContent)");
   await command("wait", "--fn", "document.querySelector('canvas').getContext('2d').getImageData(0,0,1,1).data[0] === 255");
   nextConnection = desktop.nextConnection();
   await command("click", "#retry");
   await nextConnection;
-  await command("wait", "--fn", "document.getElementById('status').textContent === 'Desktop connected'");
+  await command("wait", "--fn", "['Desktop connected', '桌面已连接'].includes(document.getElementById('status').textContent)");
   assert.equal(readFileSync(join(scratch, "tunnels.log"), "utf8").split("open").length - 1, 1);
+  const hostId = stableRemoteId("vps", "viewer-fixture");
+  const workspaceId = stableRemoteId("workspace", JSON.stringify(["viewer-fixture", vpsContainerName(vpsBot.id)]));
+  const workspacePath = `/api/computers/hosts/${hostId}/workspaces/${workspaceId}`;
+  const controlled = await evaluate<{ sessionId: string; viewerUrl: string }>(`fetch(${JSON.stringify(workspacePath + "/join")},{method:'POST',headers:{'content-type':'application/json'},body:'{}'}).then(async r=>{if(!r.ok)throw new Error(await r.text());return r.json()})`);
+  nextConnection = desktop.nextConnection();
+  await Promise.all([nextConnection, command("open", `${fixture.info.url}${controlled.viewerUrl}`)]);
+  await command("wait", "--fn", "['Desktop connected', '桌面已连接'].includes(document.getElementById('status').textContent)");
+  const sessionPath = `/api/computers/desktop-sessions/${controlled.sessionId}`;
+  assert.equal(await evaluate(`fetch(${JSON.stringify(sessionPath + "/renew")},{method:'POST',headers:{'content-type':'application/json'},body:${JSON.stringify(JSON.stringify({ hostId, workspaceId }))}}).then(r=>r.status)`), 200);
+  assert.equal(await evaluate(`fetch(${JSON.stringify(sessionPath + "/close")},{method:'POST',headers:{'content-type':'application/json'},body:'{}'}).then(r=>r.status)`), 200);
+  await command("wait", "--fn", "/disconnected|已断开|连接已断开/.test(document.getElementById('status').textContent)");
+  nextConnection = desktop.nextConnection();
+  await Promise.all([nextConnection, command("open", `${fixture.info.url}${joined.joinUrl}`)]);
+  await command("wait", "--fn", "['Desktop connected', '桌面已连接'].includes(document.getElementById('status').textContent)");
+  const createdWorkspace = await evaluate<{ workspace: { id: string } }>(`fetch(${JSON.stringify(`/api/computers/hosts/${hostId}/workspaces`)},{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:'Independent fixture'})}).then(async r=>{if(!r.ok)throw new Error(await r.text());return r.json()})`);
+  const independentPath = `/api/computers/hosts/${hostId}/workspaces/${createdWorkspace.workspace.id}`;
+  const independent = await evaluate<{ sessionId: string; viewerUrl: string }>(`fetch(${JSON.stringify(independentPath + "/join")},{method:'POST',headers:{'content-type':'application/json'},body:'{}'}).then(async r=>{if(!r.ok)throw new Error(await r.text());return r.json()})`);
+  nextConnection = desktop.nextConnection();
+  await Promise.all([nextConnection, command("open", `${fixture.info.url}${independent.viewerUrl}`)]);
+  await command("wait", "--fn", "['Desktop connected', '桌面已连接'].includes(document.getElementById('status').textContent)");
+  await command("wait", "--fn", "document.querySelector('canvas').getContext('2d').getImageData(0,0,1,1).data[0] === 255");
+  assert.equal(await evaluate(`fetch(${JSON.stringify(`/api/computers/desktop-sessions/${independent.sessionId}/close`)},{method:'POST',headers:{'content-type':'application/json'},body:'{}'}).then(r=>r.status)`), 200);
+  await command("wait", "--fn", "/disconnected|已断开|连接已断开/.test(document.getElementById('status').textContent)");
+  const binding = await api("GET", `${independentPath}/bind`);
+  assert.ok(binding.choices.some((choice: { id: string }) => choice.id === vpsBot.id));
+  const bound = await api("POST", `${independentPath}/bind`, { revision: binding.revision, botId: vpsBot.id });
+  assert.equal(bound.workspace.botId, vpsBot.id);
+  await assert.rejects(api("PATCH", `/api/bots/${vpsBot.id}`, { cloudBackend: "box" }), /Unbind/);
+  const boundStatus = await api("GET", `/api/bots/${vpsBot.id}/computer`);
+  assert.equal(boundStatus.container_name, vpsContainerName(createdWorkspace.workspace.id));
+  const botControlPath = `/api/bots/${vpsBot.id}/computer/control`;
+  const bindingLease = "binding-fixture-lease-123456";
+  const taken = await api("POST", botControlPath, { action: "take", controlLeaseId: bindingLease });
+  assert.equal(taken.owned, true);
+  await assert.rejects(api("POST", `${independentPath}/bind`, { revision: bound.workspace.revision, botId: null }), /release desktop control/);
+  await assert.rejects(api("POST", `${independentPath}/stop`, { revision: bound.workspace.revision }), /release desktop control/);
+  const wrongRelease = await api("POST", botControlPath, { action: "release", controlLeaseId: "other-fixture-lease-123456" });
+  assert.equal(wrongRelease.released, false);
+  assert.equal((await api("POST", botControlPath, { action: "check", controlLeaseId: bindingLease })).owned, true);
+  assert.equal((await api("POST", botControlPath, { action: "release", controlLeaseId: bindingLease })).released, true);
+  assert.equal((await api("GET", `${independentPath}/bind`)).botId, vpsBot.id);
+  await api("POST", `/api/bots/${vpsBot.id}/computer/provision`, {});
+  const afterPower = await api("GET", `${independentPath}/bind`);
+  assert.equal(afterPower.revision, bound.workspace.revision + 1);
+  assert.equal(afterPower.botId, vpsBot.id);
+  await assert.rejects(api("POST", `${independentPath}/stop`, { revision: bound.workspace.revision }), /refresh the workspace/);
+  await runControlOmb(["send", "--bot", vpsBot.id, "--text", "Confirm the isolated workspace fixture target.", "--url", fixture.info.url]);
+  await runControlOmb(["wait", "--bot", vpsBot.id, "--timeout", "30", "--url", fixture.info.url]);
+  const dispatched = JSON.parse(readFileSync(fixture.fixtureDumpPath, "utf8"));
+  const expectedContainerId = createHash("sha256").update(vpsContainerName(createdWorkspace.workspace.id)).digest("hex");
+  const computerTools = Object.values(dispatched.mcpConfig?.mcpServers ?? {}) as Array<{ args?: string[] }>;
+  assert.ok(computerTools.some(tool => tool.args?.includes("viewer-fixture") && tool.args.includes(expectedContainerId)), "dispatched computer tools must name the bound workspace container");
+  const boundJoin = await api("POST", `/api/bots/${vpsBot.id}/computer/join`, {});
+  nextConnection = desktop.nextConnection();
+  await Promise.all([nextConnection, command("open", new URL(boundJoin.joinUrl, fixture.info.url).href)]);
+  await command("wait", "--fn", "['Desktop connected', '桌面已连接'].includes(document.getElementById('status').textContent)");
   const beforeLogout = desktop.connections();
   assert.equal(await evaluate("fetch('/api/auth/session').then(r=>r.json()).then(s=>s.kind)"), "session");
   assert.equal(await evaluate("fetch('/api/auth/logout',{method:'POST',headers:{'content-type':'application/json'},body:'{}'}).then(r=>r.status)"), 200);
-  await command("wait", "--fn", "document.getElementById('status').textContent.includes('disconnected')");
+  await command("wait", "--fn", "/disconnected|已断开|连接已断开/.test(document.getElementById('status').textContent)");
   assert.ok(beforeLogout >= 2);
-  console.log(JSON.stringify({ ok: true, checks: ["built noVNC renders RFB pixels", "paired status uses app URL", "keyboard, Unicode and Ctrl-Alt-Del", "clipboard sync without Send, including clearing", "matching desktop backgrounds in both themes", "Foundry accent text", "95% fit, full-height fullscreen and fit restoration", "balanced collapsed margins and compact panel header", "native tooltips and reduced-motion panels", "phone and landscape viewports", "reconnect", "page exit aborts pending connection and restore reconnects", "VPS join, synthetic SSH forward and reconnect", "logout closes socket"], logPath: fixture.info.logPath, screenshots: [desktopScreenshot, clipboardScreenshot, phoneScreenshot, lightScreenshot, foundryScreenshot] }));
+  await api("PATCH", `/api/bots/${vpsBot.id}`, { computer: null });
+  await api("PATCH", "/api/config", { vps: { sshAlias: "" } });
+  await assert.rejects(api("GET", `/api/bots/${vpsBot.id}/computer`), /bound workspace server is unavailable/);
+  const priorDispatch = readFileSync(fixture.fixtureDumpPath, "utf8");
+  let sendFailure = "";
+  try { await runControlOmb(["send", "--bot", vpsBot.id, "--text", "Unavailable workspace must not use a local desktop.", "--url", fixture.info.url]); }
+  catch (error) { sendFailure = error instanceof Error ? error.message : String(error); }
+  await runControlOmb(["wait", "--bot", vpsBot.id, "--timeout", "30", "--url", fixture.info.url]);
+  const failureMessages = await runControlOmb(["messages", "--bot", vpsBot.id, "--limit", "10", "--url", fixture.info.url]);
+  assert.match(JSON.stringify({ sendFailure, failureMessages }), /bound workspace server is unavailable/);
+  assert.equal(readFileSync(fixture.fixtureDumpPath, "utf8"), priorDispatch, "unavailable bound workspace must not launch a model with local fallback tools");
+  const afterFailure = await api("GET", "/api/bots?messages=0");
+  assert.equal(afterFailure.bots.find((entry: { id: string }) => entry.id === vpsBot.id)?.busy, false);
+  for (const helper of afterFailure.bots.filter((entry: { id: string; busy?: boolean }) => entry.id !== vpsBot.id && entry.busy)) {
+    for (const task of helper.tasks ?? [{ threadId: helper.threadId }]) {
+      await runControlOmb(["wait", "--bot", helper.id, "--task", task.threadId, "--timeout", "30", "--url", fixture.info.url]);
+    }
+  }
+  try { await api("PATCH", "/api/config", { vps: { sshAlias: "viewer-fixture" } }); }
+  catch (error) {
+    const observed = await api("GET", "/api/bots?messages=0");
+    console.error(JSON.stringify({ failedRestore: true, bots: observed.bots.map((entry: { id: string; busy?: boolean; activity?: string }) => ({ id: entry.id, busy: entry.busy, activity: entry.activity })), control: await api("GET", botControlPath) }));
+    throw error;
+  }
+  const deleted = await api("DELETE", `/api/bots/${vpsBot.id}`);
+  assert.equal(deleted.ok, true);
+  assert.match(deleted.notice, /files were kept/);
+  const keptBinding = await api("GET", `${independentPath}/bind`);
+  assert.equal(keptBinding.botId, null);
+  const keptWorkspace = await api("GET", independentPath);
+  assert.equal(keptWorkspace.status.container_name, vpsContainerName(createdWorkspace.workspace.id));
+  console.log(JSON.stringify({ ok: true, checks: ["built noVNC renders RFB pixels", "paired status uses app URL", "keyboard, Unicode and Ctrl-Alt-Del", "clipboard sync without Send, including clearing", "matching desktop backgrounds in both themes", "Foundry accent text", "95% fit, full-height fullscreen and fit restoration", "balanced collapsed margins and compact panel header", "native tooltips and reduced-motion panels", "phone and landscape viewports", "reconnect", "page exit aborts pending connection and restore reconnects", "VPS join, synthetic SSH forward and reconnect", "independent workspace session renders pixels and closes", "bot binding updates status container and viewer target", "bound bot power action advances revision and rejects stale workspace requests", "unavailable bound host refuses Auto dispatch without local fallback", "deleting the bound bot preserves the workspace and removes its binding", "logout closes socket"], logPath: fixture.info.logPath, screenshots: [desktopScreenshot, clipboardScreenshot, phoneScreenshot, lightScreenshot, foundryScreenshot] }));
 } catch (error) {
   if (browser) console.error(await agentBrowser(browser.binary, browser.env, ["eval", "document.body.innerText"]).catch(() => "Browser unavailable"));
   throw error;
