@@ -3,7 +3,8 @@
 // Inbox because that row is the one place the sidebar shows on every plan and
 // in both densities, and these pages are where a person does the work Inbox
 // tells them about.
-import { Bot, LayoutGrid, ListTree, MonitorSmartphone, Music4, TerminalSquare } from "lucide-react";
+import { Bot, LayoutGrid, ListTree, Music4, TerminalSquare } from "lucide-react";
+import { CloudComputerIcon } from "./CloudComputerIcon";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { NEW_PAGES, useStore, type NewPage } from "@/state/store";
@@ -12,7 +13,7 @@ const PAGE_ICONS: Readonly<Record<NewPage, typeof Bot>> = {
   herdr: TerminalSquare,
   hermes: Bot,
   missions: ListTree,
-  computers: MonitorSmartphone,
+  computers: CloudComputerIcon,
   agents: LayoutGrid,
   terminals: TerminalSquare,
 };

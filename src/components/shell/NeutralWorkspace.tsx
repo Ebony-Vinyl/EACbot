@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
-  IconAffiliate, IconBuildingStore, IconCalendarEvent, IconChartLine, IconDeviceDesktop, IconDots, IconFolder, IconHeartbeat, IconHelpCircle, IconHome, IconInbox,
+  IconAffiliate, IconBuildingStore, IconCalendarEvent, IconChartLine, IconDots, IconFolder, IconHeartbeat, IconHelpCircle, IconHome, IconInbox,
   IconKeyboard, IconListCheck, IconMenu2, IconMoon, IconMusic, IconPlug, IconRobot, IconServer,
   IconRoute, IconSearch, IconSettings, IconSun, IconTerminal2, IconUsersGroup, IconX,
 } from "@tabler/icons-react";
@@ -11,6 +11,7 @@ import { useTeamPeople } from "@/state/team-people";
 import { inboxFixes, waitingCount } from "@/components/inbox/inbox-view";
 import { openCommandPalette } from "@/components/CommandPalette";
 import { ChromeRailToggle } from "@/components/ChromeRailToggle";
+import { CloudComputerIcon } from "@/components/CloudComputerIcon";
 import { applySkinChoice } from "@/lib/skins";
 import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
 import { t } from "@/lib/i18n";
@@ -31,7 +32,7 @@ const destinations: readonly { label: LocaleKey; items: readonly Destination[] }
   { label: "neutral.resources", items: [
     { view: "hermes", label: "sidebar.nav.hermes", icon: IconRobot, action: { type: "showNewPage", page: "hermes" } },
     { view: "agents", label: "sidebar.nav.agents", icon: IconUsersGroup, action: { type: "showNewPage", page: "agents" } },
-    { view: "computers", label: "sidebar.nav.computers", icon: IconDeviceDesktop, action: { type: "showNewPage", page: "computers" } },
+    { view: "computers", label: "sidebar.nav.computers", icon: CloudComputerIcon, action: { type: "showNewPage", page: "computers" }, rail: true },
     { view: "terminals", label: "sidebar.nav.terminals", icon: IconTerminal2, action: { type: "showNewPage", page: "terminals" } },
     { view: "files", label: "neutral.files", icon: IconFolder, action: { type: "showFiles" }, rail: true },
     { view: "platforms", label: "neutral.platforms", icon: IconRoute, action: { type: "showPlatforms" } },

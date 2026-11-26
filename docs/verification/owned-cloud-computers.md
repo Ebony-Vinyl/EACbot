@@ -199,3 +199,11 @@ P0 接入后的 `pnpm build:server` 与 `node scripts/smoke-packaged-server.mjs`
 组件回归覆盖 StrictMode 下只创建一次桌面会话、停止的电脑保持停止、连接请求完成前离开页面时释放新会话、权限拒绝，以及拒绝站外查看器地址并释放会话。
 
 本轮未重新运行全仓测试、Windows 打包或手机真机跨网验收；上文已有的基线失败与未验证项仍然适用。
+
+### 侧栏独立图标
+
+云电脑使用自绘的显示器与云组合 SVG，固定显示在桌面侧栏的文件入口上方；悬停提示为「云电脑」，选中当前页面时沿用侧栏高亮。完整导航和原有侧栏列表使用相同图标。
+
+- `pnpm exec vitest run src/components/shell/NeutralWorkspace.test.ts src/next/pages/shell-wiring.test.ts`：2 个文件、35 项通过。
+- `pnpm typecheck`、修改文件的 `pnpm exec oxlint --deny-warnings`、`pnpm exec vite build`、`git diff --check`：通过。
+- 真实 Electron 中直接点击固定侧栏入口，确认进入云电脑、显示选中状态与「云电脑」提示，且未打开更多工具抽屉。独立验证后端恢复临时 SSH 连接后，实际远程桌面正常显示，已更新同目录截图。
