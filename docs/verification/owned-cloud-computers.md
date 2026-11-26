@@ -207,3 +207,15 @@ P0 接入后的 `pnpm build:server` 与 `node scripts/smoke-packaged-server.mjs`
 - `pnpm exec vitest run src/components/shell/NeutralWorkspace.test.ts src/next/pages/shell-wiring.test.ts`：2 个文件、35 项通过。
 - `pnpm typecheck`、修改文件的 `pnpm exec oxlint --deny-warnings`、`pnpm exec vite build`、`git diff --check`：通过。
 - 真实 Electron 中直接点击固定侧栏入口，确认进入云电脑、显示选中状态与「云电脑」提示，且未打开更多工具抽屉。独立验证后端恢复临时 SSH 连接后，实际远程桌面正常显示，已更新同目录截图。
+
+### 聊天侧栏底部整理
+
+桌面聊天侧栏统一由一套底栏渲染账号入口，移除额外的账号与连接应用胶囊。连接应用使用左侧固定插头入口，提示为「连接应用」；账号菜单、归档入口、迁移状态、更新提示和通话入口保留，窄侧栏沿用竖排账号布局。
+
+- `pnpm exec vitest run src/components/Sidebar.header.test.ts src/components/Sidebar.simple-layout.test.ts src/components/SidebarFooterNav.test.ts src/components/SidebarConnectApps.test.ts src/components/SidebarConnectApps.dom.test.ts src/components/shell/NeutralWorkspace.test.ts`：6 个文件，90 项通过、5 项失败。失败属于旧自动化导航行、边框类和窄栏组件树断言。
+- 对改动前的 `5d5739a006242070254a496c94bd81057bdfbfe8` 使用临时只读 Vite 加载器读取对应组件，重跑失败的两个测试文件：37 项通过、同样 5 项失败。比较期间没有替换工作树源码，也未修改或跳过这些测试。
+- `pnpm typecheck`、修改文件的 `pnpm exec oxlint --deny-warnings`、`pnpm exec vite build`、`git diff --check`：通过。
+- 真实 Electron 连接独立验证后端：聊天侧栏内账号入口数量为 1，侧栏内应用按钮数量为 0，全局应用入口数量为 1。实际点击验证账号菜单与左侧应用面板均可打开。
+- 截图 `docs/pr-screenshots/owned-cloud/sidebar-footer.png` 使用隔离演示账号，捕获后恢复演示实例原有资料。没有改动日常应用数据。
+
+本次使 `Sidebar.tsx` 净减少 4 行；它仍超过已有文件长度阈值，其他既有全仓守卫失败仍按前述记录披露。

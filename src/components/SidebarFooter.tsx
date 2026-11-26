@@ -25,7 +25,7 @@ export function SidebarPlaceStatus({ place, className }: { place: WorkspacePlace
   return null;
 }
 
-export function SimpleSidebarFooter({ owner, archived }: { owner: string | null; archived?: ArchivedBots }) {
+export function SimpleSidebarFooter({ owner, archived, connectApps = true }: { owner: string | null; archived?: ArchivedBots; connectApps?: boolean }) {
   const { state } = useStore();
   const place = useSimplePlace();
   const account = useSimpleAccount(place, owner, archived);
@@ -39,9 +39,9 @@ export function SimpleSidebarFooter({ owner, archived }: { owner: string | null;
       <CloudUsageCard />
       <SidebarPlaceStatus place={place} className="mb-2 px-1" />
       <AccountMoveStatus kind={move.kind} place={move.place} retry={move.retry} onOpen={openAccount} className="ps-1" />
-      <div className="flex items-center gap-2 not-first:mt-2">
+      <div className={cn("flex items-center gap-2 not-first:mt-2", !connectApps && "justify-between")}>
         <SidebarProfileMenu simple={account} />
-        <div className="flex min-w-0 flex-1"><SidebarConnectApps /></div>
+        {connectApps && <div className="flex min-w-0 flex-1"><SidebarConnectApps /></div>}
         <UpdateIndicator className="size-9" />
       </div>
     </div>

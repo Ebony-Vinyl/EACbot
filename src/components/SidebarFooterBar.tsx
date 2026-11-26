@@ -3,11 +3,12 @@ import { t } from "@/lib/i18n";
 import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
 import { GlassBar } from "./GlassScrollFrame";
 import { LiveCallPill } from "./LiveCallPill";
-import { SidebarFooter } from "./SidebarFooter";
+import { SidebarFooter, SimpleSidebarFooter } from "./SidebarFooter";
 import { SidebarPhoneBar } from "./SidebarPhoneBar";
 import { SimpleRailFooter } from "./SidebarSimpleRail";
 
 type FooterProps = Parameters<typeof SidebarFooter>[0] & {
+  workspace?: boolean;
   rail: boolean;
   phone: boolean;
   query: string;
@@ -18,6 +19,7 @@ type FooterProps = Parameters<typeof SidebarFooter>[0] & {
 };
 
 export function SidebarFooterBar({
+  workspace = false,
   rail,
   phone,
   query,
@@ -48,7 +50,11 @@ export function SidebarFooterBar({
         onOpen={onOpenChat}
         iconOnly={iconOnly}
       />
-      {rail ? (
+      {workspace ? (
+        iconOnly
+          ? <SimpleRailFooter owner={footer.owner} archived={footer.archived} connectApps={false} />
+          : <SimpleSidebarFooter owner={footer.owner ?? null} archived={footer.archived} connectApps={false} />
+      ) : rail ? (
         <SimpleRailFooter owner={footer.owner} archived={footer.archived} />
       ) : phone ? (
         <SidebarPhoneBar query={query} onQuery={onQuery} />

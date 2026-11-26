@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
-  IconAffiliate, IconBuildingStore, IconCalendarEvent, IconChartLine, IconDots, IconFolder, IconHeartbeat, IconHelpCircle, IconHome, IconInbox,
+  IconAffiliate, IconCalendarEvent, IconChartLine, IconDots, IconFolder, IconHeartbeat, IconHelpCircle, IconHome, IconInbox,
   IconKeyboard, IconListCheck, IconMenu2, IconMoon, IconMusic, IconPlug, IconRobot, IconServer,
   IconRoute, IconSearch, IconSettings, IconSun, IconTerminal2, IconUsersGroup, IconX,
 } from "@tabler/icons-react";
@@ -192,9 +192,9 @@ export function WorkspaceNavigation({ theme, framed = false }: { theme: Theme; f
       </div>
       <div className="workspace-rail-tools">
         <button type="button" className="workspace-icon-button" data-tour="nav-apps" data-sidebar-nav="apps"
-          aria-pressed={state.pluginsOpen} title={t("neutral.extensions")} aria-label={t("neutral.extensions")}
+          aria-pressed={state.pluginsOpen} title={t("sidebar.connectApps")} aria-label={t("sidebar.nav.apps")}
           onClick={() => select({ type: "togglePlugins", open: true })}>
-          <IconBuildingStore size={18} stroke={1.65} aria-hidden="true" />
+          <IconPlug size={18} stroke={1.65} aria-hidden="true" />
         </button>
         <button type="button" className="workspace-icon-button" title={t("shortcuts.title")} aria-label={t("shortcuts.title")}
           onClick={() => select({ type: "toggleShortcuts", open: true })}>
