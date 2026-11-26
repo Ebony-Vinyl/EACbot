@@ -183,3 +183,19 @@ P0 接入后的 `pnpm build:server` 与 `node scripts/smoke-packaged-server.mjs`
 - 使用 ego-browser 挂载原始设置组件和当前设置组件，确认服务器列表、内联工作区及文件标签可见且没有页面错误。截图使用合成服务器和文件，见 [修改前](../pr-screenshots/owned-cloud/before.png)、[修改后目录](../pr-screenshots/owned-cloud/after-overview.png)、[工作区文件](../pr-screenshots/owned-cloud/after-files.png)。这些截图不作为真实服务器连接证据。
 
 手机 5G、休眠恢复、Windows、全新 Linux 安装、镜像升级和完整发布/降级验收仍未完成。
+
+## 2026-11-26 云电脑纯桌面入口验收
+
+侧栏「云电脑」改为直接显示真实远程桌面，自动选择目录中正在运行的第一台电脑；连接成功后内容区没有工作区列表、管理按钮、工具标签或查看器控制栏。连接及生命周期管理保留在设置的资源面板中。页面复用现有权限、SSH 和控制租约，退出时释放会话，不触发创建、部署、启动或删除。
+
+实际执行：
+
+- `pnpm exec vitest run src/next/settings/CloudComputerScreen.test.ts src/next/settings/RemoteWorkspaceDesktop.test.ts src/next/pages/CommandPageView.test.ts src/next/pages/shell-wiring.test.ts src/components/ResourceSettings.test.ts src/next/settings/CloudComputerSettings.test.ts src/lib/desktop-connection.test.ts`：7 个文件、52 项通过。
+- `pnpm exec vitest run src/next/settings/CloudComputerScreen.test.ts src/next/settings/RemoteWorkspaceDesktop.test.ts src/next/pages/CommandPageView.test.ts src/next/pages/shell-wiring.test.ts src/components/WindowPlaceTitle.test.ts src/components/WindowFrameBar.test.ts`：6 个文件、44 项通过，与首组包含重复回归。
+- `pnpm typecheck`、`pnpm lint`、`pnpm i18n:check`、`pnpm exec vite build`、`git diff --check` 均通过。构建仍提示现有 CSS highlight 和包体积警告。
+- 按本目录 README 启动独立数据目录后执行 `TMPDIR=/tmp AGENT_BROWSER_EXECUTABLE_PATH='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' node --experimental-strip-types scripts/verify-desktop-viewer.ts`：退出码 0，另用 `EAC_UI_EVIDENCE_DIR` 指定临时截图目录。新增断言覆盖纯桌面模式无控制栏、画面填满内容区、手机尺寸无溢出，以及会话关闭后仅显示重连入口。该脚本使用模拟 Docker/SSH 和 RFB 服务。
+- 真实 Electron 窗口连接独立验证后端及既有 Instabox Linux 主机，显示 1280×900 的真实远端桌面；云电脑内容区及内嵌查看器的可见按钮数均为 0，窗口保持运行。验证使用专用数据目录和临时 SSH 身份，未使用日常聊天数据。截图见 `docs/pr-screenshots/owned-cloud/desktop-only.png`。
+
+组件回归覆盖 StrictMode 下只创建一次桌面会话、停止的电脑保持停止、连接请求完成前离开页面时释放新会话、权限拒绝，以及拒绝站外查看器地址并释放会话。
+
+本轮未重新运行全仓测试、Windows 打包或手机真机跨网验收；上文已有的基线失败与未验证项仍然适用。
