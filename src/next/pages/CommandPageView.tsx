@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "../foundation/api.ts";
 import { PersonalAgentPage } from "../personal/PersonalAgentPage.tsx";
 import { MissionCenter } from "../personal/MissionCenter.tsx";
-import { CloudComputerSettings } from "../settings/CloudComputerSettings.tsx";
+import { CloudComputerScreen } from "../settings/CloudComputerScreen.tsx";
 import { AgentSettings } from "../settings/AgentSettings.tsx";
 import { Workbench as TerminalWorkbench } from "../workbench/Workbench.tsx";
 import { PairingGate } from "./PairingGate.tsx";
@@ -65,7 +65,7 @@ function content(page: CommandPage): ReactNode {
         />
       );
     case "computers":
-      return <CloudComputerSettings />;
+      return <CloudComputerScreen />;
     case "agents":
       return <AgentSettings />;
     case "terminals":

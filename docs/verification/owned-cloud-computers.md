@@ -183,3 +183,39 @@ P0 接入后的 `pnpm build:server` 与 `node scripts/smoke-packaged-server.mjs`
 - 使用 ego-browser 挂载原始设置组件和当前设置组件，确认服务器列表、内联工作区及文件标签可见且没有页面错误。截图使用合成服务器和文件，见 [修改前](../pr-screenshots/owned-cloud/before.png)、[修改后目录](../pr-screenshots/owned-cloud/after-overview.png)、[工作区文件](../pr-screenshots/owned-cloud/after-files.png)。这些截图不作为真实服务器连接证据。
 
 手机 5G、休眠恢复、Windows、全新 Linux 安装、镜像升级和完整发布/降级验收仍未完成。
+
+## 2026-11-26 云电脑纯桌面入口验收
+
+侧栏「云电脑」改为直接显示真实远程桌面，自动选择目录中正在运行的第一台电脑；连接成功后内容区没有工作区列表、管理按钮、工具标签或查看器控制栏。连接及生命周期管理保留在设置的资源面板中。页面复用现有权限、SSH 和控制租约，退出时释放会话，不触发创建、部署、启动或删除。
+
+实际执行：
+
+- `pnpm exec vitest run src/next/settings/CloudComputerScreen.test.ts src/next/settings/RemoteWorkspaceDesktop.test.ts src/next/pages/CommandPageView.test.ts src/next/pages/shell-wiring.test.ts src/components/ResourceSettings.test.ts src/next/settings/CloudComputerSettings.test.ts src/lib/desktop-connection.test.ts`：7 个文件、52 项通过。
+- `pnpm exec vitest run src/next/settings/CloudComputerScreen.test.ts src/next/settings/RemoteWorkspaceDesktop.test.ts src/next/pages/CommandPageView.test.ts src/next/pages/shell-wiring.test.ts src/components/WindowPlaceTitle.test.ts src/components/WindowFrameBar.test.ts`：6 个文件、44 项通过，与首组包含重复回归。
+- `pnpm typecheck`、`pnpm lint`、`pnpm i18n:check`、`pnpm exec vite build`、`git diff --check` 均通过。构建仍提示现有 CSS highlight 和包体积警告。
+- 按本目录 README 启动独立数据目录后执行 `TMPDIR=/tmp AGENT_BROWSER_EXECUTABLE_PATH='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' node --experimental-strip-types scripts/verify-desktop-viewer.ts`：退出码 0，另用 `EAC_UI_EVIDENCE_DIR` 指定临时截图目录。新增断言覆盖纯桌面模式无控制栏、画面填满内容区、手机尺寸无溢出，以及会话关闭后仅显示重连入口。该脚本使用模拟 Docker/SSH 和 RFB 服务。
+- 真实 Electron 窗口连接独立验证后端及既有 Instabox Linux 主机，显示 1280×900 的真实远端桌面；云电脑内容区及内嵌查看器的可见按钮数均为 0，窗口保持运行。验证使用专用数据目录和临时 SSH 身份，未使用日常聊天数据。截图见 `docs/pr-screenshots/owned-cloud/desktop-only.png`。
+
+组件回归覆盖 StrictMode 下只创建一次桌面会话、停止的电脑保持停止、连接请求完成前离开页面时释放新会话、权限拒绝，以及拒绝站外查看器地址并释放会话。
+
+本轮未重新运行全仓测试、Windows 打包或手机真机跨网验收；上文已有的基线失败与未验证项仍然适用。
+
+### 侧栏独立图标
+
+云电脑使用自绘的显示器与云组合 SVG，固定显示在桌面侧栏的文件入口上方；悬停提示为「云电脑」，选中当前页面时沿用侧栏高亮。完整导航和原有侧栏列表使用相同图标。
+
+- `pnpm exec vitest run src/components/shell/NeutralWorkspace.test.ts src/next/pages/shell-wiring.test.ts`：2 个文件、35 项通过。
+- `pnpm typecheck`、修改文件的 `pnpm exec oxlint --deny-warnings`、`pnpm exec vite build`、`git diff --check`：通过。
+- 真实 Electron 中直接点击固定侧栏入口，确认进入云电脑、显示选中状态与「云电脑」提示，且未打开更多工具抽屉。独立验证后端恢复临时 SSH 连接后，实际远程桌面正常显示，已更新同目录截图。
+
+### 聊天侧栏底部整理
+
+桌面聊天侧栏移除底部头像、项目／聊天视图切换及静态底栏占位，列表区域直接延伸到底部。连接应用仍使用左侧固定插头入口。其他布局沿用原有分支，已有通话的状态入口按需显示。
+
+- `pnpm exec vitest run src/components/SidebarFooterNav.test.ts src/components/SidebarConnectApps.test.ts src/components/SidebarConnectApps.dom.test.ts src/components/shell/NeutralWorkspace.test.ts`：4 个文件、53 项通过。
+- `pnpm typecheck`、修改文件的 `pnpm exec oxlint --deny-warnings`、`pnpm exec vite build`、`git diff --check`：通过。
+- 真实 Electron 连接独立验证后端：聊天侧栏内头像入口、视图切换、静态底栏及应用按钮数量均为 0，全局应用入口数量为 1。左侧应用面板可打开并关闭。截图已更新为 `docs/pr-screenshots/owned-cloud/sidebar-footer.png`，页面中不显示账号资料。
+
+此前侧栏全量定向检查为 90 项通过、5 项失败；对改动前的 `5d5739a006242070254a496c94bd81057bdfbfe8` 使用临时只读 Vite 加载器读取对应组件，重跑失败的两个文件后同样 5 项失败，涉及旧自动化导航行、边框类和窄栏组件树断言。比较期间没有替换工作树源码，也未修改或跳过这些测试；最终移除底栏的增补使用上述 53 项相关回归，未宣称整仓测试全绿。
+
+本 PR 使 `Sidebar.tsx` 净减少 7 行；它仍超过已有文件长度阈值，其他既有全仓守卫失败仍按前述记录披露。

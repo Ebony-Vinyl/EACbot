@@ -8,6 +8,7 @@ import { SidebarPhoneBar } from "./SidebarPhoneBar";
 import { SimpleRailFooter } from "./SidebarSimpleRail";
 
 type FooterProps = Parameters<typeof SidebarFooter>[0] & {
+  workspace?: boolean;
   rail: boolean;
   phone: boolean;
   query: string;
@@ -18,6 +19,7 @@ type FooterProps = Parameters<typeof SidebarFooter>[0] & {
 };
 
 export function SidebarFooterBar({
+  workspace = false,
   rail,
   phone,
   query,
@@ -29,6 +31,8 @@ export function SidebarFooterBar({
 }: FooterProps) {
   const owner = useOwnerOrAdmin();
   const iconOnly = footer.density === "icons";
+  const liveCall = <LiveCallPill currentBotId={currentBotId} onOpen={onOpenChat} iconOnly={iconOnly} />;
+  if (workspace) return liveCall;
   return (
     <GlassBar edge="bottom">
       {onOpenTasks && owner && (
@@ -43,11 +47,7 @@ export function SidebarFooterBar({
           {!iconOnly && t("tasks.title")}
         </button>
       )}
-      <LiveCallPill
-        currentBotId={currentBotId}
-        onOpen={onOpenChat}
-        iconOnly={iconOnly}
-      />
+      {liveCall}
       {rail ? (
         <SimpleRailFooter owner={footer.owner} archived={footer.archived} />
       ) : phone ? (

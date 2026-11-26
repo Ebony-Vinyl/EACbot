@@ -67,7 +67,6 @@ import { departmentNames, moveBotsToSection } from "./bot-sections";
 import { sidebarSectionAttention } from "@/lib/sidebar-attention";
 import { botListItemPointerIntent } from "@/lib/sidebar-selection";
 import { SidebarFooterBar } from "./SidebarFooterBar";
-import { SimpleSidebarFooter } from "./SidebarFooter";
 import { PhoneHero } from "./SidebarPhoneHero";
 import { SidebarProfileMenu } from "./SidebarProfileMenu";
 import { PHONE_LAYOUT, useMediaQuery } from "@/lib/use-media-query";
@@ -1535,18 +1534,12 @@ export function Sidebar({ open, onClose, onOpenTasks, collapseToIcons = false, w
         {sections.announcement}
       </p>
 
-      <SidebarFooterBar rail={rail} phone={phone} query={query} onQuery={setQuery} onOpenTasks={workspace ? undefined : onOpenTasks}
+      <SidebarFooterBar workspace={workspaceDesktop} rail={rail} phone={phone} query={query} onQuery={setQuery} onOpenTasks={workspace ? undefined : onOpenTasks}
           currentBotId={state.activeView === "chat" ? state.selectedId : null}
           onOpenChat={(botId, threadId) => openThread(dispatch, { botId, threadId }, state, showThreads)}
           density={density} simple={!workspaceDesktop && simpleDesk} owner={cloudOwner} archived={archivedEntry}
           toolsCollapsed={sectionCollapsed(TOOLS_SECTION_ID)} onToggleTools={layoutInteractive ? () => toggleSection(TOOLS_SECTION_ID) : undefined} />
-      {workspaceDesktop ? <div data-workspace-connectors>
-        <SimpleSidebarFooter owner={cloudOwner} archived={archivedEntry} />
-      </div> : null}
       </GlassScrollFrame>
-      {workspaceDesktop && <div data-sidebar-view-switch className="workspace-conversation-switch" style={windowNoDragStyle}>
-        <ShellViewSwitch compact />
-      </div>}
 
       <BotContextMenu
           menu={menu}
