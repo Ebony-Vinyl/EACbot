@@ -22,8 +22,8 @@ vi.mock("../personal/PersonalAgentPage.tsx", () => ({
 vi.mock("../personal/MissionCenter.tsx", () => ({
   MissionCenter: () => h("div", { "data-testid": "page-missions-stub" }),
 }));
-vi.mock("../settings/CloudComputerSettings.tsx", () => ({
-  CloudComputerSettings: () => h("div", { "data-testid": "page-computers-stub" }),
+vi.mock("../settings/CloudComputerScreen.tsx", () => ({
+  CloudComputerScreen: () => h("div", { "data-testid": "page-computers-stub" }),
 }));
 vi.mock("../settings/AgentSettings.tsx", () => ({
   AgentSettings: () => h("div", { "data-testid": "page-agents-stub" }),

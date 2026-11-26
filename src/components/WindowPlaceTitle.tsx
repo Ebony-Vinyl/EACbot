@@ -37,10 +37,11 @@ export function WindowPlaceTitle() {
   const place = useWindowPlace();
   const look = usePlaceLook();
   const { state } = useStore();
-  if (!place) return <span aria-hidden="true" />;
-  const name = windowPlaceName(place, state.config?.team?.name);
+  const cloudScreen = state.activeView === "computers";
+  const name = cloudScreen ? t("sidebar.nav.computers") : place && windowPlaceName(place, state.config?.team?.name);
+  if (!name) return <span aria-hidden="true" />;
   return <div data-window-place className="flex min-w-0 items-center justify-center gap-1.5 px-2 text-[12px] font-medium text-ink-secondary">
-    <PlaceMark place={{ kind: place.local ? "computer" : place.role ? "team" : "cloud", name, color: look?.color ?? place.color ?? null }} size={16} />
+    <PlaceMark place={{ kind: cloudScreen ? "cloud" : place?.local ? "computer" : place?.role ? "team" : "cloud", name, color: look?.color ?? place?.color ?? null }} size={16} />
     <span className="min-w-0 truncate">{name}</span>
   </div>;
 }

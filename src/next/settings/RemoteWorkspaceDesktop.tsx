@@ -1,22 +1,18 @@
 import { workspaceRequest } from "./workspace-request";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { t } from "@/lib/i18n";
 
 interface Session { sessionId: string; viewerUrl: string }
 const post = (url: string, body: unknown = {}, timeout = 30_000) => workspaceRequest(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), keepalive: true, signal: AbortSignal.timeout(timeout) });
 const close = (session: Session) => post(`/api/computers/desktop-sessions/${encodeURIComponent(session.sessionId)}/close`).catch(() => undefined);
 
-export function RemoteWorkspaceDesktop({ hostId, workspaceId }: { hostId: string; workspaceId: string }) {
+export function RemoteWorkspaceDesktop({ hostId, workspaceId, presentation = "panel" }: { hostId: string; workspaceId: string; presentation?: "panel" | "screen" }) {
   const [session, setSession] = useState<Session | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const opening = useRef(false);
   const generation = useRef(0);
-  useEffect(() => {
-    const current = ++generation.current;
-    setSession(null); setBusy(false); setError(null); opening.current = false;
-    return () => { if (generation.current === current) generation.current++; };
-  }, [hostId, workspaceId]);
   useEffect(() => {
     if (!session) return;
     let cancelled = false;
@@ -35,7 +31,7 @@ export function RemoteWorkspaceDesktop({ hostId, workspaceId }: { hostId: string
     window.addEventListener("pagehide", leave);
     return () => { cancelled = true; clearTimeout(timer); window.removeEventListener("pagehide", leave); leave(); };
   }, [session, hostId, workspaceId]);
-  async function open() {
+  const open = useCallback(async () => {
     if (opening.current) return;
     opening.current = true; setBusy(true); setError(null);
     const current = generation.current;
@@ -51,6 +47,11 @@ export function RemoteWorkspaceDesktop({ hostId, workspaceId }: { hostId: string
       const params = new URLSearchParams(viewer.hash.slice(1));
       const botId = params.get("botId");
       if (!botId || !/^[\w-]+$/.test(botId) || params.get("target") !== `vps/${botId}` || !/^[A-Za-z0-9_-]{16,120}$/.test(params.get("controlLeaseId") ?? "")) throw new Error("桌面地址缺少有效控制租约。");
+      if (presentation === "screen") {
+        params.set("presentation", "screen");
+        viewer.hash = params.toString();
+        created.viewerUrl = viewer.pathname + viewer.hash;
+      }
       if (generation.current !== current) { void close(created); return; }
       setSession(created);
     } catch (cause) {
@@ -59,7 +60,23 @@ export function RemoteWorkspaceDesktop({ hostId, workspaceId }: { hostId: string
     } finally {
       if (generation.current === current) { opening.current = false; setBusy(false); }
     }
-  }
+  }, [hostId, workspaceId, presentation]);
+  useEffect(() => {
+    const current = ++generation.current;
+    setSession(null); setBusy(false); setError(null); opening.current = false;
+    if (presentation === "screen") queueMicrotask(() => {
+      if (generation.current === current) void open();
+    });
+    return () => { if (generation.current === current) generation.current++; };
+  }, [presentation, open]);
+  if (presentation === "screen") return <section aria-label={t("desktopViewer.title")} className="relative flex h-full min-h-0 min-w-0 flex-1 overflow-hidden">
+    {session
+      ? <iframe title={t("desktopViewer.title")} src={session.viewerUrl} className="absolute inset-0 h-full w-full border-0" allow="fullscreen" />
+      : <div className="m-auto flex flex-col items-center gap-3 p-6 text-center text-sm text-ink-secondary">
+        <p role={error ? "alert" : "status"}>{t(error ? "desktopViewer.disconnected" : "desktopViewer.connecting")}</p>
+        {error && <Button disabled={busy} onClick={() => void open()}>{t("desktopViewer.reconnect")}</Button>}
+      </div>}
+  </section>;
   return <section aria-label="实时桌面" className="flex min-h-0 flex-col gap-3">
     <div><Button disabled={busy} onClick={() => session ? setSession(null) : void open()}>{session ? "退出桌面控制" : busy ? "连接桌面中…" : "打开实时桌面"}</Button></div>
     {error && <p role="alert" className="text-sm text-danger">{error}</p>}
