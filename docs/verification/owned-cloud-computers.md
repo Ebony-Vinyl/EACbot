@@ -210,12 +210,12 @@ P0 接入后的 `pnpm build:server` 与 `node scripts/smoke-packaged-server.mjs`
 
 ### 聊天侧栏底部整理
 
-桌面聊天侧栏统一由一套底栏渲染账号入口，移除额外的账号与连接应用胶囊。连接应用使用左侧固定插头入口，提示为「连接应用」；账号菜单、归档入口、迁移状态、更新提示和通话入口保留，窄侧栏沿用竖排账号布局。
+桌面聊天侧栏移除底部头像、项目／聊天视图切换及静态底栏占位，列表区域直接延伸到底部。连接应用仍使用左侧固定插头入口。其他布局沿用原有分支，已有通话的状态入口按需显示。
 
-- `pnpm exec vitest run src/components/Sidebar.header.test.ts src/components/Sidebar.simple-layout.test.ts src/components/SidebarFooterNav.test.ts src/components/SidebarConnectApps.test.ts src/components/SidebarConnectApps.dom.test.ts src/components/shell/NeutralWorkspace.test.ts`：6 个文件，90 项通过、5 项失败。失败属于旧自动化导航行、边框类和窄栏组件树断言。
-- 对改动前的 `5d5739a006242070254a496c94bd81057bdfbfe8` 使用临时只读 Vite 加载器读取对应组件，重跑失败的两个测试文件：37 项通过、同样 5 项失败。比较期间没有替换工作树源码，也未修改或跳过这些测试。
+- `pnpm exec vitest run src/components/SidebarFooterNav.test.ts src/components/SidebarConnectApps.test.ts src/components/SidebarConnectApps.dom.test.ts src/components/shell/NeutralWorkspace.test.ts`：4 个文件、53 项通过。
 - `pnpm typecheck`、修改文件的 `pnpm exec oxlint --deny-warnings`、`pnpm exec vite build`、`git diff --check`：通过。
-- 真实 Electron 连接独立验证后端：聊天侧栏内账号入口数量为 1，侧栏内应用按钮数量为 0，全局应用入口数量为 1。实际点击验证账号菜单与左侧应用面板均可打开。
-- 截图 `docs/pr-screenshots/owned-cloud/sidebar-footer.png` 使用隔离演示账号，捕获后恢复演示实例原有资料。没有改动日常应用数据。
+- 真实 Electron 连接独立验证后端：聊天侧栏内头像入口、视图切换、静态底栏及应用按钮数量均为 0，全局应用入口数量为 1。左侧应用面板可打开并关闭。截图已更新为 `docs/pr-screenshots/owned-cloud/sidebar-footer.png`，页面中不显示账号资料。
 
-本次使 `Sidebar.tsx` 净减少 4 行；它仍超过已有文件长度阈值，其他既有全仓守卫失败仍按前述记录披露。
+此前侧栏全量定向检查为 90 项通过、5 项失败；对改动前的 `5d5739a006242070254a496c94bd81057bdfbfe8` 使用临时只读 Vite 加载器读取对应组件，重跑失败的两个文件后同样 5 项失败，涉及旧自动化导航行、边框类和窄栏组件树断言。比较期间没有替换工作树源码，也未修改或跳过这些测试；最终移除底栏的增补使用上述 53 项相关回归，未宣称整仓测试全绿。
+
+本 PR 使 `Sidebar.tsx` 净减少 7 行；它仍超过已有文件长度阈值，其他既有全仓守卫失败仍按前述记录披露。

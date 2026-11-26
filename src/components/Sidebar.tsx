@@ -1540,9 +1540,6 @@ export function Sidebar({ open, onClose, onOpenTasks, collapseToIcons = false, w
           density={density} simple={!workspaceDesktop && simpleDesk} owner={cloudOwner} archived={archivedEntry}
           toolsCollapsed={sectionCollapsed(TOOLS_SECTION_ID)} onToggleTools={layoutInteractive ? () => toggleSection(TOOLS_SECTION_ID) : undefined} />
       </GlassScrollFrame>
-      {workspaceDesktop && <div data-sidebar-view-switch className="workspace-conversation-switch" style={windowNoDragStyle}>
-        <ShellViewSwitch compact />
-      </div>}
 
       <BotContextMenu
           menu={menu}

@@ -3,7 +3,7 @@ import { t } from "@/lib/i18n";
 import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
 import { GlassBar } from "./GlassScrollFrame";
 import { LiveCallPill } from "./LiveCallPill";
-import { SidebarFooter, SimpleSidebarFooter } from "./SidebarFooter";
+import { SidebarFooter } from "./SidebarFooter";
 import { SidebarPhoneBar } from "./SidebarPhoneBar";
 import { SimpleRailFooter } from "./SidebarSimpleRail";
 
@@ -31,6 +31,8 @@ export function SidebarFooterBar({
 }: FooterProps) {
   const owner = useOwnerOrAdmin();
   const iconOnly = footer.density === "icons";
+  const liveCall = <LiveCallPill currentBotId={currentBotId} onOpen={onOpenChat} iconOnly={iconOnly} />;
+  if (workspace) return liveCall;
   return (
     <GlassBar edge="bottom">
       {onOpenTasks && owner && (
@@ -45,16 +47,8 @@ export function SidebarFooterBar({
           {!iconOnly && t("tasks.title")}
         </button>
       )}
-      <LiveCallPill
-        currentBotId={currentBotId}
-        onOpen={onOpenChat}
-        iconOnly={iconOnly}
-      />
-      {workspace ? (
-        iconOnly
-          ? <SimpleRailFooter owner={footer.owner} archived={footer.archived} connectApps={false} />
-          : <SimpleSidebarFooter owner={footer.owner ?? null} archived={footer.archived} connectApps={false} />
-      ) : rail ? (
+      {liveCall}
+      {rail ? (
         <SimpleRailFooter owner={footer.owner} archived={footer.archived} />
       ) : phone ? (
         <SidebarPhoneBar query={query} onQuery={onQuery} />
