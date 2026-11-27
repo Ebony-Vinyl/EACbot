@@ -3,6 +3,7 @@ import { createElement as h, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { t } from "@/lib/i18n";
 
 import type { EnvironmentRecord } from "../personal/port.ts";
 
@@ -23,7 +24,7 @@ vi.mock("../personal/foundation.ts", () => ({
   actionFailureMessage: (error: unknown) => (error instanceof Error ? error.message : "请求失败"),
 }));
 
-vi.mock("./RemoteHostInventory", () => ({ RemoteHostInventory: () => null }));
+vi.mock("./RemoteHostInventory", () => ({ RemoteHostInventory: () => h("div", { "data-testid": "desktop-management" }, "desktop management") }));
 
 const { CloudComputerSettings } = await import("./CloudComputerSettings.tsx");
 
@@ -89,27 +90,39 @@ const record = (overrides: Partial<EnvironmentRecord> = {}): EnvironmentRecord =
 const FINGERPRINT = "SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU";
 
 describe("the add-my-computer form", () => {
-  it("reveals and focuses connections only for a direct connection request", async () => {
-    render(h(CloudComputerSettings));
-    expect(host.querySelector("details")?.open).toBe(false);
+  it("opens and focuses the form directly, with desktop management kept out of the way", async () => {
     render(h(CloudComputerSettings, { revealConnections: true }));
-    expect(host.querySelector("details")?.open).toBe(true);
-    await vi.waitFor(() => expect(document.activeElement).toBe(host.querySelector("summary")));
-    click(host.querySelector("summary")!);
-    expect(host.querySelector("details")?.open).toBe(false);
+    const form = host.querySelector('[data-testid="add-computer-form"]')!;
+    expect(form.querySelectorAll("input")).toHaveLength(5);
+    expect(form.closest("details")).toBeNull();
+    expect(host.querySelector('[data-testid="desktop-management"]')).toBeNull();
+    await vi.waitFor(() => expect(document.activeElement).toBe(host.querySelector("#computer-label")));
+    click(button("取消"));
+    expect(host.querySelector('[data-testid="add-computer-form"]')).toBeNull();
+    expect(button(t("cloudComputer.configure"))).toBeDefined();
     expect(wire.create).not.toHaveBeenCalled();
     expect(wire.test).not.toHaveBeenCalled();
   });
 
+  it("keeps the local computer separate from cloud configuration and loads desktop management on demand", async () => {
+    wire.environments = { status: "ready", data: [record({ kind: "local", label: "Local computer" })], refresh: vi.fn() };
+    render(h(CloudComputerSettings));
+    expect(host.textContent).toContain(t("cloudComputer.notConfigured"));
+    expect(host.textContent).not.toContain("Local computer");
+    expect(host.querySelector('[data-testid="desktop-management"]')).toBeNull();
+    click(host.querySelector("summary")!);
+    await vi.waitFor(() => expect(host.querySelector('[data-testid="desktop-management"]')).not.toBeNull());
+  });
+
   it("starts empty and offers to add a computer", () => {
     render(h(CloudComputerSettings));
-    expect(host.textContent).toContain("还没有连接任何电脑");
-    expect(button("添加我的电脑")).toBeDefined();
+    expect(host.textContent).toContain(t("cloudComputer.notConfigured"));
+    expect(button(t("cloudComputer.configure"))).toBeDefined();
   });
 
   it("shows a field error and sends nothing when the form is incomplete", async () => {
     render(h(CloudComputerSettings));
-    click(button("添加我的电脑"));
+    click(button(t("cloudComputer.configure")));
     click(button("保存并连接"));
     await settle();
     expect(wire.create).not.toHaveBeenCalled();
@@ -118,7 +131,7 @@ describe("the add-my-computer form", () => {
 
   it("refuses a root account before it sends anything", async () => {
     render(h(CloudComputerSettings));
-    click(button("添加我的电脑"));
+    click(button(t("cloudComputer.configure")));
     typeInto("computer-label", "Box");
     typeInto("computer-host", "box.example.com");
     typeInto("computer-user", "root");
@@ -131,7 +144,7 @@ describe("the add-my-computer form", () => {
 
   it("refuses a fingerprint that is not one ssh prints", async () => {
     render(h(CloudComputerSettings));
-    click(button("添加我的电脑"));
+    click(button(t("cloudComputer.configure")));
     typeInto("computer-label", "Box");
     typeInto("computer-host", "box.example.com");
     typeInto("computer-user", "deploy");
@@ -145,7 +158,7 @@ describe("the add-my-computer form", () => {
   it("sends connection facts only, with no password or key field anywhere", async () => {
     wire.create.mockResolvedValue(record());
     render(h(CloudComputerSettings));
-    click(button("添加我的电脑"));
+    click(button(t("cloudComputer.configure")));
     typeInto("computer-label", "Office box");
     typeInto("computer-host", "box.example.com");
     typeInto("computer-port", "2222");
@@ -170,7 +183,7 @@ describe("the add-my-computer form", () => {
   it("says the request failed instead of pretending the computer was added", async () => {
     wire.create.mockRejectedValue(new Error("the server refused the fingerprint"));
     render(h(CloudComputerSettings));
-    click(button("添加我的电脑"));
+    click(button(t("cloudComputer.configure")));
     typeInto("computer-label", "Office box");
     typeInto("computer-host", "box.example.com");
     typeInto("computer-user", "deploy");

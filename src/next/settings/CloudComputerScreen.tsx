@@ -41,9 +41,13 @@ export function CloudComputerScreen() {
     return () => controller.abort();
   }, [attempt, state.appSettingsOpen]);
   useEffect(() => {
+    if (state.appSettingsOpen) {
+      redirected.current = true;
+      return;
+    }
     if (screen.status !== "unavailable" || screen.forbidden || redirected.current) return;
     redirected.current = true;
-    if (!state.appSettingsOpen) dispatch({ type: "toggleAppSettings", open: true, section: "resources", computerConnection: true });
+    dispatch({ type: "toggleAppSettings", open: true, section: "resources", computerConnection: true });
   }, [dispatch, screen, state.appSettingsOpen]);
 
   return <section aria-label={t("sidebar.nav.computers")} className="relative flex h-full min-h-0 min-w-0 flex-1 overflow-hidden bg-inset" data-testid="cloud-computer-screen">
@@ -51,7 +55,10 @@ export function CloudComputerScreen() {
       ? <RemoteWorkspaceDesktop key={`${screen.hostId}/${screen.workspaceId}`} hostId={screen.hostId} workspaceId={screen.workspaceId} presentation="screen" />
       : <div className="m-auto flex flex-col items-center gap-3 p-6 text-center text-sm text-ink-secondary">
         <p role={screen.status === "unavailable" ? "alert" : "status"}>{t(screen.status === "loading" ? "desktopViewer.connecting" : screen.forbidden ? "cloudComputer.forbidden" : "cloudComputer.unavailable")}</p>
-        {screen.status === "unavailable" && <Button onClick={() => setAttempt(value => value + 1)}>{t("desktopViewer.reconnect")}</Button>}
+        {screen.status === "unavailable" && <div className="flex flex-wrap justify-center gap-2">
+          {!screen.forbidden && <Button variant="primary" onClick={() => dispatch({ type: "toggleAppSettings", open: true, section: "resources", computerConnection: true })}>{t("cloudComputer.configure")}</Button>}
+          <Button onClick={() => setAttempt(value => value + 1)}>{t("desktopViewer.reconnect")}</Button>
+        </div>}
       </div>}
   </section>;
 }

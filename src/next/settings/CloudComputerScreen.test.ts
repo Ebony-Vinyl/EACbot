@@ -64,9 +64,25 @@ it("opens connection settings once and retries after settings close without trap
   flushSync(() => root!.render(createElement(StrictMode, null, createElement(CloudComputerScreen))));
   await vi.waitFor(() => expect(host.querySelector('[role="alert"]')?.textContent).toBe(t("cloudComputer.unavailable")));
   expect(settings.dispatch).toHaveBeenCalledTimes(1);
+  flushSync(() => [...host.querySelectorAll("button")].find(button => button.textContent === t("cloudComputer.configure"))!.click());
+  expect(settings.dispatch).toHaveBeenCalledTimes(2);
+  expect(settings.dispatch).toHaveBeenLastCalledWith({ type: "toggleAppSettings", open: true, section: "resources", computerConnection: true });
   running = true;
-  flushSync(() => host.querySelector("button")!.click());
+  flushSync(() => [...host.querySelectorAll("button")].find(button => button.textContent === t("desktopViewer.reconnect"))!.click());
   await vi.waitFor(() => expect(host.querySelector("iframe")).not.toBeNull());
+});
+
+it("keeps settings closed after a manual visit while the initial inventory was loading", async () => {
+  let resolveInventory!: (response: Response) => void;
+  vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(resolve => { resolveInventory = resolve; })));
+  mount();
+  settings.state.appSettingsOpen = true;
+  flushSync(() => root!.render(createElement(StrictMode, null, createElement(CloudComputerScreen))));
+  settings.state.appSettingsOpen = false;
+  flushSync(() => root!.render(createElement(StrictMode, null, createElement(CloudComputerScreen))));
+  await act(async () => { resolveInventory(json({ hosts: [] })); });
+  await vi.waitFor(() => expect(host.querySelector('[role="alert"]')?.textContent).toBe(t("cloudComputer.unavailable")));
+  expect(settings.dispatch).not.toHaveBeenCalled();
 });
 
 it("reports access denial without trying to join", async () => {

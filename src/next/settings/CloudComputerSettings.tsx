@@ -10,7 +10,7 @@
  * never names a path for it, and a sign-in mode belongs to an agent instance,
  * so it is chosen in Agent settings.
  */
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 
 import { RemoteHostInventory } from "./RemoteHostInventory";
 import { Button } from "@/components/ui/button";
@@ -18,6 +18,7 @@ import { Card } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/field";
 import { cn } from "@/lib/cn";
+import { t } from "@/lib/i18n";
 import { actionFailureMessage, environmentActions, useEnvironments } from "../personal/foundation.ts";
 import type { Loadable } from "../personal/port.ts";
 import { LoadableView } from "../personal/ui.tsx";
@@ -40,16 +41,8 @@ const STATUS_TONE: Readonly<Record<string, string>> = {
 
 export function CloudComputerSettings({ revealConnections = false }: { revealConnections?: boolean }): ReactNode {
   const environments = useEnvironments();
-  const connections = useRef<HTMLDetailsElement>(null);
-  useEffect(() => {
-    if (!revealConnections) return;
-    const frame = requestAnimationFrame(() => {
-      connections.current?.scrollIntoView({ block: "start" });
-      connections.current?.querySelector("summary")?.focus({ preventScroll: true });
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [revealConnections]);
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(revealConnections);
+  const [managing, setManaging] = useState(false);
   const operationPending = useRef(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [report, setReport] = useState<{ readonly id: string; readonly report: ConnectionReport } | null>(null);
@@ -92,64 +85,49 @@ export function CloudComputerSettings({ revealConnections = false }: { revealCon
 
   return (
     <section className="neutral-resource-page overflow-y-auto" data-testid="cloud-computer-settings">
-      <header className="flex flex-col gap-1">
-        <h2 className="neutral-resource-title">我的电脑</h2>
-        <p className="text-[10px] leading-relaxed text-ink-secondary">
-          桌面客户端自动连接这台电脑。其他电脑可以通过 SSH 添加。
-        </p>
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="flex min-w-0 flex-col gap-1">
+          <h2 className="neutral-resource-title">{t("sidebar.nav.computers")}</h2>
+          <p className="text-[12px] leading-relaxed text-ink-secondary">{t("cloudComputer.connectionHint")}</p>
+        </div>
+        {!adding && <Button variant="primary" size="sm" onClick={() => setAdding(true)}>{t("cloudComputer.configure")}</Button>}
       </header>
-
-      <RemoteHostInventory />
 
       {failure !== null && <Notice title="操作没有完成" detail={failure} onDismiss={() => setFailure(null)} />}
 
-      <details ref={connections} open={revealConnections} className="mt-5 border-t border-hairline pt-4"><summary className="cursor-pointer text-sm text-ink-secondary">电脑连接设置</summary>
       <LoadableView state={environments} label="正在读取已连接的电脑" what="云电脑设置">
-        {(records) =>
-          records.length === 0 && !adding ? (
-            <Card className="flex flex-col items-start gap-2 p-4" data-testid="cloud-computer-empty">
-              <p className="text-[12px] font-medium text-ink">还没有连接任何电脑</p>
+        {(records) => {
+          const computers = records.filter(record => record.kind !== "local");
+          return <>
+            {adding && <div>
+              <AddComputerForm onCancel={() => setAdding(false)} onAdded={() => {
+                setAdding(false);
+                refreshIfReady(environments);
+              }} />
+            </div>}
+            {computers.length === 0 && !adding && <Card className="flex flex-col items-start gap-2 p-4" data-testid="cloud-computer-empty">
+              <p className="text-[12px] font-medium text-ink">{t("cloudComputer.notConfigured")}</p>
               <p className="text-[11px] leading-relaxed text-ink-secondary">
                 任何支持 SSH 的 Linux 电脑都可以。需要主机地址、端口、一个非 root 账号，以及那台电脑打印的主机指纹。
               </p>
-              <Button variant="primary" size="sm" onClick={() => setAdding(true)}>
-                添加我的电脑
-              </Button>
-            </Card>
-          ) : (
-            <div className="flex flex-col gap-2">
-              {records.map((record) => (
-                <ComputerRow
-                  key={record.id}
-                  record={record}
-                  busy={busyId !== null}
-                  report={report?.id === record.id ? report.report : record.lastTest}
-                  onTest={() => void test(record.id)}
-                  onRemove={() => setConfirmingRemove(record)}
-                />
-              ))}
-              {!adding && (
-                <div>
-                  <Button variant="secondary" size="sm" onClick={() => setAdding(true)}>
-                    添加另一台电脑
-                  </Button>
-                </div>
-              )}
-            </div>
-          )
-        }
+            </Card>}
+            {computers.length > 0 && <div className="mt-4 flex flex-col gap-2">
+              {computers.map((record) => <ComputerRow
+                key={record.id}
+                record={record}
+                busy={busyId !== null}
+                report={report?.id === record.id ? report.report : record.lastTest}
+                onTest={() => void test(record.id)}
+                onRemove={() => setConfirmingRemove(record)}
+              />)}
+            </div>}
+          </>;
+        }}
       </LoadableView>
 
-      {adding && (
-        <AddComputerForm
-          onCancel={() => setAdding(false)}
-          onAdded={() => {
-            setAdding(false);
-            refreshIfReady(environments);
-          }}
-        />
-      )}
-
+      <details className="mt-5 border-t border-hairline pt-4" onToggle={event => setManaging(event.currentTarget.open)}>
+        <summary className="cursor-pointer text-sm text-ink-secondary">{t("cloudComputer.desktopManagement")}</summary>
+        {managing && <div className="mt-3"><RemoteHostInventory /></div>}
       </details>
 
       <Dialog open={confirmingRemove !== null} onOpenChange={(open) => !open && setConfirmingRemove(null)}>
@@ -253,46 +231,48 @@ function AddComputerForm({ onCancel, onAdded }: { readonly onCancel: () => void;
 
   return (
     <Card className="flex flex-col gap-3 p-4" data-testid="add-computer-form">
-      <h3 className="text-[12px] font-semibold text-ink">添加我的电脑</h3>
-      <p className="text-[10px] leading-relaxed text-ink-secondary">
-        这里只填写连接信息。密码和私钥都不经过这个页面：连接时由电脑上的环境代理使用它自己的凭据。known-hosts 文件由 EACbot 在自己的数据目录里维护，不需要你指定路径。
-      </p>
+      <h3 className="text-sm font-semibold text-ink">{t("cloudComputer.configure")}</h3>
+      <p className="text-[11px] leading-relaxed text-ink-secondary">{t("cloudComputer.authenticationHint")}</p>
 
-      <FieldRow id="computer-label" label="名称" error={errors.label} required>
-        <Input id="computer-label" value={draft.label} onChange={(event) => set("label")(event.currentTarget.value)} placeholder="办公室机器" />
-      </FieldRow>
-      <FieldRow id="computer-host" label="主机" error={errors.host} required>
-        <Input id="computer-host" value={draft.host} onChange={(event) => set("host")(event.currentTarget.value)} placeholder="box.example.com 或 10.0.0.4" />
-      </FieldRow>
-      <FieldRow id="computer-port" label="端口" error={errors.port} required>
-        <Input
-          id="computer-port"
-          inputMode="numeric"
-          value={draft.port}
-          onChange={(event) => set("port")(event.currentTarget.value)}
-          className={parsePort(draft.port) === undefined ? "border-danger/60" : undefined}
-        />
-      </FieldRow>
-      <FieldRow id="computer-user" label="账号" error={errors.user} required>
-        <Input
-          id="computer-user"
-          value={draft.user}
-          onChange={(event) => set("user")(event.currentTarget.value)}
-          placeholder="deploy"
-          autoCapitalize="off"
-        />
-      </FieldRow>
-      <FieldRow id="computer-fingerprint" label="主机指纹" error={errors.fingerprint} required>
-        <Input
-          id="computer-fingerprint"
-          value={draft.fingerprint}
-          onChange={(event) => set("fingerprint")(event.currentTarget.value)}
-          placeholder="SHA256:…"
-          autoCapitalize="off"
-        />
-      </FieldRow>
-      <p className="text-[10px] leading-relaxed text-ink-secondary">
-        指纹在那台电脑上用 ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub 可以看到。只有你亲自核对过的指纹才会被固定下来。
+      <div className="grid gap-3 sm:grid-cols-2">
+        <FieldRow id="computer-label" label="名称" error={errors.label} required>
+          <Input id="computer-label" autoFocus value={draft.label} onChange={(event) => set("label")(event.currentTarget.value)} placeholder="我的云电脑" />
+        </FieldRow>
+        <FieldRow id="computer-host" label="主机" error={errors.host} required>
+          <Input id="computer-host" value={draft.host} onChange={(event) => set("host")(event.currentTarget.value)} placeholder="box.example.com 或 10.0.0.4" />
+        </FieldRow>
+        <FieldRow id="computer-port" label="端口" error={errors.port} required>
+          <Input
+            id="computer-port"
+            inputMode="numeric"
+            value={draft.port}
+            onChange={(event) => set("port")(event.currentTarget.value)}
+            className={parsePort(draft.port) === undefined ? "border-danger/60" : undefined}
+          />
+        </FieldRow>
+        <FieldRow id="computer-user" label="账号" error={errors.user} required>
+          <Input
+            id="computer-user"
+            value={draft.user}
+            onChange={(event) => set("user")(event.currentTarget.value)}
+            placeholder="deploy"
+            autoCapitalize="off"
+          />
+        </FieldRow>
+        <div className="sm:col-span-2">
+          <FieldRow id="computer-fingerprint" label="主机指纹" error={errors.fingerprint} required>
+            <Input
+              id="computer-fingerprint"
+              value={draft.fingerprint}
+              onChange={(event) => set("fingerprint")(event.currentTarget.value)}
+              placeholder="SHA256:…"
+              autoCapitalize="off"
+            />
+          </FieldRow>
+        </div>
+      </div>
+      <p className="text-[11px] leading-relaxed text-ink-secondary">
+        {t("cloudComputer.fingerprintHint")} <code className="break-all">ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</code>
       </p>
 
       {failure !== null && <Notice title="没能保存" detail={failure} />}
