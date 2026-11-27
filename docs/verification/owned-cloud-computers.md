@@ -233,3 +233,15 @@ P0 接入后的 `pnpm build:server` 与 `node scripts/smoke-packaged-server.mjs`
 本轮没有连接真实 SSH 服务器、添加环境或修改用户日常数据；新的 SSH 配置提交、Windows 打包、手机真机和全仓回归未重跑。测试窗口及独立后端在验收后关闭。
 
 界面对照：`docs/pr-screenshots/owned-cloud/connection-unavailable-before.png` 为用户提供的改动前截图，`connection-redirect.png` 为独立 Electron 验证自动跳转后的画面。
+
+### 配置入口与直接填写
+
+窗口顶部在云电脑页面显示常驻的「配置云电脑」按钮；不可用提示也保留同名操作。自动跳转和主动点击直接打开连接表单，聚焦名称输入框。设置页的配置按钮放在页首，本机记录不混入云电脑列表；桌面管理移至下方折叠区，仅在展开后读取目录。表单保持原有连接事实与指纹校验，认证沿用既有 SSH 身份，没有新增密码或私钥传输。
+
+- `pnpm exec vitest run src/next/settings/CloudComputerScreen.test.ts src/next/settings/CloudComputerSettings.test.ts src/components/ResourceSettings.test.ts src/components/WindowFrameBar.test.ts`：4 个文件、48 项通过。包含直接进入表单、取消后重新配置、空表单与合法请求、常驻入口、仅有本机时的空状态，以及初次读取期间主动进入设置后的返回行为。
+- `pnpm exec vitest run src/components/window-drag-regions.test.ts src/components/SettingsModal.search.test.ts src/components/SettingsModal.groups.test.ts src/state/store.test.ts`：4 个文件、269 项通过。
+- `pnpm typecheck`、最终的 `pnpm exec tsc -b`、`pnpm lint`、`pnpm i18n:check`、`pnpm exec vite build`、`git diff --check`：通过。前端构建仍有既有 CSS、依赖注解、动态导入及包体积警告。
+- 词汇和文件长度守卫复核仍为 6 项失败、1 项通过；没有修改守卫或阈值。前述 SettingsModal 的 15 项基线失败没有在此次补充中重新运行，完整全仓测试仍未通过验收。
+- 使用已有的独立后端、实际 Electron App 和 preload：顶部入口取消后可重新打开表单，5 项输入和保存按钮均在 1040×760 首屏内，名称输入框获得焦点；表单不在折叠节点中，桌面管理区未挂载，也无横向溢出。空表单保存显示必填错误，没有注册请求；关闭设置后，通过不可用页的配置按钮可再次进入表单。最终截图为 `docs/pr-screenshots/owned-cloud/connection-configuration.png`。
+
+没有向真实 SSH 服务器发送连接请求，没有更改日常用户数据。Windows、手机真机和真实服务器保存连接的端到端流程未在此次补充中重跑；预览窗口保留，供用户直接查看和操作。
