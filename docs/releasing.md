@@ -22,18 +22,14 @@ published release** workflow
 verifies and publishes its legacy mirror automatically. Never publish only the
 legacy draft.
 
-The release commit must have passed CI on every platform: the **CI passed on
-the release commit** job waits (while the platforms build) for a ci.yml run
-whose `CI` check passed with every Linux, Windows and macOS shard, on the
-pinned commit or a commit with the same tree, and stops the release before any
-draft if the commit's CI failed. A push to main runs the Linux shards only, so
-unless the release branch's own CI (started by **Prepare next release**) or a
-nightly run covered the same tree, the job runs the full CI on the commit
-itself on a temporary `release-ci/v<version>` branch, which takes about as
-long as the platform builds. After a flaky failure, re-run the failed CI jobs;
-a release still waiting picks up the new attempt, and a release that already
-stopped needs only `gh run rerun <id> --failed`. `ship_without_ci` skips the
-wait, for emergencies only. See [CI job selection](ci.md#main-and-releases).
+发布提交需要通过三项关键检查：静态检查、构建和 Linux 测试。
+**CI passed on the release commit** 在各平台构建期间等待这些检查及 `CI`
+汇总全部成功，失败则在生成草稿前停止发布。可以复用相同 Git tree 的通过记录；
+只改顶层版本号的提交还可复用父提交的通过记录。已有运行时等待其完成，缺少可用运行时
+在临时 `release-ci/v<version>` 分支启动相同 CI，结束后删除该分支。
+发布仍保留 macOS、Windows 和 Linux 构建；Linux CI 的绿色状态不代表三个平台的测试都通过。
+修复失败后可重新运行相应 CI，等待中的发布会读取新的 attempt；已经停止的发布需重新运行失败任务。
+`ship_without_ci` 仅用于紧急跳过等待。见 [发布门禁](ci.md#main-and-releases)。
 
 The workflow refuses to overwrite an already-published version. Manual Release
 runs still require `package.json`'s version to be bumped on the selected ref.
