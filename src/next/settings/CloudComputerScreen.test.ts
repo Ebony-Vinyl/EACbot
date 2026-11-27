@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { StrictMode, createElement } from "react";
+import { act, StrictMode, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -83,8 +83,7 @@ it("does not redirect after an inventory request finishes on an abandoned screen
   vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(resolve => { resolveInventory = resolve; })));
   mount();
   flushSync(() => root!.unmount()); root = null;
-  resolveInventory(json({ hosts: [] }));
-  await new Promise(resolve => setTimeout(resolve, 0));
+  await act(async () => { resolveInventory(json({ hosts: [] })); });
   expect(settings.dispatch).not.toHaveBeenCalled();
 });
 

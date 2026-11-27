@@ -225,9 +225,11 @@ P0 接入后的 `pnpm build:server` 与 `node scripts/smoke-packaged-server.mjs`
 云电脑目录读取失败或没有运行中的桌面时，自动进入「设置 → 资源与连接 → 云电脑」，展开「电脑连接设置」并将焦点移到其标题。关闭设置会重新检查目录，同一次页面访问不重复强制跳转；403 权限拒绝保持原提示。操作仅打开设置和读取状态，不创建、启动或修改远端电脑。
 
 - `pnpm exec vitest run src/next/settings/CloudComputerScreen.test.ts src/next/settings/CloudComputerSettings.test.ts src/components/ResourceSettings.test.ts src/state/store.test.ts`：4 个文件、269 项通过，覆盖自动定位、普通设置默认状态、关闭后的重查、单次跳转、权限拒绝及离开后取消。happy-dom 仍打印 iframe 加载被禁用的提示。
-- `pnpm typecheck`、9 个变更源文件的 `pnpm exec oxlint --deny-warnings`、`pnpm exec vite build`、`git diff --check`：通过。构建保留 CSS highlight、第三方注解、动态导入和包体积警告。
+- `pnpm typecheck`、`pnpm lint`、9 个变更源文件的 `pnpm exec oxlint --deny-warnings`、`pnpm exec vite build`、`git diff --check`：通过。构建保留 CSS highlight、第三方注解、动态导入和包体积警告。
 - 设置页及命令页扩大回归：`pnpm exec vitest run src/components/SettingsModal.simple.test.ts src/components/SettingsModal.search.test.ts src/components/SettingsModal.groups.test.ts src/next/pages/CommandPageView.test.ts src/next/shell-wiring.test.ts`：实际匹配 4 个文件，45 项通过、15 项失败。通过临时只读 Vite 加载器读取 `65ad1f5e667f910e9551ec9d924eafd96b0a0fa1` 的 `SettingsModal.tsx`，原测试仍为相同 15 项失败、25 项通过；失败涉及 Live2d 缺少服务端快照，以及 announcements 分组的旧断言，未修改这些组件和断言。
 - `pnpm exec vitest run src/locales/vocabulary.test.ts scripts/testing/file-size-ratchet.test.ts`：6 项失败、1 项通过。既有品牌词汇和文件长度守卫未通过，本次使已超限的 `src/state/store.tsx` 增加 3 行；没有调整守卫或阈值。
 - 真实 Electron、实际 App 和 preload，使用 `launchVerificationServer` 启动的独立数据目录及模拟模型：从固定云电脑图标进入，自动打开目标设置，选中 computers、展开连接区域、聚焦标题且添加按钮可见。关闭后实际发生目录重读，手动重连可用且未再次打开设置；切回聊天再进入云电脑后会再次自动定位。截图为 `docs/pr-screenshots/owned-cloud/connection-redirect.png`。
 
 本轮没有连接真实 SSH 服务器、添加环境或修改用户日常数据；新的 SSH 配置提交、Windows 打包、手机真机和全仓回归未重跑。测试窗口及独立后端在验收后关闭。
+
+界面对照：`docs/pr-screenshots/owned-cloud/connection-unavailable-before.png` 为用户提供的改动前截图，`connection-redirect.png` 为独立 Electron 验证自动跳转后的画面。
