@@ -670,7 +670,6 @@
     "evals/evals.test.ts": 81,
     "evals/golden/golden.test.ts": 5,
     "evals/runners/run-skill-bench.test.ts": 25,
-    "scripts/ci-scope.test.ts": 16,
     "scripts/mascot-bodies/halloween.test.mjs": 8,
     "scripts/testing/automations-journey.ui.e2e.test.ts": 1,
     "scripts/testing/bot-draft-visibility-ui.e2e.test.ts": 1,

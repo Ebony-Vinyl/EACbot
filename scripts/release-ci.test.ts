@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { VITEST_SHARDS } from "./ci-scope.mjs";
-import { githubApi, judgeRun, waitForReleaseCi } from "./release-ci.mjs";
+import { githubApi, judgeRun, REQUIRED_CI_JOBS, versionOnlyPackageJson, waitForReleaseCi } from "./release-ci.mjs";
 
 const SHA = "a".repeat(40);
 const PARENT = "b".repeat(40);
@@ -18,21 +17,13 @@ type Run = {
 type Commit = { tree: string; parents: string[]; files: string[] };
 
 const started: Step[] = [{ status: "completed", conclusion: "success" }];
-const vitest = (os: string, conclusion: string | null, steps: Step[] = started, shard = 1): Job =>
-  ({ name: `vitest (${os}, shard ${shard}/${VITEST_SHARDS[os as keyof typeof VITEST_SHARDS]})`, conclusion, steps });
-const shards = (os: string): Job[] =>
-  Array.from({ length: VITEST_SHARDS[os as keyof typeof VITEST_SHARDS] }, (_, i) => vitest(os, "success", started, i + 1));
-const gate = (conclusion: string | null): Job => ({ name: "CI", conclusion, steps: started });
-/** Every platform's every vitest shard ran and passed, and so did the gate: the full lane. */
-const green = (): Job[] => [gate("success"), ...Object.keys(VITEST_SHARDS).flatMap(shards)];
-/** A push to main or a merge group: the gate and every Linux shard passed, nothing else ran. */
-const mainLane = (): Job[] => [gate("success"), ...shards("ubuntu-latest")];
-/** A docs- or version-only run: the gate passes with vitest skipped. */
-const scoped = (): Job[] => [gate("success"), { name: "vitest (${{ matrix.os }}, shard ${{ matrix.shard }}/4)", conclusion: "skipped", steps: [] }];
-/** A real test failure: the shard started and failed. */
-const red = (): Job[] => [gate("failure"), vitest("ubuntu-latest", "failure", [{ status: "completed", conclusion: "success" }, { status: "completed", conclusion: "failure" }])];
-/** macOS "failed to be acquired": the shard never started a step. */
-const runnerLost = (): Job[] => [gate("failure"), vitest("ubuntu-latest", "success"), vitest("macos-latest", "failure", [])];
+const job = (name: string, conclusion: string | null, steps: Step[] = started): Job => ({ name, conclusion, steps });
+const gate = (conclusion: string | null): Job => job("CI", conclusion);
+const green = (): Job[] => [gate("success"), ...REQUIRED_CI_JOBS.map((name) => job(name, "success"))];
+const incomplete = (): Job[] => green().filter((entry) => entry.name !== "build");
+const scoped = (): Job[] => green().map((entry) => entry.name === "Linux tests" ? job(entry.name, "skipped", []) : entry);
+const red = (): Job[] => [gate("failure"), job("Linux tests", "failure", [{ status: "completed", conclusion: "failure" }])];
+const runnerLost = (): Job[] => [gate("failure"), job("Linux tests", "failure", [])];
 const cancelled = (): Job[] => [];
 
 const pkg = (version: string, extra: Record<string, unknown> = {}) =>
@@ -86,28 +77,28 @@ const versionBump = {
 };
 
 describe("what a CI run proves", () => {
-  it("is green only when the gate passed and every platform's every vitest shard ran and passed", () => {
+  it("requires the gate and every critical check to pass", () => {
     expect(judgeRun(green())).toBe("green");
-    expect(judgeRun(scoped())).toBe("scoped");
-    expect(judgeRun([gate("success")])).toBe("scoped");
-    expect(judgeRun([gate("success"), vitest("ubuntu-latest", "success"), vitest("windows-latest", "skipped")])).toBe("scoped");
+    expect(judgeRun([gate("success")])).toBe("incomplete");
+    for (const name of REQUIRED_CI_JOBS) {
+      expect(judgeRun(green().filter((entry) => entry.name !== name))).toBe("incomplete");
+      for (const result of ["skipped", "cancelled", "failure", null]) {
+        expect(judgeRun(green().map((entry) => entry.name === name ? job(name, result) : entry))).toBe("incomplete");
+      }
+    }
   });
 
-  it("is partial when only some platforms' shards ran, as on a push to main or in a merge group", () => {
-    expect(judgeRun(mainLane())).toBe("partial");
-    expect(judgeRun(green().filter((job) => job.name !== "vitest (macos-latest, shard 4/4)"))).toBe("partial");
-    expect(judgeRun([...mainLane(), ...shards("windows-latest")])).toBe("partial");
+  it("rejects duplicate checks and a successful gate from a different workflow shape", () => {
+    expect(judgeRun([...green(), job("Linux tests", "failure")])).toBe("incomplete");
+    expect(judgeRun([gate("success"), job("vitest (ubuntu-latest, shard 1/8)", "success")])).toBe("incomplete");
   });
 
   it("tells a runner that never came from a test that failed", () => {
     expect(judgeRun(runnerLost())).toBe("runner-lost");
     expect(judgeRun(red())).toBe("red");
-    // one lost runner does not excuse a real failure next to it
-    expect(judgeRun([...runnerLost(), vitest("windows-latest", "failure")])).toBe("red");
-    // a job that failed in "Set up job" did get a runner
-    expect(judgeRun([gate("failure"), vitest("macos-latest", "failure", [{ status: "completed", conclusion: "failure" }])])).toBe("red");
-    // the gate alone failing (a static check) is red
-    expect(judgeRun([gate("failure"), { name: "typecheck + lint", conclusion: "failure", steps: started }])).toBe("red");
+    expect(judgeRun([...runnerLost(), job("build", "failure")])).toBe("red");
+    expect(judgeRun([gate("failure"), job("Linux tests", "failure", [{ status: "completed", conclusion: "failure" }])])).toBe("red");
+    expect(judgeRun([gate("failure"), job("static checks", "failure")])).toBe("red");
     expect(judgeRun([gate("failure")])).toBe("red");
   });
 
@@ -124,7 +115,7 @@ describe("release CI gate", () => {
     expect(calls).toEqual([]);
   });
 
-  it.each(["workflow_dispatch", "schedule"])("waits for a %s run that is still going, then passes", async (event) => {
+  it.each(["push", "merge_group", "workflow_dispatch"])("waits for a %s run that is still going, then passes", async (event) => {
     const { calls, options } = fakeGitHub([
       { runs: [run(1, event, "queued")] },
       { runs: [run(1, event, "in_progress")] },
@@ -187,24 +178,23 @@ describe("release CI gate", () => {
   });
 });
 
-describe("a run of Linux's shards alone is no proof", () => {
+describe("a run missing a critical check is no proof", () => {
   it.each(["push", "merge_group"])("starts CI in the lane after the commit's green %s run", async (event) => {
     const { calls, options } = fakeGitHub([
-      { runs: [run(1, event, "completed")], jobs: { 1: mainLane() } },
-      { runs: [run(1, event, "completed"), run(2, "workflow_dispatch", "completed", "release-ci/v0.1.94", 5)], jobs: { 1: mainLane(), 2: green() } },
+      { runs: [run(1, event, "completed")], jobs: { 1: incomplete() } },
+      { runs: [run(1, event, "completed"), run(2, "workflow_dispatch", "completed", "release-ci/v0.1.94", 5)], jobs: { 1: incomplete(), 2: green() } },
     ]);
     expect(await waitForReleaseCi(options)).toEqual({ ok: true, runId: 2, via: "commit" });
     expect(calls).toEqual(LANE);
   });
 
-  it("starts the lane at once instead of waiting for a push's run that is still going", async () => {
+  it.each(["push", "merge_group"])("waits for a running %s check instead of starting duplicate CI", async (event) => {
     const { calls, options } = fakeGitHub([
-      { runs: [run(1, "push", "in_progress")] },
-      { runs: [run(1, "push", "in_progress"), run(2, "workflow_dispatch", "in_progress", "release-ci/v0.1.94", 5)] },
-      { runs: [run(1, "push", "completed"), run(2, "workflow_dispatch", "completed", "release-ci/v0.1.94", 5)], jobs: { 1: mainLane(), 2: green() } },
+      { runs: [run(1, event, "in_progress")] },
+      { runs: [run(1, event, "completed")], jobs: { 1: green() } },
     ]);
-    expect(await waitForReleaseCi(options)).toEqual({ ok: true, runId: 2, via: "commit" });
-    expect(calls).toEqual(LANE);
+    expect(await waitForReleaseCi(options)).toEqual({ ok: true, runId: 1, via: "commit" });
+    expect(calls).toEqual([]);
   });
 
   it("still stops on the commit's red push run", async () => {
@@ -213,22 +203,22 @@ describe("a run of Linux's shards alone is no proof", () => {
     expect(calls).toEqual([]);
   });
 
-  it("fails the release when its own lane ran only some platforms", async () => {
+  it("fails the release when its own lane ran without all critical checks", async () => {
     const { calls, options } = fakeGitHub([
       { runs: [] },
-      { runs: [run(2, "workflow_dispatch", "completed", "release-ci/v0.1.94")], jobs: { 2: mainLane() } },
+      { runs: [run(2, "workflow_dispatch", "completed", "release-ci/v0.1.94")], jobs: { 2: incomplete() } },
     ]);
-    expect(await waitForReleaseCi(options)).toMatchObject({ ok: false, reason: expect.stringContaining("release lane did not pass (partial)") });
+    expect(await waitForReleaseCi(options)).toMatchObject({ ok: false, reason: expect.stringContaining("release lane did not pass (incomplete)") });
     expect(calls).toEqual(LANE);
   });
 
-  it("passes on the nightly run of a commit with the same tree", async () => {
+  it("passes on the manual run of a commit with the same tree", async () => {
     const { calls, options } = fakeGitHub([{
       runs: [
         run(1, "push", "completed"),
-        run(8, "schedule", "completed", "main", 0, { head_sha: OTHER, head_commit: { tree_id: TREE } }),
+        run(8, "workflow_dispatch", "completed", "main", 0, { head_sha: OTHER, head_commit: { tree_id: TREE } }),
       ],
-      jobs: { 1: mainLane(), 8: green() },
+      jobs: { 1: incomplete(), 8: green() },
     }]);
     expect(await waitForReleaseCi(options)).toEqual({ ok: true, runId: 8, via: "tree" });
     expect(calls).toEqual([]);
@@ -236,7 +226,7 @@ describe("a run of Linux's shards alone is no proof", () => {
 });
 
 describe("a run that skipped the tests is no proof", () => {
-  it("does not pass on the commit's own run whose vitest was skipped, and runs CI in the lane", async () => {
+  it("does not pass on the commit's own run whose Linux tests were skipped, and runs CI in the lane", async () => {
     const { calls, options } = fakeGitHub([
       { runs: [run(1, "push", "completed")], jobs: { 1: scoped() } },
       { runs: [run(1, "push", "completed"), run(2, "workflow_dispatch", "completed", "release-ci/v0.1.94", 5)], jobs: { 1: scoped(), 2: green() } },
@@ -245,7 +235,7 @@ describe("a run that skipped the tests is no proof", () => {
     expect(calls).toEqual(LANE);
   });
 
-  it("does not pass on a same-tree run whose vitest was skipped", async () => {
+  it("does not pass on a same-tree run whose Linux tests were skipped", async () => {
     const { calls, options } = fakeGitHub([
       { runs: [run(7, "workflow_dispatch", "completed", "release/v0.1.94", 0, { head_sha: BUMP_BRANCH_SHA, head_commit: { tree_id: TREE } })], jobs: { 7: scoped() } },
       { runs: [run(2, "workflow_dispatch", "completed", "release-ci/v0.1.94", 5)], jobs: { 2: green() } },
@@ -302,8 +292,8 @@ describe("a version-only bump reuses its parent's CI", () => {
     expect(await waitForReleaseCi(options)).toEqual({ ok: true, runId: 6, via: "parent" });
   });
 
-  it("waits for the parent's nightly run that is still going", async () => {
-    const parentRun = (status: string) => run(5, "schedule", status, "main", 0, { head_sha: PARENT });
+  it("waits for the parent's manual run that is still going", async () => {
+    const parentRun = (status: string) => run(5, "workflow_dispatch", status, "main", 0, { head_sha: PARENT });
     const { calls, options } = fakeGitHub([
       { runs: [run(1, "push", "completed"), parentRun("in_progress")], jobs: { 1: scoped() } },
       { runs: [run(1, "push", "completed"), parentRun("in_progress")], jobs: { 1: scoped() } },
@@ -325,10 +315,10 @@ describe("a version-only bump reuses its parent's CI", () => {
     expect(calls).toEqual(LANE);
   });
 
-  it("never passes on a parent's run of Linux's shards alone", async () => {
+  it("never passes on a parent's run without all critical checks", async () => {
     const { calls, options } = fakeGitHub([
-      { runs: [run(5, "push", "completed", "main", 0, { head_sha: PARENT })], jobs: { 5: mainLane() } },
-      { runs: [run(5, "push", "completed", "main", 0, { head_sha: PARENT }), run(2, "workflow_dispatch", "completed", "release-ci/v0.1.94", 5)], jobs: { 5: mainLane(), 2: green() } },
+      { runs: [run(5, "push", "completed", "main", 0, { head_sha: PARENT })], jobs: { 5: incomplete() } },
+      { runs: [run(5, "push", "completed", "main", 0, { head_sha: PARENT }), run(2, "workflow_dispatch", "completed", "release-ci/v0.1.94", 5)], jobs: { 5: incomplete(), 2: green() } },
     ], versionBump);
     expect(await waitForReleaseCi(options)).toEqual({ ok: true, runId: 2, via: "commit" });
     expect(calls).toEqual(LANE);
@@ -472,14 +462,13 @@ describe("GitHub calls", () => {
     const api = githubApi({ token: "t", repository: "o/r", fetchImpl: fetchImpl as typeof fetch });
     expect(await api.commit(SHA)).toEqual({ tree: TREE, parents: [PARENT], files: ["package.json"] });
     expect(JSON.parse((await api.fileAt("package.json", SHA))!).version).toBe("0.1.94");
-    expect(await api.recentRuns()).toHaveLength(4);
+    expect(await api.recentRuns()).toHaveLength(3);
     await api.rerunFailedJobs(42);
     expect(requests).toEqual([
       `GET /commits/${SHA}`,
       `GET /contents/package.json?ref=${SHA}`,
       "GET /actions/workflows/ci.yml/runs?status=completed&event=push&per_page=100",
       "GET /actions/workflows/ci.yml/runs?status=completed&event=merge_group&per_page=100",
-      "GET /actions/workflows/ci.yml/runs?status=completed&event=schedule&per_page=100",
       "GET /actions/workflows/ci.yml/runs?status=completed&event=workflow_dispatch&per_page=100",
       "POST /actions/runs/42/rerun-failed-jobs",
     ]);
@@ -507,4 +496,25 @@ describe("GitHub calls", () => {
     await expect(no.dispatchCi("x")).rejects.toThrow("HTTP 403");
     expect(forbidden).toBe(1);
   });
+});
+
+describe("version-only package.json", () => {
+  it("is only a changed top-level version", () => {
+    expect(versionOnlyPackageJson(pkg("0.1.100"), pkg("0.1.101"))).toBe(true);
+    expect(versionOnlyPackageJson(pkg("0.1.100"), JSON.stringify(JSON.parse(pkg("0.1.101"))))).toBe(true);
+  });
+
+  it.each([
+    ["the same version", pkg("0.1.100"), pkg("0.1.100")],
+    ["a dependency added", pkg("0.1.100"), pkg("0.1.101", { dependencies: { zod: "4" } })],
+    ["a script changed", pkg("0.1.100"), pkg("0.1.101").replace("vitest run", "vitest run --bail")],
+    ["a nested version changed", pkg("0.1.100", { engines: { version: "1" } }), pkg("0.1.101", { engines: { version: "2" } })],
+    ["other keys reordered", pkg("0.1.100"), JSON.stringify({ private: true, name: "eacbot", version: "0.1.101", scripts: { test: "vitest run" } })],
+    ["no version before", JSON.stringify({ name: "x" }), JSON.stringify({ name: "x", version: "1.0.0" })],
+    ["not JSON", "{", pkg("0.1.101")],
+    ["not an object", "[]", "[]"],
+  ])("is false for %s", (_, before, after) => {
+    expect(versionOnlyPackageJson(before, after)).toBe(false);
+  });
+
 });

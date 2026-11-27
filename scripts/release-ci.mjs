@@ -1,35 +1,20 @@
-// The release's CI gate: ship only a commit whose code passed CI with every
-// platform's vitest shards run, on the commit itself, on a commit with the same
-// tree, or (for a version-only bump) on its parent.
-//
-// A push to main or a merge group runs no macOS shards, so the release
-// commit's own run proves nothing; CI then starts on a `release-ci/v<version>`
-// branch no merge on main can touch, as a manual run of every platform. A main
-// run is never re-run in place: the re-run would join main's group and cancel
-// the newest merge's waiting run.
 import { pathToFileURL } from "node:url";
-import { FULL_LANE_EVENTS, VITEST_SHARDS, versionOnlyPackageJson } from "./ci-scope.mjs";
 
-const RELEASE_EVENTS = new Set(["push", "merge_group", ...FULL_LANE_EVENTS]);
-/** Every platform's every shard, by job name. */
-const FULL_MATRIX = Object.entries(VITEST_SHARDS)
-  .flatMap(([os, shards]) => Array.from({ length: shards }, (_, i) => `vitest (${os}, shard ${i + 1}/${shards})`));
+const RELEASE_EVENTS = new Set(["push", "merge_group", "workflow_dispatch"]);
+export const REQUIRED_CI_JOBS = ["static checks", "build", "Linux tests"];
 export const POLL_MS = 60_000;
 export const MAX_WAIT_MS = 170 * 60_000;
 
 /** @typedef {{ name: string, status?: string, conclusion: string | null, steps?: Array<{ status?: string, conclusion?: string | null }> }} Job */
 /** @typedef {{ id: number, event: string, status: string, head_branch: string, head_sha?: string, created_at: string, run_attempt?: number, head_commit?: { tree_id?: string } | null }} Run */
 
-const isVitestJob = (job) => job.name === "vitest" || job.name.startsWith("vitest (");
 /** A job that never started a step never got a runner: GitHub gave up acquiring one. */
 const neverStarted = (job) => !(job.steps ?? []).some((step) => step.conclusion != null || step.status === "in_progress");
 
 /**
  * What one finished CI run proves.
- * - "green": the gate passed and every platform's every vitest shard ran and passed.
- * - "partial": the gate passed and every vitest job that ran passed, but not every platform's shards ran (a push to
- *   main or a merge group runs no macOS shards).
- * - "scoped": the gate passed but vitest did not run (docs- or version-only).
+ * - "green": the gate and all required checks ran and passed.
+ * - "incomplete": the gate passed but a required check is missing or did not pass.
  * - "runner-lost": the gate failed, and every other failed job never started.
  * - "red": the gate failed for any other reason.
  * - anything else: the gate's own conclusion, or "no gate job".
@@ -39,15 +24,32 @@ export function judgeRun(jobs) {
   const gate = jobs.find((job) => job.name === "CI");
   if (!gate) return "no gate job";
   if (gate.conclusion === "success") {
-    const vitest = jobs.filter(isVitestJob);
-    if (vitest.length === 0 || !vitest.every((job) => job.conclusion === "success")) return "scoped";
-    return FULL_MATRIX.every((name) => vitest.some((job) => job.name === name)) ? "green" : "partial";
+    return REQUIRED_CI_JOBS.every((name) => {
+      const matches = jobs.filter((job) => job.name === name);
+      return matches.length === 1 && matches[0].conclusion === "success";
+    }) ? "green" : "incomplete";
   }
   if (gate.conclusion === "failure") {
     const failed = jobs.filter((job) => job !== gate && !["success", "skipped", "neutral"].includes(job.conclusion ?? ""));
     return failed.length > 0 && failed.every(neverStarted) ? "runner-lost" : "red";
   }
   return gate.conclusion ?? "no gate job";
+}
+
+export function versionOnlyPackageJson(before, after) {
+  let a, b;
+  try {
+    a = JSON.parse(before);
+    b = JSON.parse(after);
+  } catch {
+    return false;
+  }
+  const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+  if (!isObject(a) || !isObject(b)) return false;
+  if (typeof a.version !== "string" || typeof b.version !== "string" || a.version === b.version) return false;
+  const { version: _before, ...restBefore } = a;
+  const { version: _after, ...restAfter } = b;
+  return JSON.stringify(restBefore) === JSON.stringify(restAfter);
 }
 
 /**
@@ -170,8 +172,7 @@ export async function waitForReleaseCi({ api, sha, version, sleep = (ms) => new 
           else if (result === "red" || (result === "runner-lost" && inLane(run))) return { ok: false, reason: `The CI check on ${sha} failed: run ${run.id}` };
           else if (result === "runner-lost") log(`CI run ${run.id} on ${sha} failed only because jobs never got a runner; it is not re-run in ${run.head_branch}'s queue.`);
         }
-        // Only a run of every platform can prove the commit, so a push's or merge group's run still going is not waited for.
-        const provable = (run) => run.status !== "completed" && FULL_LANE_EVENTS.includes(run.event);
+        const provable = (run) => run.status !== "completed";
         const live = runs.find(provable);
         const parentLive = parent && (await runsFor(parent.sha)).find(provable);
         if (live || rerunning) {

@@ -62,7 +62,7 @@ export default defineConfig({
     exclude: [...configDefaults.exclude, ...(hostE2eOnly() ? portableE2eFiles(root, include) : [])],
     setupFiles: ["server/testing/setup.ts", "src/testing/all-locales.ts"],
     // One file at a time by default: the suite spawns fake provider CLIs and real
-    // harness servers, which a laptop feels. CI sets its runner's count (scripts/ci-scope.mjs).
+    // harness servers, which a laptop feels.
     fileParallelism: workers > 1,
     maxWorkers: workers,
     // --shard splits the files by recorded CI seconds, not count

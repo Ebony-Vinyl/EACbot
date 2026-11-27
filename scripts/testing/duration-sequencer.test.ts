@@ -1,14 +1,9 @@
-// CI runs the suite in shards per platform, one file at a time, so the
-// slowest shard sets how long every PR waits. These pin that the configured
-// sequencer splits by recorded seconds, still runs every file exactly once,
-// and that its weights stay keyed to files that exist.
 import { globSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BaseSequencer, type TestSequencerConstructor, type TestSpecification, type Vitest } from "vitest/node";
 import viteConfig from "../../vite.config.ts";
-import { VITEST_SHARDS } from "../ci-scope.mjs";
 import { DurationSequencer, SHARD_WEIGHTS_FILE, loadPlatformShardWeights, loadShardWeights, planShards, weightKey } from "./duration-sequencer.ts";
 import { isPortableE2e } from "./host-e2e.ts";
 import { buildWeights, mergePlatformWeights, parseVitestLog, RUNNER_PLATFORMS } from "./update-shard-weights.mjs";
@@ -25,8 +20,7 @@ function context(index: number, count: number, log: (line: string) => void = () 
   return { config: { root: ROOT, shard: { index, count } }, logger: { log } } as unknown as Vitest;
 }
 
-/** Each CI platform's files, weights and shard count, as ci-scope.mjs and ci.yml run them. */
-const CI_PLATFORMS = Object.entries(VITEST_SHARDS).map(([os, count]) => {
+const PLATFORMS = Object.entries({ "ubuntu-latest": 8, "windows-latest": 8, "macos-latest": 4 }).map(([os, count]) => {
   const platform = RUNNER_PLATFORMS[os as keyof typeof RUNNER_PLATFORMS] as NodeJS.Platform;
   return { os, platform, count, files: os === "ubuntu-latest" ? FILES : FILES.filter((file) => !isPortableE2e(file)) };
 });
@@ -48,7 +42,7 @@ describe("vitest shard balance", () => {
     expect(viteConfig.test?.sequence?.sequencer ?? BaseSequencer).toBe(DurationSequencer);
   });
 
-  it.each(CI_PLATFORMS)("gives no $os shard much more recorded time than the others", ({ platform, count, files }) => {
+  it.each(PLATFORMS)("gives no $os shard much more recorded time than the others", ({ platform, count, files }) => {
     const { loads } = planShards(files, loadShardWeights(ROOT, platform), count);
     const mean = loads.reduce((sum, load) => sum + load, 0) / loads.length;
     // equal file counts put three of the four slowest e2e files in one shard: ~1.4x the mean

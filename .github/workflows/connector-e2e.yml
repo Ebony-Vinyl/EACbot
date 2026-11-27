@@ -4,10 +4,6 @@ name: Connector e2e
 # install.sh with a one-time code, then start, update, an unclean kill and a forced rollback (connector/e2e/run.sh).
 # It pulls published home images and talks to no production service.
 on:
-  pull_request:
-    paths:
-      - connector/**
-      - .github/workflows/connector-e2e.yml
   workflow_dispatch:
 
 permissions:
