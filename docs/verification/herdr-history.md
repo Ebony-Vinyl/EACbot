@@ -19,8 +19,8 @@ Herdr 托管本机 CLI，图形界面读取其原生记录，消息发送到同�
 
 ## 已完成验证
 
-- core/bootstrap/herdr.test.ts 与 herdr-history.test.ts：5 项通过，覆盖原生启动、输入转发、重载不重启、旧记录保留、授权边界及 JSONL 解析。
-- HerdrPage.test.ts 与 TerminalSurface.test.ts：11 项通过。
+- core/bootstrap/herdr.test.ts 与 core/bootstrap/herdr-history.test.ts：5 项通过，覆盖原生启动、输入转发、重载不重启、旧记录保留、授权边界及 JSONL 解析。
+- src/next/workbench/HerdrPage.test.ts 与 src/next/workbench/TerminalSurface.test.ts：11 项通过。
 - core 与前端类型检查通过；相关源码 oxlint、git diff --check 通过。
 
 ## 原生完整链路验收

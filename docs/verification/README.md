@@ -349,6 +349,20 @@ M1/M3 contracts, `/api/plugins`, signed channel install/update/rollback and the 
 The [implementation roadmap](../superpowers/plans/2026-11-07-eac-plugin-platform/README.md)
 tracks the prerequisites. Do not treat mock coverage as real-account verification.
 
+## Client and desktop verification
+
+- [安卓客户端中文化](android-chinese.md)
+- [Android 连接已有 EACbot 后端](android-legacy.md)
+- [产品界面中文化](chinese-interface.md)
+- [Codex 工具活动图标](codex-tool-icons.md)
+- [桌面本机任务服务授权](desktop-core-auth.md)
+- [桌面本机环境接入](desktop-local-computer.md)
+- [Herdr 参考图布局](herdr-design.md)
+- [Herdr 原生 CLI 与对话记录](herdr-history.md)
+- [Matter Node 打包修复](matter-bundle.md)
+- [简约工作空间布局](monochrome-workspace.md)
+- [Neutral UI 前端验收](neutral-ui.md)
+
 ## Evidence
 
 The [Gemini speech fixture](gemini-speech.md) checks write-only credentials,
