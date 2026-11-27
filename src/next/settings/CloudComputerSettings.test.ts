@@ -89,6 +89,18 @@ const record = (overrides: Partial<EnvironmentRecord> = {}): EnvironmentRecord =
 const FINGERPRINT = "SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU";
 
 describe("the add-my-computer form", () => {
+  it("reveals and focuses connections only for a direct connection request", async () => {
+    render(h(CloudComputerSettings));
+    expect(host.querySelector("details")?.open).toBe(false);
+    render(h(CloudComputerSettings, { revealConnections: true }));
+    expect(host.querySelector("details")?.open).toBe(true);
+    await vi.waitFor(() => expect(document.activeElement).toBe(host.querySelector("summary")));
+    click(host.querySelector("summary")!);
+    expect(host.querySelector("details")?.open).toBe(false);
+    expect(wire.create).not.toHaveBeenCalled();
+    expect(wire.test).not.toHaveBeenCalled();
+  });
+
   it("starts empty and offers to add a computer", () => {
     render(h(CloudComputerSettings));
     expect(host.textContent).toContain("还没有连接任何电脑");

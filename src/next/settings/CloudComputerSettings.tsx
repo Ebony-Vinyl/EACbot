@@ -10,7 +10,7 @@
  * never names a path for it, and a sign-in mode belongs to an agent instance,
  * so it is chosen in Agent settings.
  */
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { RemoteHostInventory } from "./RemoteHostInventory";
 import { Button } from "@/components/ui/button";
@@ -38,8 +38,17 @@ const STATUS_TONE: Readonly<Record<string, string>> = {
   offline: "bg-warning/15 text-warning",
 };
 
-export function CloudComputerSettings(): ReactNode {
+export function CloudComputerSettings({ revealConnections = false }: { revealConnections?: boolean }): ReactNode {
   const environments = useEnvironments();
+  const connections = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    if (!revealConnections) return;
+    const frame = requestAnimationFrame(() => {
+      connections.current?.scrollIntoView({ block: "start" });
+      connections.current?.querySelector("summary")?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [revealConnections]);
   const [adding, setAdding] = useState(false);
   const operationPending = useRef(false);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -94,7 +103,7 @@ export function CloudComputerSettings(): ReactNode {
 
       {failure !== null && <Notice title="操作没有完成" detail={failure} onDismiss={() => setFailure(null)} />}
 
-      <details className="mt-5 border-t border-hairline pt-4"><summary className="cursor-pointer text-sm text-ink-secondary">电脑连接设置</summary>
+      <details ref={connections} open={revealConnections} className="mt-5 border-t border-hairline pt-4"><summary className="cursor-pointer text-sm text-ink-secondary">电脑连接设置</summary>
       <LoadableView state={environments} label="正在读取已连接的电脑" what="云电脑设置">
         {(records) =>
           records.length === 0 && !adding ? (

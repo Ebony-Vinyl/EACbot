@@ -397,6 +397,17 @@ describe("Settings opened on the phone pairing", () => {
   });
 });
 
+describe("Settings opened on computer connections", () => {
+  it("counts direct requests and clears the target on other settings navigation", () => {
+    const connect = { type: "toggleAppSettings", open: true, section: "resources", computerConnection: true } as const;
+    const opened = reducer(initialState, connect);
+    expect(opened).toMatchObject({ appSettingsOpen: true, appSettingsSection: "resources", appSettingsComputerConnection: 1 });
+    expect(reducer(opened, connect).appSettingsComputerConnection).toBe(2);
+    expect(reducer(opened, { type: "toggleAppSettings", open: true, section: "resources" }).appSettingsComputerConnection).toBe(0);
+    expect(reducer(opened, { type: "toggleAppSettings", open: false }).appSettingsComputerConnection).toBe(0);
+  });
+});
+
 describe("connector grants persistence", () => {
   const announcement = () => ({
     id: "bot-1",

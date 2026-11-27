@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { RemoteHostCatalogEntry } from "../../../shared/remote-host";
 import { computerInventoryRequest } from "@/lib/computer-requests";
 import { t } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
+import { useStore } from "@/state/store";
 import { RemoteWorkspaceDesktop } from "./RemoteWorkspaceDesktop";
 
 type Screen =
@@ -11,9 +12,12 @@ type Screen =
   | { status: "ready"; hostId: string; workspaceId: string };
 
 export function CloudComputerScreen() {
+  const { state, dispatch } = useStore();
   const [screen, setScreen] = useState<Screen>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
+  const redirected = useRef(false);
   useEffect(() => {
+    if (state.appSettingsOpen) return;
     const controller = new AbortController();
     setScreen({ status: "loading" });
     void (async () => {
@@ -35,7 +39,12 @@ export function CloudComputerScreen() {
       }
     })();
     return () => controller.abort();
-  }, [attempt]);
+  }, [attempt, state.appSettingsOpen]);
+  useEffect(() => {
+    if (screen.status !== "unavailable" || screen.forbidden || redirected.current) return;
+    redirected.current = true;
+    if (!state.appSettingsOpen) dispatch({ type: "toggleAppSettings", open: true, section: "resources", computerConnection: true });
+  }, [dispatch, screen, state.appSettingsOpen]);
 
   return <section aria-label={t("sidebar.nav.computers")} className="relative flex h-full min-h-0 min-w-0 flex-1 overflow-hidden bg-inset" data-testid="cloud-computer-screen">
     {screen.status === "ready"

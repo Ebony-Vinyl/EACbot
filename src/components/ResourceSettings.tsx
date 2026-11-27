@@ -30,8 +30,8 @@ function CoreResource({ children }: { children: ReactNode }) {
     : <PairingGate />;
 }
 
-export function ResourceSettings() {
-  const [selected, setSelected] = useState<Resource>("agents");
+export function ResourceSettings({ connectComputer = false }: { connectComputer?: boolean }) {
+  const [selected, setSelected] = useState<Resource>(connectComputer ? "computers" : "agents");
   const [platform, setPlatform] = useState<PlatformId | null>(null);
   const [accounts, setAccounts] = useState(false);
   return <div className="settings-resources" data-testid="settings-resource-navigation">
@@ -44,7 +44,7 @@ export function ResourceSettings() {
     <div className="settings-resource-panel" role="tabpanel" id="resource-panel" aria-labelledby={`resource-tab-${selected}`}>
       <Suspense fallback={<p role="status" className="p-4 text-sm text-ink-secondary">正在加载…</p>}>
         {selected === "agents" && <CoreResource><Agents /></CoreResource>}
-        {selected === "computers" && <CoreResource><Computers /></CoreResource>}
+        {selected === "computers" && <CoreResource><Computers revealConnections={connectComputer} /></CoreResource>}
         {selected === "terminals" && <CoreResource><Terminals /></CoreResource>}
         {selected === "files" && <FileSettings />}
         {selected === "platforms" && (accounts

@@ -316,7 +316,7 @@ export function SettingsModal() {
 
   const renderSection = (id: AppSettingsSection) => {
     switch (id) {
-      case "resources": return <ResourceSettings />;
+      case "resources": return <ResourceSettings key={state.appSettingsComputerConnection} connectComputer={state.appSettingsComputerConnection > 0} />;
       case "desktopWorkspaces":
         return <ConnectedWorkspacesSettings />;
       case "organization":
