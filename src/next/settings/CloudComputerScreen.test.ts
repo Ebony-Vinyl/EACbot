@@ -1,10 +1,13 @@
 // @vitest-environment happy-dom
-import { StrictMode, createElement } from "react";
+import { act, StrictMode, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { flushSync } from "react-dom";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { t } from "@/lib/i18n";
 import { CloudComputerScreen } from "./CloudComputerScreen";
+
+const settings = vi.hoisted(() => ({ state: { appSettingsOpen: false }, dispatch: vi.fn() }));
+vi.mock("@/state/store", () => ({ useStore: () => settings }));
 
 const sessionId = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
 const joined = {
@@ -23,6 +26,7 @@ function mount() {
   root = createRoot(host);
   flushSync(() => root!.render(createElement(StrictMode, null, createElement(CloudComputerScreen))));
 }
+beforeEach(() => { settings.state.appSettingsOpen = false; settings.dispatch.mockReset(); });
 afterEach(() => {
   if (root) flushSync(() => root!.unmount());
   root = null; host?.remove(); vi.unstubAllGlobals();
@@ -41,20 +45,44 @@ it("opens one running desktop automatically, without management controls or prov
   expect(host.querySelector("button, details, input, aside")).toBeNull();
   expect(fetcher.mock.calls.filter(([url]) => url.endsWith("/join"))).toHaveLength(1);
   expect(fetcher.mock.calls.every(([url]) => url === "/api/computers/vps" || url === "/api/computers/hosts/h/workspaces/running/join")).toBe(true);
+  expect(settings.dispatch).not.toHaveBeenCalled();
   flushSync(() => root!.unmount()); root = null;
   expect(fetcher).toHaveBeenCalledWith(`/api/computers/desktop-sessions/${sessionId}/close`, expect.objectContaining({ method: "POST" }));
 });
 
-it("leaves stopped computers alone and can reconnect after one becomes available", async () => {
+it("opens connection settings once and retries after settings close without trapping the user", async () => {
   let running = false;
   const fetcher = vi.fn().mockImplementation(async (url: string) => json(url.endsWith("/join") ? joined : inventory(running ? "running" : "exited")));
   vi.stubGlobal("fetch", fetcher);
   mount();
   await vi.waitFor(() => expect(host.querySelector('[role="alert"]')?.textContent).toBe(t("cloudComputer.unavailable")));
+  expect(settings.dispatch).toHaveBeenCalledExactlyOnceWith({ type: "toggleAppSettings", open: true, section: "resources", computerConnection: true });
   expect(fetcher.mock.calls.every(([url]) => url === "/api/computers/vps")).toBe(true);
+  settings.state.appSettingsOpen = true;
+  flushSync(() => root!.render(createElement(StrictMode, null, createElement(CloudComputerScreen))));
+  settings.state.appSettingsOpen = false;
+  flushSync(() => root!.render(createElement(StrictMode, null, createElement(CloudComputerScreen))));
+  await vi.waitFor(() => expect(host.querySelector('[role="alert"]')?.textContent).toBe(t("cloudComputer.unavailable")));
+  expect(settings.dispatch).toHaveBeenCalledTimes(1);
+  flushSync(() => [...host.querySelectorAll("button")].find(button => button.textContent === t("cloudComputer.configure"))!.click());
+  expect(settings.dispatch).toHaveBeenCalledTimes(2);
+  expect(settings.dispatch).toHaveBeenLastCalledWith({ type: "toggleAppSettings", open: true, section: "resources", computerConnection: true });
   running = true;
-  flushSync(() => host.querySelector("button")!.click());
+  flushSync(() => [...host.querySelectorAll("button")].find(button => button.textContent === t("desktopViewer.reconnect"))!.click());
   await vi.waitFor(() => expect(host.querySelector("iframe")).not.toBeNull());
+});
+
+it("keeps settings closed after a manual visit while the initial inventory was loading", async () => {
+  let resolveInventory!: (response: Response) => void;
+  vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(resolve => { resolveInventory = resolve; })));
+  mount();
+  settings.state.appSettingsOpen = true;
+  flushSync(() => root!.render(createElement(StrictMode, null, createElement(CloudComputerScreen))));
+  settings.state.appSettingsOpen = false;
+  flushSync(() => root!.render(createElement(StrictMode, null, createElement(CloudComputerScreen))));
+  await act(async () => { resolveInventory(json({ hosts: [] })); });
+  await vi.waitFor(() => expect(host.querySelector('[role="alert"]')?.textContent).toBe(t("cloudComputer.unavailable")));
+  expect(settings.dispatch).not.toHaveBeenCalled();
 });
 
 it("reports access denial without trying to join", async () => {
@@ -63,6 +91,16 @@ it("reports access denial without trying to join", async () => {
   mount();
   await vi.waitFor(() => expect(host.querySelector('[role="alert"]')?.textContent).toBe(t("cloudComputer.forbidden")));
   expect(fetcher.mock.calls.every(([url]) => url === "/api/computers/vps")).toBe(true);
+  expect(settings.dispatch).not.toHaveBeenCalled();
+});
+
+it("does not redirect after an inventory request finishes on an abandoned screen", async () => {
+  let resolveInventory!: (response: Response) => void;
+  vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(resolve => { resolveInventory = resolve; })));
+  mount();
+  flushSync(() => root!.unmount()); root = null;
+  await act(async () => { resolveInventory(json({ hosts: [] })); });
+  expect(settings.dispatch).not.toHaveBeenCalled();
 });
 
 it("releases a session that finishes opening after the screen has been left", async () => {

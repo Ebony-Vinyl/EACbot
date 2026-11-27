@@ -219,3 +219,29 @@ P0 接入后的 `pnpm build:server` 与 `node scripts/smoke-packaged-server.mjs`
 此前侧栏全量定向检查为 90 项通过、5 项失败；对改动前的 `5d5739a006242070254a496c94bd81057bdfbfe8` 使用临时只读 Vite 加载器读取对应组件，重跑失败的两个文件后同样 5 项失败，涉及旧自动化导航行、边框类和窄栏组件树断言。比较期间没有替换工作树源码，也未修改或跳过这些测试；最终移除底栏的增补使用上述 53 项相关回归，未宣称整仓测试全绿。
 
 本 PR 使 `Sidebar.tsx` 净减少 7 行；它仍超过已有文件长度阈值，其他既有全仓守卫失败仍按前述记录披露。
+
+## 2026-11-27 不可用桌面的连接设置跳转
+
+云电脑目录读取失败或没有运行中的桌面时，自动进入「设置 → 资源与连接 → 云电脑」，展开「电脑连接设置」并将焦点移到其标题。关闭设置会重新检查目录，同一次页面访问不重复强制跳转；403 权限拒绝保持原提示。操作仅打开设置和读取状态，不创建、启动或修改远端电脑。
+
+- `pnpm exec vitest run src/next/settings/CloudComputerScreen.test.ts src/next/settings/CloudComputerSettings.test.ts src/components/ResourceSettings.test.ts src/state/store.test.ts`：4 个文件、269 项通过，覆盖自动定位、普通设置默认状态、关闭后的重查、单次跳转、权限拒绝及离开后取消。happy-dom 仍打印 iframe 加载被禁用的提示。
+- `pnpm typecheck`、`pnpm lint`、9 个变更源文件的 `pnpm exec oxlint --deny-warnings`、`pnpm exec vite build`、`git diff --check`：通过。构建保留 CSS highlight、第三方注解、动态导入和包体积警告。
+- 设置页及命令页扩大回归：`pnpm exec vitest run src/components/SettingsModal.simple.test.ts src/components/SettingsModal.search.test.ts src/components/SettingsModal.groups.test.ts src/next/pages/CommandPageView.test.ts src/next/shell-wiring.test.ts`：实际匹配 4 个文件，45 项通过、15 项失败。通过临时只读 Vite 加载器读取 `65ad1f5e667f910e9551ec9d924eafd96b0a0fa1` 的 `SettingsModal.tsx`，原测试仍为相同 15 项失败、25 项通过；失败涉及 Live2d 缺少服务端快照，以及 announcements 分组的旧断言，未修改这些组件和断言。
+- `pnpm exec vitest run src/locales/vocabulary.test.ts scripts/testing/file-size-ratchet.test.ts`：6 项失败、1 项通过。既有品牌词汇和文件长度守卫未通过，本次使已超限的 `src/state/store.tsx` 增加 3 行；没有调整守卫或阈值。
+- 真实 Electron、实际 App 和 preload，使用 `launchVerificationServer` 启动的独立数据目录及模拟模型：从固定云电脑图标进入，自动打开目标设置，选中 computers、展开连接区域、聚焦标题且添加按钮可见。关闭后实际发生目录重读，手动重连可用且未再次打开设置；切回聊天再进入云电脑后会再次自动定位。截图为 `docs/pr-screenshots/owned-cloud/connection-redirect.png`。
+
+本轮没有连接真实 SSH 服务器、添加环境或修改用户日常数据；新的 SSH 配置提交、Windows 打包、手机真机和全仓回归未重跑。测试窗口及独立后端在验收后关闭。
+
+界面对照：`docs/pr-screenshots/owned-cloud/connection-unavailable-before.png` 为用户提供的改动前截图，`connection-redirect.png` 为独立 Electron 验证自动跳转后的画面。
+
+### 配置入口与直接填写
+
+窗口顶部在云电脑页面显示常驻的「配置云电脑」按钮；不可用提示也保留同名操作。自动跳转和主动点击直接打开连接表单，聚焦名称输入框。设置页的配置按钮放在页首，本机记录不混入云电脑列表；桌面管理移至下方折叠区，仅在展开后读取目录。表单保持原有连接事实与指纹校验，认证沿用既有 SSH 身份，没有新增密码或私钥传输。
+
+- `pnpm exec vitest run src/next/settings/CloudComputerScreen.test.ts src/next/settings/CloudComputerSettings.test.ts src/components/ResourceSettings.test.ts src/components/WindowFrameBar.test.ts`：4 个文件、48 项通过。包含直接进入表单、取消后重新配置、空表单与合法请求、常驻入口、仅有本机时的空状态，以及初次读取期间主动进入设置后的返回行为。
+- `pnpm exec vitest run src/components/window-drag-regions.test.ts src/components/SettingsModal.search.test.ts src/components/SettingsModal.groups.test.ts src/state/store.test.ts`：4 个文件、269 项通过。
+- `pnpm typecheck`、最终的 `pnpm exec tsc -b`、`pnpm lint`、`pnpm i18n:check`、`pnpm exec vite build`、`git diff --check`：通过。前端构建仍有既有 CSS、依赖注解、动态导入及包体积警告。
+- 词汇和文件长度守卫复核仍为 6 项失败、1 项通过；没有修改守卫或阈值。前述 SettingsModal 的 15 项基线失败没有在此次补充中重新运行，完整全仓测试仍未通过验收。
+- 使用已有的独立后端、实际 Electron App 和 preload：顶部入口取消后可重新打开表单，5 项输入和保存按钮均在 1040×760 首屏内，名称输入框获得焦点；表单不在折叠节点中，桌面管理区未挂载，也无横向溢出。空表单保存显示必填错误，没有注册请求；关闭设置后，通过不可用页的配置按钮可再次进入表单。最终截图为 `docs/pr-screenshots/owned-cloud/connection-configuration.png`。
+
+没有向真实 SSH 服务器发送连接请求，没有更改日常用户数据。Windows、手机真机和真实服务器保存连接的端到端流程未在此次补充中重跑；预览窗口保留，供用户直接查看和操作。

@@ -22,7 +22,7 @@ export const FRAME_BAR_BUTTON = "flex size-[22px] shrink-0 items-center justify-
  * is the window's middle. */
 export function WindowFrameBar({ notifications = false }: { notifications?: boolean }) {
   const { capabilities } = useDesktopCapabilities();
-  const { dispatch } = useStore();
+  const { state, dispatch } = useStore();
   const frameable = windowFrameable(capabilities), framed = windowFramed(capabilities);
   useEffect(() => { if (frameable) sayFrameDrawn(framed); }, [frameable, framed]);
   if (!framed) return null;
@@ -40,6 +40,10 @@ export function WindowFrameBar({ notifications = false }: { notifications?: bool
       </div>
       <WindowPlaceTitle />
       <div data-frame-bar-end className={cn("flex items-center justify-end gap-0.5", mac ? "pr-2" : "pr-[140px]")}>
+        {state.activeView === "computers" && <button type="button" data-frame-cloud-settings
+          onClick={() => dispatch({ type: "toggleAppSettings", open: true, section: "resources", computerConnection: true })}
+          className={cn(FRAME_BAR_BUTTON, "w-auto gap-1 whitespace-nowrap px-2 text-[11px]")}
+        ><Settings size={13} aria-hidden="true" /><span>{t("cloudComputer.configure")}</span></button>}
         <UpdateIndicator bar={FRAME_BAR_BUTTON} />
         {notifications && <NotificationBell bar={FRAME_BAR_BUTTON} />}
         <button

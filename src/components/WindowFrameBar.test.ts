@@ -17,11 +17,12 @@ const fixture = vi.hoisted(() => ({
   frameDrawn: vi.fn(),
   notifications: [] as Array<{ read: boolean }>,
   notificationsOpen: false,
+  activeView: "chat" as "chat" | "computers",
 }));
 vi.mock("@/lib/chrome-rail", () => ({ useChromeRail: () => fixture.rail, setChromeRailHidden: () => {}, sayFrameDrawn: fixture.frameDrawn }));
 vi.mock("@/lib/updater", () => ({ useUpdaterState: () => fixture.update }));
 vi.mock("@/lib/place-look", () => ({ usePlaceLook: () => fixture.look }));
-vi.mock("@/state/store", () => ({ useStore: () => ({ state: { config: fixture.config, notifications: fixture.notifications, notificationsOpen: fixture.notificationsOpen }, dispatch: fixture.dispatch }) }));
+vi.mock("@/state/store", () => ({ useStore: () => ({ state: { activeView: fixture.activeView, config: fixture.config, notifications: fixture.notifications, notificationsOpen: fixture.notificationsOpen }, dispatch: fixture.dispatch }) }));
 vi.mock("./DesktopCapabilities", async (importOriginal) => ({
   ...await importOriginal<typeof import("./DesktopCapabilities")>(),
   useDesktopCapabilities: () => ({ capabilities: { windowChrome: fixture.windowChrome, windowFrame: fixture.windowFrame }, ready: true }),
@@ -50,6 +51,7 @@ beforeEach(() => {
   fixture.frameDrawn.mockClear();
   fixture.notifications = [];
   fixture.notificationsOpen = false;
+  fixture.activeView = "chat";
   place = { local: false, name: "My Cloud", origin: "https://cloud.example", color: "blue" };
   Object.assign(window, { ogb: { workspaces: { state: async () => place, onChanged: () => () => {}, menu: async () => {} } } });
 });
@@ -150,6 +152,16 @@ describe("the window frame's top bar", () => {
     await mount(createElement(WindowFrameBar));
     await act(async () => bar()!.querySelector<HTMLButtonElement>("[data-frame-settings]")!.click());
     expect(fixture.dispatch).toHaveBeenCalledWith({ type: "toggleAppSettings", open: true });
+  });
+
+  it("offers a named cloud configuration entry without replacing app settings", async () => {
+    fixture.activeView = "computers";
+    await mount(createElement(WindowFrameBar));
+    const configure = bar()!.querySelector<HTMLButtonElement>("[data-frame-cloud-settings]")!;
+    expect(configure.textContent).toBe("Configure cloud computer");
+    expect(bar()!.querySelector("[data-frame-settings]")).not.toBeNull();
+    await act(async () => configure.click());
+    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "toggleAppSettings", open: true, section: "resources", computerConnection: true });
   });
 
   it("holds the Notifications bell beside Settings, with the unread count, and it opens and closes the tray", async () => {

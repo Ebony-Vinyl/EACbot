@@ -6,7 +6,7 @@ import { afterEach, expect, it, vi } from "vitest";
 vi.mock("@/next/foundation/api", () => ({ useAuth: () => ({ status: "paired" }) }));
 vi.mock("@/next/pages/PairingGate", () => ({ PairingGate: () => null }));
 vi.mock("@/next/settings/AgentSettings", () => ({ AgentSettings: () => h("p", null, "agent-panel") }));
-vi.mock("@/next/settings/CloudComputerSettings", () => ({ CloudComputerSettings: () => h("p", null, "computer-panel") }));
+vi.mock("@/next/settings/CloudComputerSettings", () => ({ CloudComputerSettings: ({ revealConnections }: { revealConnections?: boolean }) => h("p", { "data-connections-open": revealConnections }, "computer-panel") }));
 vi.mock("@/next/workbench/Workbench", () => ({ Workbench: () => h("p", null, "terminal-panel") }));
 vi.mock("./FilesView", () => ({ FilesView: () => h("p", null, "files-panel") }));
 vi.mock("./platforms/PlatformCenter", () => ({ PlatformCenter: ({ onConnect, onOpen }: { onConnect(): void; onOpen(id: string): void }) => h("div", null,
@@ -17,6 +17,14 @@ const { ResourceSettings } = await import("./ResourceSettings");
 let root: Root;
 let host: HTMLDivElement;
 afterEach(() => { act(() => root.unmount()); host.remove(); });
+it("lands directly on computers with the connection settings revealed", async () => {
+  host = document.createElement("div"); document.body.append(host); root = createRoot(host);
+  await act(async () => { root.render(h(ResourceSettings, { connectComputer: true })); });
+  expect(host.querySelector('[role="tab"][aria-selected="true"]')?.getAttribute("data-settings-resource")).toBe("computers");
+  expect(host.querySelector('[data-connections-open="true"]')).not.toBeNull();
+  await act(async () => { host.querySelector<HTMLButtonElement>('[data-settings-resource="agents"]')!.click(); });
+  expect(host.querySelector('[role="tabpanel"]')?.textContent).toBe("agent-panel");
+});
 it("switches all resource content inside settings, including account setup and platform details", async () => {
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
   await act(async () => { root.render(h(ResourceSettings)); });
