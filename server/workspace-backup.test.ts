@@ -1,5 +1,5 @@
 import { createCipheriv, createHash, randomBytes, scryptSync } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -687,7 +687,7 @@ describe("encrypted full workspace backups", () => {
       errorKey: "serverError.backup.recursiveLink",
       errorParams: { path: "workspaces/ws/project/loop" },
     });
-    rmSync(join(project, "loop"));
+    unlinkSync(join(project, "loop"));
     mkdirSync(join(root, "workspaces", "other"), { recursive: true });
     writeFileSync(join(root, "workspaces", "other", "notes.md"), "theirs");
     symlinkSync(join(root, "workspaces", "other", "notes.md"), join(project, "borrowed.md"));

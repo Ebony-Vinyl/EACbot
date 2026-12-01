@@ -5,12 +5,16 @@ import { createInterface } from "node:readline";
 
 import type { PluginInstallRecord } from "./store.ts";
 
+interface ToolServiceAccess {
+  allowsService(permissionId: string): boolean;
+}
+
 export interface PluginRuntime {
   start(record: PluginInstallRecord): Promise<{ ok: true } | { ok: false; error: string }>;
   stop(record: PluginInstallRecord): Promise<void>;
   isRunning?(installationId: string): boolean;
   stopAll?(): Promise<void>;
-  call?(installationId: string, method: string, params: unknown, timeoutMs?: number): Promise<unknown>;
+  call?(installationId: string, method: string, params: unknown, options?: number | ToolServiceAccess): Promise<unknown>;
 }
 
 export interface StdioPluginSupervisorOptions {
@@ -26,7 +30,7 @@ interface Running {
   startedAt: number;
   stderr: string;
   nextId: number;
-  pending: Map<number, { resolve(value: unknown): void; reject(error: Error): void; timer: ReturnType<typeof setTimeout> }>;
+  pending: Map<number, { services?: ToolServiceAccess; resolve(value: unknown): void; reject(error: Error): void; timer: ReturnType<typeof setTimeout> }>;
 }
 
 const MAX_STDERR = 4_096;
@@ -58,6 +62,25 @@ function safeEnvironment(workDir: string): NodeJS.ProcessEnv {
 
 function line(value: unknown): string {
   return `${JSON.stringify(value)}\n`;
+}
+
+function hostServiceReply(request: Record<string, unknown>, pending: Running["pending"]) {
+  if (request.jsonrpc !== "2.0") return { error: { code: -32600, message: "Invalid host service request" } };
+  if (request.method !== "host/services/get") return { error: { code: -32601, message: "Unknown host service method" } };
+  const params = request.params;
+  if (!params || typeof params !== "object" || Array.isArray(params) ||
+      !("callId" in params) || typeof params.callId !== "number" || !Number.isSafeInteger(params.callId) || params.callId < 1 ||
+      !("permissionId" in params) || typeof params.permissionId !== "string" || !params.permissionId.trim()) {
+    return { error: { code: -32602, message: "Invalid host service parameters" } };
+  }
+  try {
+    if (pending.get(params.callId)?.services?.allowsService(params.permissionId)) {
+      return { result: { permissionId: params.permissionId, protocolVersion: 1 } };
+    }
+  } catch {
+    return { error: { code: -32603, message: "Host service check failed" } };
+  }
+  return { error: { code: -32003, message: "Host service unavailable for this call" } };
 }
 
 /** A plugin's own words reach the person: a board that cannot say why is a board that hides a failure. */
@@ -198,6 +221,12 @@ export class StdioPluginSupervisor implements PluginRuntime {
         let message: unknown;
         try { message = JSON.parse(text); } catch { return; }
         if (!message || typeof message !== "object" || Array.isArray(message)) return;
+        const request = message as Record<string, unknown>;
+        if ("method" in request) {
+          if (typeof request.id !== "string" || !request.id || request.id.length > 128) return;
+          child.stdin.write(line({ jsonrpc: "2.0", id: request.id, ...hostServiceReply(request, state.pending) }));
+          return;
+        }
         const reply = message as { id?: unknown; result?: unknown; error?: unknown };
         if (typeof reply.id === "number" && state.pending.has(reply.id)) {
           const waiter = state.pending.get(reply.id)!;
@@ -254,7 +283,8 @@ export class StdioPluginSupervisor implements PluginRuntime {
     return result;
   }
 
-  async call(installationId: string, method: string, params: unknown, timeoutMs = DEFAULT_CALL_TIMEOUT_MS): Promise<unknown> {
+  async call(installationId: string, method: string, params: unknown, options: number | ToolServiceAccess = DEFAULT_CALL_TIMEOUT_MS): Promise<unknown> {
+    const timeoutMs = typeof options === "number" ? options : DEFAULT_CALL_TIMEOUT_MS;
     const state = this.running.get(installationId);
     if (!state) throw new Error("the plugin is not running");
     const id = state.nextId++;
@@ -264,7 +294,8 @@ export class StdioPluginSupervisor implements PluginRuntime {
         reject(new Error("the plugin did not answer in time"));
       }, timeoutMs);
       timer.unref?.();
-      state.pending.set(id, { resolve, reject, timer });
+      const services = method === "tools/call" && typeof options === "object" ? options : undefined;
+      state.pending.set(id, { resolve, reject, timer, services });
       try {
         state.child.stdin.write(line({ jsonrpc: "2.0", id, method, params }));
       } catch {

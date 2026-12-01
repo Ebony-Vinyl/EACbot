@@ -51,12 +51,13 @@ try {
   await click("撤销节点连接与配对码");
   await command("wait", "--fn", "![...document.querySelectorAll('button')].some(node=>node.textContent==='撤销节点连接与配对码')");
   assert.equal(pairings, 1); assert.equal(revoked, true);
-  const evidence = join(process.cwd(), ".omb-scratch/verify-evidence/owned-cloud"); mkdirSync(evidence, { recursive: true });
+  const evidence = process.env.EAC_UI_EVIDENCE_DIR ?? join(process.cwd(), ".omb-scratch/verify-evidence/owned-cloud");
+  mkdirSync(evidence, { recursive: true });
   await command("screenshot", join(evidence, "host-setup-desktop.png"));
   await command("set", "viewport", "390", "844");
   assert.equal((await command("eval", "document.documentElement.scrollWidth <= window.innerWidth")).result, true);
   await command("screenshot", join(evidence, "host-setup-phone.png"));
-  console.log(JSON.stringify({ ok: true, syntheticInstallation: true, installs, pairings, revoked, evidence }));
+  console.log(JSON.stringify({ ok: true, syntheticInstallation: true, installs, pairings, revoked, evidence, logPath: fixture.info.logPath }));
 } finally {
   if (browser) await agentBrowser(browser.binary, browser.env, ["close"]).catch(() => {});
   await preview?.close(); await fixture?.close(); rmSync(home, { recursive: true, force: true });

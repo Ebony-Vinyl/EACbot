@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { launchVerificationServer, type VerificationServer } from "./control-omb.ts";
 import { mountPreview, type MountedPreview } from "./testing/preview-fixture.ts";
 import { ensureUiBrowser, sessionEnv, agentBrowser } from "./testing/control-omb-ui.ts";
-const home = mkdtempSync(join(tmpdir(), "eac-migration-ui-"));
+const home = mkdtempSync(join(tmpdir(), "mig-"));
 let fixture: VerificationServer | undefined, preview: MountedPreview | undefined;
 let browser: { binary: string; env: NodeJS.ProcessEnv } | undefined;
 let phase: string | undefined, revision = 1, requests = 0;
@@ -26,12 +26,13 @@ try {
     },
   }] });
   const tools = await ensureUiBrowser(process.env);
-  browser = { binary: tools.binary, env: sessionEnv({ home, session: `migration-${process.pid}`, chrome: tools.chrome }) };
+  browser = { binary: tools.binary, env: sessionEnv({ home, session: `m-${process.pid}`, chrome: tools.chrome }) };
   const command = (...args: string[]) => agentBrowser(browser!.binary, browser!.env, args);
   await command("open", preview.previewUrl);
   await command("wait", "--fn", "document.querySelector('[aria-label=确认迁移工作区名称]') !== null");
   if ((await command("eval", "[...document.querySelectorAll('button')].find(node=>node.textContent==='迁移工作区').disabled")).result !== true) throw new Error("Migration lacked name confirmation");
-  const evidence = join(process.cwd(), ".omb-scratch/verify-evidence/owned-cloud"); mkdirSync(evidence, { recursive: true });
+  const evidence = process.env.EAC_UI_EVIDENCE_DIR ?? join(process.cwd(), ".omb-scratch/verify-evidence/owned-cloud");
+  mkdirSync(evidence, { recursive: true });
   await command("screenshot", join(evidence, "migration-confirm.png"));
   await command("set", "viewport", "390", "844");
   if ((await command("eval", "document.documentElement.scrollWidth <= window.innerWidth")).result !== true) throw new Error("Phone layout overflows");
@@ -46,7 +47,7 @@ try {
   await command("wait", "--fn", "!document.querySelector('[aria-label=工作区数据迁移]')");
   if (requests !== 2 || phase !== undefined || !persistent) throw new Error("Migration cleanup did not preserve persistent workspace state");
   await command("screenshot", join(evidence, "migration-finalized-phone.png"));
-  console.log(JSON.stringify({ ok: true, requests, syntheticMigration: true, evidence }));
+  console.log(JSON.stringify({ ok: true, requests, syntheticMigration: true, evidence, logPath: fixture.info.logPath }));
 } finally {
   if (browser) await agentBrowser(browser.binary, browser.env, ["close"]).catch(() => {});
   await preview?.close(); await fixture?.close(); rmSync(home, { recursive: true, force: true });

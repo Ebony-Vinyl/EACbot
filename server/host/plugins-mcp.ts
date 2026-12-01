@@ -135,8 +135,11 @@ export function createPluginsMcp(deps: PluginsMcpDeps) {
       if (request.method !== "tools/call") throw Object.assign(new Error("unsupported plugins method"), { status: 400 });
       const params = (request.params && typeof request.params === "object" ? request.params : {}) as { name?: unknown; arguments?: unknown };
       const name = typeof params.name === "string" ? params.name.slice(0, 160) : "";
-      const args = (params.arguments && typeof params.arguments === "object" && !Array.isArray(params.arguments) ? params.arguments : {}) as Record<string, unknown>;
       assertActive();
+      if (params.arguments !== undefined && (!params.arguments || typeof params.arguments !== "object" || Array.isArray(params.arguments))) {
+        return { content: [{ type: "text", text: "Plugin tool arguments must be an object." }], isError: true };
+      }
+      const args = (params.arguments ?? {}) as Record<string, unknown>;
       const tool = activeTools().find((candidate) => candidate.name === name);
       if (!tool) {
         return { content: [{ type: "text", text: `No installed, active plugin offers a tool named "${name || "<unnamed>"}".` }], isError: true };
@@ -150,6 +153,10 @@ export function createPluginsMcp(deps: PluginsMcpDeps) {
           epoch: 0,
           args,
           ...(grant ? { grant } : {}),
+          isTurnActive: () => {
+            try { assertActive(); } catch { return false; }
+            return !grant || turnGrants.get(grantKey(capability.threadId, tool)) === grant;
+          },
         });
         assertActive();
         const text = result.status === "succeeded"

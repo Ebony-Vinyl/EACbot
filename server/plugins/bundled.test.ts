@@ -1,19 +1,21 @@
 // The bundled plugins under plugins/eac: every manifest must parse for this host, every process must complete its
 // handshake, and one tool per plugin must actually run (locally, or against a fake server the plugin is pointed at).
 import { createServer } from "node:http";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { parsePluginManifest } from "../../shared/plugins/manifest.ts";
+import { satisfiesSemVer } from "../../shared/plugins/semver.ts";
 import { PluginInstallStore } from "./store.ts";
 import { PluginRegistry } from "./registry.ts";
 import { StdioPluginSupervisor } from "./supervisor.ts";
 import { installLocalPlugin } from "./local-install.ts";
 
+const { version: hostVersion } = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { version: string };
 const PACK_ROOT = join(import.meta.dirname, "..", "..", "plugins", "eac");
-const PACKS = ["bilibili", "douyin", "health", "home-assistant", "qq", "tieba", "xianyu", "xiaohongshu"];
+const PACKS = ["bilibili", "douyin", "health", "home-assistant", "muse", "qq", "tieba", "xianyu", "xiaohongshu"];
 
 const folders: string[] = [];
 afterEach(() => {
@@ -40,9 +42,16 @@ afterAll(async () => {
 
 describe("bundled plugins", () => {
   it("ships a valid manifest for this host", () => {
+    const shipped = readdirSync(PACK_ROOT).filter(name => existsSync(join(PACK_ROOT, name, "eac-plugin.json"))).sort();
+    expect(shipped).toEqual(PACKS);
     for (const pack of PACKS) {
       const parsed = parsePluginManifest(JSON.parse(readFileSync(join(PACK_ROOT, pack, "eac-plugin.json"), "utf8")));
       expect(parsed.ok, `${pack}: ${parsed.ok ? "" : parsed.issues.join("; ")}`).toBe(true);
+      if (parsed.ok) {
+        for (const version of [hostVersion, "0.2.0-preview.1", "0.1.146"]) {
+          expect(satisfiesSemVer(version, parsed.manifest.compatibility.hostVersion), `${pack} on ${version}`).toBe(true);
+        }
+      }
     }
   });
 
@@ -53,7 +62,7 @@ describe("bundled plugins", () => {
       const supervisor = new StdioPluginSupervisor({ dataDir: folder });
       try {
         const registry = new PluginRegistry(new PluginInstallStore(folder), {
-          hostVersion: "0.1.146", host: "server", platform: "win32-x64", runtime: supervisor,
+          hostVersion, host: "server", platform: "win32-x64", runtime: supervisor,
         });
         const installed = installLocalPlugin(registry, join(PACK_ROOT, pack));
         // The plugin's work directory is where it reads config.json and keeps its state.
@@ -98,6 +107,7 @@ function configFor(pack: string, fakeUrl: string): Record<string, unknown> {
 /** One tool per plugin: local, or pointed at the fake server by config. */
 function toolFor(pack: string): { id: string; args: Record<string, unknown> } {
   switch (pack) {
+    case "muse": return { id: "muse-now-playing", args: {} };
     case "health": return { id: "health-record-add", args: { metric: "steps", value: 6000 } };
     case "home-assistant": return { id: "ha-get-states", args: { domain: "light" } };
     case "douyin": return { id: "dy-idea", args: { action: "add", title: "测试选题" } };

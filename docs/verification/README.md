@@ -218,6 +218,8 @@ The [self-hosted Linux cloud computer fixtures](owned-cloud-computers.md) check
 host enrollment and revocation, independent workspaces, Bot bindings, persistent
 storage, migration recovery, files, terminals and desktop control. Each record
 distinguishes injected runners, synthetic UI endpoints and real-server evidence.
+The [0.2.0 candidate checklist](stable-0.2.0.md) covers package versions, release notes,
+platform installation, upgrade and rollback, and the updater repositories.
 
 The [bot settings fixture](bot-settings.md) checks profile saves, standing
 instructions, history restore, skill/memory refresh, and stale-response isolation.
@@ -336,9 +338,9 @@ sent mentions, multiline scrolling and responsive wrapping in real chat views.
 The [Group and Goal Local VM recipe](group-local-vm.md) checks per-speaker
 desktop routing, cancellation, and computer authority cleanup.
 
-## Planned plugin-platform acceptance
+## Plugin platform acceptance
 
-M1/M3 contracts, `/api/plugins`, signed channel install/update/rollback and the extension-center UI exist. M4 now includes platform turn audience isolation, revocable shared memory and plugin panels/themes/layouts, with isolated fake-engine and browser observations recorded in plugin-platform.md. Real OS process isolation, business plugins and full desktop visual acceptance remain pending. Map each remaining recipe to implemented commands and isolated fixtures as it ships:
+M1/M3 contracts, `/api/plugins`, signed channel install/update/rollback and the extension-center UI exist. M4 now includes platform turn audience isolation, revocable shared memory and plugin panels/themes/layouts, with isolated fake-engine and browser observations recorded in plugin-platform.md. The platform recipe includes two isolated Bot turns for a bundled write tool and the private SDK/testkit service query. Real OS isolation, external accounts and full desktop visual acceptance need separate evidence.
 
 - [Plugin platform, platform bots, memory and UI](plugin-platform.md)
 - [Business plugins and cross-module integration](plugin-integrations.md)
