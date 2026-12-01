@@ -1,26 +1,45 @@
 # SDK 与运行协议
 
-状态：设计 v1。已实现 Manifest、生命周期、安装记录、权限求交、opt-in stdio supervisor，以及经宿主授权后发送 `tools/call` 并解析 `ActionResult` 的路径。尚未实现：把插件工具自动挂载到 Bot 的 MCP 工具列表、完整 HostContext 面、外部服务传输和 testkit 发布物。现有代码不等于完整 SDK。包结构见 [Manifest](manifest-v1.md)，权限判定见[权限规范](permissions.md)。
+本页先说明候选宿主实际支持的协议。第 2–8 节记录完整 SDK 的设计目标。工作区的 SDK 和 testkit 是两个 private 包；开发者可以直接运行仓库内的隔离验收。[Manifest](manifest-v1.md) 和[权限规范](permissions.md)给出安装与授权合同。
 
-## 1. 服务发现与传输
+## 1. 已实现的 stdio 协议
 
-一方适配器与社区插件都经注册表声明服务。后端进程默认使用 stdio NDJSON JSON-RPC 2.0；stdout 仅承载协议，日志写 stderr 并脱敏。外部服务可以使用受鉴权 HTTP/WebSocket 或 MCP 适配器；远端必须 TLS，loopback 不被视为无需身份验证。
-
-握手包含协议版本、安装身份、宿主能力、请求预算和挑战；宿主验证启动进程或连接身份后发短期 token。插件不能通过握手自报管理员或别人的 installationId。服务实例不可被未授权插件替换；版本与依赖满足后才进入 active。
-
-MCP 工具经现有 `server/mcp-gate.ts` 和 `shared/tool-scope.ts` 接入 Agent，复用 `SendTurnInput.integrations`，不为每个平台增加驱动专用路径。这条自动挂载尚未完成；当前只能由宿主授权 API 调用插件工具。
+启用进程运行时后，宿主使用换行分隔的 JSON-RPC 2.0。stdout 传协议消息，日志写 stderr。宿主发送 `initialize`，附带 API 版本、插件 ID、安装 ID 和 Manifest 版本；插件返回 `{ "ok": true }`。活跃插件的工具由宿主挂载到 Bot 回合的 `eac-plugins` MCP 服务。回合能否执行某个工具取决于实际调用时的授权。
 
 ### 1.1 已实现的工具调用
 
 进程插件在 `initialize` 成功后，宿主可发送：
 
 ```json
-{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"toolId":"send-message","arguments":{},"context":{"installationId":"...","grantId":"...","botId":"...","principalId":"...","audienceId":"...","epoch":1}}}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"toolId":"send-message","arguments":{},"context":{"installationId":"...","grantId":"...","permissionId":"send-message","botId":"...","principalId":"...","audienceId":"...","epoch":1}}}
 ```
 
 插件必须回答 `ActionResult`（`succeeded/failed/cancelled/indeterminate`）。宿主先检查安装为 active、`contributes.tools[].permission` 与 effect 匹配、grant 覆盖 Bot/principal/audience/账户等资源，并先持久化 `uses` 再调用插件；返回不符合 schema 时记为 `failed`，不把未知答案当成功。stdio 调用有超时，进程退出会拒绝所有未完成调用。
 
-## 2. 最小调用合同
+### 1.2 本地 SDK、服务查询和 testkit
+
+`@eacbot/plugin-sdk` 导出 `servePlugin(handler)`。处理函数接收 `(params, host)`，返回该工具的 `ActionResult`。在处理函数内调用 `await host.service(params.context.permissionId)` 可查询当前工具获准的服务描述，成功值为 `{ permissionId, protocolVersion: 1 }`。
+
+插件通过本进程的 stdio 发送 `host/services/get`，查询的字符串 ID 用来匹配应答，`params.callId` 引用宿主发出的数字工具调用 ID。宿主按待处理调用查找授权，再检查安装状态、权限、有效期和 grant。查询元数据不会重复消耗次数。在途持久授权撤销、回合授权失效、调用结束或超时后，后续查询均失效。协议 v1 只提供这一个查询。文件、网络、密钥、设备等能力代理以及远程传输仍在设计中。
+
+| 情形 | SDK 或宿主返回 |
+| --- | --- |
+| JSON 无法解析、请求格式错误、方法未知、参数格式错误 | JSON-RPC `-32700`、`-32600`、`-32601`、`-32602` |
+| 查询调用外的权限或失效的授权 | `-32003` |
+| 查询默认 5 秒未收到应答 | `-32001`，随后抵达的应答丢弃 |
+| 收到无效的服务描述或应答 | `-32603` |
+| 工具处理函数抛出普通异常 | `-32000`；宿主将该工具调用报告为失败 |
+
+宿主的整次工具调用默认限时 30 秒。输入关闭或工具返回时，SDK 会结束仍在等待的查询。请在处理函数内等待服务查询并处理失败。`tools/call` 的 `arguments` 必须是对象，具体工具负责校验自己的业务字段。
+
+`@eacbot/plugin-testkit` 导出 `verifyHostContext(params, host)`，断言服务描述、额外权限被拒和空权限参数被拒。以下命令分别验证内置健康工具和装有 SDK/testkit 的临时插件，每次都会使用隔离账号、全新数据目录和 fake-engine。
+
+```sh
+node --experimental-strip-types scripts/verify-plugin-turn.mjs
+node --experimental-strip-types scripts/verify-plugin-turn.mjs --host-context
+```
+
+## 2. 完整调用合同设计
 
 ```ts
 export type Effect =
@@ -100,7 +119,7 @@ export interface AcceptedOperation {
 - `ui`：注册 manifest 已申报的贡献，无任意宿主 DOM/路由注册。
 - `log`：结构化级别、错误码和关联 ID，禁止秘密与完整私信。
 
-示例源码落点 `packages/plugin-sdk/` 和 `packages/plugin-testkit/` 为计划新增，不能在实现前执行所谓 `create-eac-plugin` 命令。
+当前原型位于 `packages/plugin-sdk/` 和 `packages/plugin-testkit/`。现阶段可以调用的方法见第 1.2 节。
 
 ## 5. 事件协议
 

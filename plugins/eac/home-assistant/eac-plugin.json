@@ -12,7 +12,7 @@
     "revision": "813bba63fd7aa94c98ecf6d93d43648abe50f3a9"
   },
   "compatibility": {
-    "hostVersion": "^0.1.0",
+    "hostVersion": "^0.1.0 || >=0.2.0-preview.0 <0.3.0",
     "hosts": ["server", "desktop"],
     "platforms": ["win32-x64", "linux-x64", "darwin-arm64", "darwin-x64"]
   },

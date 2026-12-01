@@ -252,7 +252,6 @@ describe.each([
     const late = await call("exec", { command: "sleep 600" }, BOX, 400).done;
     expect(late).toEqual({ isError: true, content: [{ type: "text", text: background.EXEC_LATE }] });
     expect(background.EXEC_LATE).toMatch(/may still be running.*do not run it again blindly.*background: true.*exec_status/s);
-    server.closeAllConnections();
     hold = false;
     syncReply = { exitCode: null, stdout: "", stderr: "", timedOut: true };
     expect(await call("exec", { command: "sleep 600" }).done).toEqual({ isError: true, content: [{ type: "text", text: background.EXEC_LATE }] });
@@ -262,10 +261,7 @@ describe.each([
   it("answers a late start or status read with what is safe to do next", async () => {
     hold = true;
     expect((await call("exec", { command: "make all", background: true }, BOX, 300).done).content[0].text).toMatch(/did not confirm the start.*may have started/);
-    server.closeAllConnections();
     expect((await call("exec_status", { process_id: background.processIdOn(BOX, 41) }, BOX, 300).done).content[0].text).toMatch(/Nothing was changed; call exec_status again/);
-    server.closeAllConnections();
     expect((await call("get_screen_size", {}, BOX, 300).done).content[0].text).toBe(tools.CLOUD_COMPUTER_LATE);
-    server.closeAllConnections();
   });
 });

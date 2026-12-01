@@ -1,6 +1,25 @@
 # 插件平台验收设计
 
-状态截至 2026-11-13。下方保留验收合同并追加实际验证记录，按每项记录判断已验证范围。具体源文件与新增脚本规划见[实施计划](../superpowers/plans/2026-11-07-eac-plugin-platform/01-platform.md)。
+开头列出当前可复现的回合验收。后续带日期的章节保留各阶段的原始证据。具体源文件与新增脚本规划见[实施计划](../superpowers/plans/2026-11-07-eac-plugin-platform/01-platform.md)。
+
+## Bot 回合的插件授权与撤权
+
+在仓库根目录运行以下命令。两个回合脚本各自启动临时 home、数据目录、fake Claude 和真实 stdio 插件进程；每次输出本轮 server 日志路径。
+
+```sh
+node --experimental-strip-types scripts/verify-plugin-turn.mjs
+node --experimental-strip-types scripts/verify-plugin-turn.mjs --host-context
+pnpm exec vitest run scripts/plugin-sdk.test.mjs server/plugins server/host/plugins-mcp.test.ts shared/plugins server/routes/plugins-grants.test.ts
+```
+
+| 入口 | 通过条件 |
+| --- | --- |
+| 默认回合 | 安装后为 disabled，激活、授权，经 Bot 回合挂载的 MCP 写入合成步数 734，返回记录 ID；grant 只消费一次。撤权后新回合返回 `NO_GRANT`。 |
+| `--host-context` | 在临时插件副本引入工作区 SDK 和 testkit。同一路径返回 `health-write` 与协议版本 1，额外权限和空参数分别被拒；撤权后的第二个回合拒绝派发。 |
+| SDK、supervisor 与注册表回归 | 非法消息、未知方法、参数错误、并发应答、未应答超时、迟到应答、输入关闭和过期调用。执行中的 grant 撤销或回合结束后拒绝查询，单次 grant 不重复消耗。 |
+| 内置兼容性 | 枚举仓库包，使用根 `package.json` 的宿主版本，九个插件逐一安装、握手、运行一条工具并停用。Home Assistant 等外部依赖使用回环替身。 |
+
+这些证据覆盖授权、工具执行及只读服务描述；真实模型选工具、第三方账号、OS 沙箱、远程 broker 和公开 SDK 分发需单独验证。
 
 ## Context
 

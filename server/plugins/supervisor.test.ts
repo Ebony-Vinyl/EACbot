@@ -92,6 +92,40 @@ describe("stdio plugin supervisor", () => {
     await runtime.stop(record);
   });
 
+  it("checks service requests against their pending authorized tool and reports protocol errors", async () => {
+    const { record } = recordScript(`
+      import { createInterface } from "node:readline";
+      const send = message => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + "\\n");
+      let callId, previous, replies;
+      createInterface({ input: process.stdin }).on("line", line => {
+        const message = JSON.parse(line);
+        if (message.method === "initialize") return send({ id: message.id, result: { ok: true } });
+        if (message.method === "shutdown") return process.exit(0);
+        if (message.method === "tools/call") {
+          callId = message.id;
+          replies = [];
+          const ask = (id, method, params) => send({ id, method, params });
+          ask("allowed", "host/services/get", { callId, permissionId: "read" });
+          ask("outside", "host/services/get", { callId, permissionId: "write" });
+          ask("missing", "host/services/get", { callId });
+          ask("unknown", "host/unknown", {});
+          ask("stale", "host/services/get", { callId: previous ?? 1, permissionId: "read" });
+          previous = callId;
+        } else {
+          replies.push(message.result ?? message.error.code);
+          if (replies.length === 5) send({ id: callId, result: replies });
+        }
+      });
+    `);
+    const runtime = supervisor();
+    expect(await runtime.start(record)).toEqual({ ok: true });
+    const params = { context: { permissionId: "read" } };
+    const denied = await runtime.call(record.installationId, "tools/call", params);
+    expect(denied).toEqual([-32003, -32003, -32602, -32601, -32003]);
+    const allowed = await runtime.call(record.installationId, "tools/call", params, { allowsService: id => id === "read" });
+    expect(allowed).toEqual([{ permissionId: "read", protocolVersion: 1 }, -32003, -32602, -32601, -32003]);
+  });
+
   it("does not pass the server's environment secrets into the child", async () => {
     const { record } = recordScript(`
       if (process.env.EAC_TEST_SECRET) process.exit(9);

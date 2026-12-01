@@ -3,6 +3,8 @@
 # A packages list is required for `pnpm list` (electron-builder's collector).
 packages:
   - "."
+  - "packages/plugin-sdk"
+  - "packages/plugin-testkit"
   - "apps/docs"
   - "cloudflare/control-plane"
 # Packaging fetches optional binaries for both desktop CPU targets. This lived

@@ -81,20 +81,27 @@ describe("full backup Settings in the real renderer", () => {
       localStorage.setItem('omb-webhook-credentials', 'fixture private URL must not export');
       return true;
     })()`);
-    await expect.poll(snapshot, { timeout: 10_000 }).toContain('button "You"');
+    await expect.poll(snapshot, { timeout: 10_000 }).toContain('button "Settings"');
     await click("New or share");
     const menu = await snapshot();
-    expect(menu).toContain('button "Templates"');
-    expect(menu).not.toContain('button "Export backup"');
+    expect(menu).toContain('menuitem "Templates"');
+    expect(menu).not.toContain('"Export backup"');
     await click("Templates");
-    await ui("press", "--keys", "Escape");
-    await click("You");
+    await expect.poll(snapshot).toContain('button "Close templates"');
+    await click("Close templates");
+    await expect.poll(() => evaluate("Boolean(document.querySelector('[aria-labelledby=team-library-title]'))")).toBe(false);
     await click("Settings");
+    await expect.poll(snapshot, { timeout: 15_000 }).toContain('button "Close settings"');
+    if (await evaluate("Boolean(document.querySelector('[data-settings-look=simple]'))")) {
+      await click("General");
+      await click("Advanced mode");
+    }
     await click("Backups");
     await expect.poll(snapshot, { timeout: 10_000 }).toContain("Export full backup");
     expect(await snapshot()).toContain("Saved account credentials and connections are not included");
     expect(await snapshot()).toContain("not automatically redacted");
-    await ui("screenshot", "--out", join(ROOT, ".omb-scratch", "verify-evidence", "workspace-backup-settings.png"));
+    const evidenceDir = process.env.EAC_UI_EVIDENCE_DIR ?? join(ROOT, ".omb-scratch", "verify-evidence");
+    await ui("screenshot", "--out", join(evidenceDir, "workspace-backup-settings.png"));
     await type("Backup password", "fixture password 123");
     await type("Confirm backup password", "fixture password 123");
     await click("Export full backup");
@@ -105,8 +112,8 @@ describe("full backup Settings in the real renderer", () => {
 
     // A File is delivered through the native input's change event. This
     // does not claim to automate the OS file-picker dialog.
-    await evaluate(`(() => { const input = document.querySelector('[role=dialog] input[type=file]'); const transfer = new DataTransfer(); transfer.items.add(new File(['encrypted fixture bytes'], 'fixture.ombbackup', { type: 'application/octet-stream' })); input.files = transfer.files; input.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
-    await expect.poll(() => evaluate("document.querySelector('[role=dialog] input[autocomplete=off][type=password]')?.disabled")).toBe(false);
+    await evaluate(`(() => { const input = document.querySelector('[data-settings-workspace] input[type=file]'); const transfer = new DataTransfer(); transfer.items.add(new File(['encrypted fixture bytes'], 'fixture.ombbackup', { type: 'application/octet-stream' })); input.files = transfer.files; input.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+    await expect.poll(() => evaluate("document.querySelector('[data-settings-workspace] input[autocomplete=off][type=password]')?.disabled")).toBe(false);
     await type("Password for this backup", "wrong password");
     await click("Validate backup");
     await expect.poll(snapshot, { timeout: 10_000 }).toContain("Fixture password rejected");
@@ -121,7 +128,7 @@ describe("full backup Settings in the real renderer", () => {
     expect(await replaceDisabled()).toBe(true);
     await type("Type REPLACE to confirm", "REPLACE");
     expect(await replaceDisabled()).toBe(false);
-    const evidence = join(ROOT, ".omb-scratch", "verify-evidence", "workspace-backup-preview.png");
+    const evidence = join(evidenceDir, "workspace-backup-preview.png");
     await ui("screenshot", "--out", evidence);
     await click("Replace installation");
     await expect.poll(snapshot, { timeout: 10_000 }).toContain("Fully quit EACbot");

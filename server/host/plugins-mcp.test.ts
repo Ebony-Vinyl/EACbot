@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { PluginInstallStore } from "../plugins/store.ts";
 import { PluginRegistry } from "../plugins/registry.ts";
@@ -83,6 +83,36 @@ describe("plugin tools MCP mount", () => {
 
     const unknown = await mcp.handle({ method: "tools/call", params: { name: "plugin_eac_library__missing", arguments: {} } }, capability, active) as { isError: boolean };
     expect(unknown.isError).toBe(true);
+  });
+
+  it("rejects malformed arguments before consuming an owner grant", async () => {
+    const calls: RuntimeCall[] = [];
+    const { registry } = setup(calls);
+    const id = await installReadAndSendPlugin(registry);
+    registry.grantTool(id, { toolId: "request", botId: "bot-1", principalId: "bot:bot-1", audienceId: "bot:bot-1", epoch: 0 });
+    const mcp = createPluginsMcp({ registry, origin: "http://127.0.0.1:1234" });
+    for (const args of [null, [], "bad"]) {
+      const response = await mcp.handle({ method: "tools/call", params: { name: "plugin_eac_library__request", arguments: args } },
+        { botId: "bot-1", threadId: "t1" }, () => {});
+      expect(response).toMatchObject({ isError: true });
+    }
+    expect(calls).toHaveLength(0);
+    expect(registry.grants(id)[0]?.uses).toBe(0);
+  });
+
+  it("stops serving a pending read after the turn grant is forgotten", async () => {
+    const { registry } = setup([]);
+    await installReadAndSendPlugin(registry);
+    const mcp = createPluginsMcp({ registry, origin: "http://127.0.0.1:1234" });
+    vi.spyOn(registry.runtime!, "call").mockImplementationOnce(async (_id, _method, _params, access) => {
+      if (!access || typeof access === "number") throw new Error("missing service authorization");
+      const before = access.allowsService("read-library");
+      mcp.forgetTurn("t1");
+      return { status: "succeeded", value: [before, access.allowsService("read-library")] };
+    });
+    const response = await mcp.handle({ method: "tools/call", params: { name: "plugin_eac_library__search" } },
+      { botId: "bot-1", threadId: "t1" }, () => {});
+    expect(response).toMatchObject({ content: [{ text: "[true,false]" }], isError: false });
   });
 
   it("auto-authorizes a read tool for the turn and refuses a send tool without an owner grant", async () => {

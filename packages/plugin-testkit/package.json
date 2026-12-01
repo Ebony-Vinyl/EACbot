@@ -1,0 +1,7 @@
+{
+  "name": "@eacbot/plugin-testkit",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": "./index.mjs"
+}

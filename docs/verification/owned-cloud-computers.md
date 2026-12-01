@@ -1,6 +1,67 @@
 # 自有云电脑验收
 
+## 五项真机验收操作手册
+
+[Issue #24](https://github.com/Ebony-Vinyl/EACbot/issues/24) 的五格都需要独立实测。使用专用管理账号、一次性测试工作区和合成文件。记录候选 SHA、应用与系统版本、UTC 时间、测试设备/主机别名、预期与实际结果、截图和脱敏日志。会话 ID 可以用前后一致的短摘要替代，配对码、令牌、私钥和备份密码留在测试环境。连接表单、备份和迁移入口见[使用指南](../owned-cloud-computers.md)。
+
+### 1. 手机 Wi-Fi、5G 和断网恢复
+
+1. 准备一部有蜂窝数据的手机、能通过公开 HTTPS 访问的隔离 EACbot、一个已部署且有心跳的测试工作区。旁边的管理端打开节点状态观察 `lastSeen`。手机经 Wi-Fi 进入侧栏「云电脑」，打开远程文本编辑器，输入 `wifi-1`。在测试服务或浏览器网络记录中标记这次 `join` 的桌面会话，以及一次成功的 `renew`。
+2. 关闭 Wi-Fi，仅用 5G 继续在同一文档输入 `5g-2`。记录连接是自行恢复还是需要点「重新连接」，并记录到首帧及可输入的时间。手机开飞行模式至少 90 秒；桌面会话默认 60 秒失效。观察端继续记录远端节点心跳。
+3. 关闭飞行模式，仅用 5G 重连，读回前两行并输入 `back-3`。在**同一个已配对手机会话**中重放此前过期桌面会话的正常续租请求 `POST /api/computers/desktop-sessions/<旧会话>/renew`，沿用原 `hostId` 和 `workspaceId`；预期 409，新会话续租为 200。离开桌面后由备用测试客户端接管并输入第四行。
+4. 附手机网络切换与输入录屏、前后续租状态和观察端心跳时间线。手机离线时，独立 Linux 节点仍应上报；如果节点也离线，单独记录该时段的服务端连通性。
+
+### 2. Windows 管理端首次连接
+
+1. 从干净的 Windows x64 测试用户或虚拟机快照启动候选版，保存 `winver`、应用版本和工作区初始状态。使用该账号的 OpenSSH 或 ssh-agent 准备专用测试密钥。在 Linux 测试主机控制台用 `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` 核实指纹。
+2. 点击侧栏云电脑图标。无可用桌面应自动打开连接表单；关闭后点窗口顶部「配置云电脑」可再次进入。填写名称、主机地址、端口、非 root 用户和已核实的指纹，点「保存并连接」。记录成功或具体出错环节。
+3. 展开「管理云桌面」，创建并部署测试工作区，待就绪后回到侧栏云电脑。通过远程桌面输入日期标记并保存文件；离开页面、再次进入、读回原文件，再输入第二次标记。另一个测试客户端应能在 Windows 退出控制后接管。
+4. 附首次表单、桌面前后标记、脱敏连接/释放记录。Windows 的 SSH 身份映射文件 ACL 是独立兼容项；记录本次实际采用的身份方式。
+
+### 3. 全新 Debian/Ubuntu 安装与配对
+
+1. 在可还原的新测试主机记录 `cat /etc/os-release`、`uname -m`、`command -v docker` 的结果和退出码。入场条件是找不到 Docker；已有 Docker 的机器请另列记录。准备可通过 SSH 登录且具备无密码 sudo 的专用非 root 账号，以及可从主机访问的 EACbot HTTPS 地址。
+2. 在服务器详情运行「检查环境」，保留缺少 Docker 的结果。查看安装计划，勾选确认后仅提交一次。重新建立 SSH 会话，再运行环境检查，并用目标账号执行 `id -nG`、`docker info --format '{{.ServerVersion}}'`。预期该账号能访问 Docker，且复检通过。
+3. 从页面下载节点程序，生成一次性码。按页面命令在目标机上用标准输入配对，配置文件权限用 `stat -c '%a %U' ~/.local/share/eacbot-node/config.json` 检查。保持节点运行，观察管理端至少两次 `lastSeen` 更新以及 Docker 可访问状态。
+4. 用另一个空的测试配置目录、未过期的同一配对码再兑换一次，应被拒绝且原节点仍在线。演练结束时撤销节点，确认旧配置的心跳被拒，再恢复主机快照。附安装前后检查、两次兑换结果与时间线。
+
+### 4. 重启后无人登录时节点常驻
+
+1. 接续一台已配对的专用主机。以节点用户运行 `python3 node.py install-service`，检查 `systemctl --user is-enabled eacbot-node.service` 和 `systemctl --user is-active eacbot-node.service`。管理员为该测试用户运行 `loginctl enable-linger <节点用户>`，用 `loginctl show-user <节点用户> -p Linger` 确认 `yes`。
+2. 在管理端保存最后一次心跳。在主机控制台记录 `cat /proc/sys/kernel/random/boot_id`；退出节点用户所有会话，由测试平台控制台重启主机。保持该用户未登录，观察管理端的心跳时间至少刷新两次，记录首次恢复耗时。观察窗口结束仍无更新则记录失败及网络状态。
+3. 取得管理端证据后再登录，读回新的 boot ID、`journalctl --user -b -u eacbot-node.service --no-pager` 及服务状态，核对启动时间早于首次登录。完成后在测试机撤销节点；如需回收，运行 `python3 node.py uninstall-service`，将该用户的 linger 设置恢复至测试前状态。
+
+### 5. 专用 VPS 镜像升级、故障恢复与完整降级
+
+1. 选择能部署旧版和候选版的专用管理端与 VPS，先确认二者的确切应用版本及不可变镜像 ID，并能从快照还原。记录工作区 ID、revision、容器 ID、镜像及挂载：`docker inspect --format '{{.Id}} {{.Image}} {{range .Mounts}}{{.Name}} {{.Destination}} {{end}}' <测试容器>`。在该工作区终端写入唯一标记文件，然后记录摘要及权限：
+   ```sh
+   marker=$(mktemp /home/cua/workspace/eac-upgrade-XXXXXX)
+   printf 'owned-cloud upgrade check\n' > "$marker"
+   chmod 600 "$marker"
+   sha256sum "$marker"
+   stat -c '%a %u:%g %s %n' "$marker"
+   ```
+2. 等待 Bot 空闲，释放桌面与终端，停止写入。备份旧应用**完整数据目录**，同时给 VPS 磁盘及其承载 Docker 卷的磁盘做一致性快照；用独立还原副本读回标记。单独记录 SSH 身份引用与节点关联。应用备份与远端卷是两份不同的恢复材料。
+3. 在测试端安装候选版，按其部署方式以候选镜像重建同一工作区。保留原卷和迁移副本。核对镜像和容器 ID 的变化、卷挂载位置、文件摘要/权限，实际登录并输入标记，再检查 Bot 仍绑定该工作区。旧无卷工作区先在管理详情按名称确认迁移；等状态为「迁移已完成」或通过「继续切换」完成。
+4. 从升级前快照另起演练副本，在可回退的步骤制造一次可恢复失败，例如在工作区迁移已停机时由测试平台暂断管理端到测试 VPS 的网络，再恢复网络、刷新详情。记录实际阶段；「文件已核验」可继续切换，提供「恢复原工作区」时按提示恢复。若故障发生在应用切换或镜像启动阶段，则从应用及 VPS 双份快照恢复。记录失败原因、恢复条目和标记文件读回；需要观察到一次实际失败及恢复。
+5. 完整降级先停止候选端，另存升级后新增的文件，再恢复旧程序、升级前同一时点的应用数据和 VPS 快照。核对旧镜像 ID、卷、私钥引用、工作区和 Bot 绑定，重新登录并验证输入，重复第 1 步的只读校验。核对节点身份并重新撤销曾撤销的配置。附三个阶段（升级前、升级后、降级后）的镜像、摘要、数字 UID/GID、权限和截图，并单列故障恢复记录。
+
+回填 Issue 时每项记录“环境 / 步骤 / 预期 / 实际 / 证据 / 结论”。模拟响应、手机尺寸窗口和已安装 Docker 的主机各自保留其验证范围。下面是隔离脚本和历史实测记录。
+
 ## 隔离验证
+
+从仓库根目录运行。浏览器脚本读取 `pnpm build` 的产物。在 macOS 可在这些命令的进程环境中设置 `TMPDIR=/tmp`、`AGENT_BROWSER_EXECUTABLE_PATH` 指向已安装的 Chrome、`EAC_UI_EVIDENCE_DIR` 指向独立截图目录。
+
+```sh
+pnpm build
+node --experimental-strip-types scripts/verify-owned-node.ts
+node --experimental-strip-types scripts/verify-workspace-backup.ts
+node --experimental-strip-types scripts/verify-host-setup-ui.ts
+node --experimental-strip-types scripts/verify-workspace-migration-ui.ts
+node --experimental-strip-types scripts/verify-desktop-viewer.ts
+```
+
+节点脚本用真实 Python 客户端注册、发送模拟观察值、撤销并确认旧身份被拒。备份脚本在两个临时应用实例间恢复加密备份并续发会话。安装和迁移页面各自驱动真实组件、提交合成接口并截图；Viewer 使用回环 RFB 和替身 Docker/SSH 验证像素与输入。每个脚本最后一条 JSON 给出结果和相应服务日志位置。`verify-owned-cloud-ui.ts` 则需要显式提供专用 SSH/Docker 测试机的环境文件。
 
 ### SSH 凭据引用
 

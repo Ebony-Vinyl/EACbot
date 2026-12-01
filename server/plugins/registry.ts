@@ -390,6 +390,7 @@ export class PluginRegistry {
     memorySpaceId?: string;
     resourceId?: string;
     grant?: PluginGrant;
+    isTurnActive?: () => boolean;
   }): Promise<ActionResult> {
     const record = this.require(installationId);
     const tool = this.tools(installationId).find((candidate) => candidate.id === toolId);
@@ -397,7 +398,8 @@ export class PluginRegistry {
     if (!this.options.runtime?.call) throw new PluginRegistryError("runtime-unavailable", "this host cannot call plugin tools without a runtime");
     if (record.state !== "active") throw new PluginRegistryError("invalid-state", `the plugin is ${record.state}`);
     const authorization = context.grant
-      ? this.authorizeHeldGrant(record, tool.permission, context, context.grant)      : this.authorizeAndConsume({
+      ? this.authorizeHeldGrant(record, tool.permission, context, context.grant)
+      : this.authorizeAndConsume({
         installationId,
         permissionId: tool.permission,
         botId: context.botId,
@@ -422,10 +424,19 @@ export class PluginRegistry {
         context: {
           installationId,
           grantId: authorization.grant.grantId,
+          permissionId: tool.permission,
           botId: context.botId,
           principalId: context.principalId,
           audienceId: context.audienceId,
           epoch: context.epoch,
+        },
+      }, {
+        allowsService: (permissionId) => {
+          if (permissionId !== tool.permission || context.isTurnActive?.() === false) return false;
+          const current = this.store.get(installationId);
+          if (current?.state !== "active") return false;
+          const grant = context.grant ?? current.grants.find(item => item.grantId === authorization.grant.grantId);
+          return !!grant && (!grant.expiresAt || Date.parse(grant.expiresAt) > Date.now());
         },
       });
     } catch {

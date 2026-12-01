@@ -2,7 +2,8 @@
 
 ## User path
 
-Settings → Backups → **Export full backup** → password and confirmation →
+Open Settings from the workspace rail. In simple mode, turn on **Advanced mode** under **General**.
+Choose **Backups** → **Export full backup** → password and confirmation →
 encrypted `.ombbackup` download. Import uses a native file input, password,
 validated preview and an explicit **REPLACE** confirmation. It is replacement,
 not an additive team import. Click **Restart and restore** on the local desktop
