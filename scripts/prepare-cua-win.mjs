@@ -1,6 +1,6 @@
 // Stage the Windows CUA executable and native SDK outside ASAR.
 import { createHash } from "node:crypto";
-import { copyFile, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { existsSync, realpathSync } from "node:fs";
 import { execFile } from "node:child_process";
 import { dirname, join } from "node:path";
@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { build } from "esbuild";
 import { createBackgroundExecutable } from "./cua-windows-background.mjs";
+import { browserExtractionCommand } from "./prepare-browser.mjs";
 
 if (process.platform !== "win32" || process.arch !== "x64") throw new Error("prepare-cua-win requires Windows x64");
 
@@ -65,12 +66,12 @@ async function officialBinary() {
   }
   const archive = join(cache, release.file);
   await writeFile(archive, bytes);
-  await run("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command",
-    "Expand-Archive -LiteralPath $env:EAC_CUA_ARCHIVE -DestinationPath $env:EAC_CUA_EXTRACT"], {
-    env: { ...process.env, EAC_CUA_ARCHIVE: archive, EAC_CUA_EXTRACT: cache },
-    timeout: 60_000,
-    windowsHide: true,
-  });
+  const { file, args } = browserExtractionCommand(archive, cache);
+  await run(file, args, { timeout: 60_000, windowsHide: true });
+  if (!existsSync(cachedBinary)) {
+    const { stdout } = await run(file, ["-tf", archive], { timeout: 10_000, windowsHide: true });
+    throw new Error(`CUA executable is missing after extraction. Archive: ${stdout.trim().slice(0, 500)}. Extracted: ${(await readdir(cache)).join(", ")}`);
+  }
   return cachedBinary;
 }
 
