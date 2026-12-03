@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+// @vitest-environment-options {"url":"https://desktop.test","settings":{"disableIframePageLoading":true}}
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { DESKTOP_VIEWER_CONNECTION } from "../../../shared/desktop-viewer";

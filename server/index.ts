@@ -4734,7 +4734,7 @@ const remoteWorkspaceRegistry = new WorkspaceRegistry(join(DATA_DIR, "remote-wor
 remoteWorkspaceRegistry.detachMissingBots(new Set(store.bots.map(bot => bot.id)));
 const remoteWorkspaceTerminals = new WorkspaceTerminals();
 const remoteDesktopSessions = new DesktopSessions();
-const ownedNodes = createOwnedNodeRoutes(new NodeEnrollmentStore(join(DATA_DIR, "owned-nodes.json")), () => managedSshEnvironments(DATA_DIR), Date.now, publicUrl);
+const ownedNodes = createOwnedNodeRoutes(new NodeEnrollmentStore(join(DATA_DIR, "owned-nodes.json")), () => managedSshEnvironments(DATA_DIR), Date.now, publicUrl, () => managedPolicy.remoteAccessRefusal());
 const desktopViewer = createDesktopViewer({
   upgrades,
   target: (id) => {
@@ -12912,11 +12912,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
       const refusal = managedPolicy.remoteAccessRefusal();
       if (refusal) return json(res, 403, { error: refusal, code: "managed_policy" });
     }
-    if (path.startsWith("/api/owned-nodes/")) {
-      const refusal = managedPolicy.remoteAccessRefusal();
-      if (refusal) return json(res, 403, { error: refusal, code: "managed_policy" });
-      if (await ownedNodes.publicRoute({ path, method, req, res, readBody, json })) return;
-    }
+    if (await ownedNodes.publicRoute({ path, method, req, res, readBody, json })) return;
     // Public like the loopback listener it stands in for: the state is the credential, checked once.
     if (path === MCP_OAUTH_CALLBACK_PATH) {
       const answer = method === "GET"
