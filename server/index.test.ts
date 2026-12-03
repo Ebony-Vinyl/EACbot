@@ -5783,7 +5783,7 @@ describe("harness HTTP API", () => {
     expect(exported.body.team).not.toHaveProperty("room");
     expect(JSON.stringify(exported.body)).not.toMatch(/Archived|autoApprove|alwaysAllow|modelSelection|threadId/);
     const markdownExport = await api("POST", "/api/teams/export", { name: "Field Team", format: "package" });
-    expect(markdownExport.status).toBe(200);
+    expect(markdownExport.status, JSON.stringify(markdownExport.body)).toBe(200);
     expect(markdownExport.body).toMatchObject({ name: "Field Team", members: visibleNames.length });
     expect(markdownExport.body.markdown).toContain("## Activation");
     expect(markdownExport.body.markdown).toContain("Give this file to your Chief of Staff");
@@ -5918,7 +5918,7 @@ describe("harness HTTP API", () => {
 
   it("installs a complete bot package with a Chief, room, playbook, connector intent, and paused routine", async () => {
     const packageFile = {
-      format: "eacbot.package",
+      format: "openmaus.package",
       version: 1,
       package: {
         id: "signal-desk",
@@ -5992,7 +5992,7 @@ describe("harness HTTP API", () => {
     };
 
     const installed = await api("POST", "/api/teams/import", packageFile);
-    expect(installed.status).toBe(201);
+    expect(installed.status, JSON.stringify(installed.body)).toBe(201);
     expect(installed.body.bots).toHaveLength(2);
     expect(installed.body.groups).toHaveLength(1);
     expect(installed.body.routines).toHaveLength(1);
