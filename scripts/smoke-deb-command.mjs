@@ -29,7 +29,7 @@ const staged = "/root/pending dir/o'brien/EACbot.deb";
 const command = packageInstallCommand("deb", staged);
 console.log(`[smoke-deb-command] command under test:\n    ${command}\n`);
 
-function inContainer(script, { expectFailure = false } = {}) {
+function inContainer(script) {
   try {
     const output = execFileSync(
       RUNTIME,
@@ -42,13 +42,12 @@ function inContainer(script, { expectFailure = false } = {}) {
       ],
       { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 15 * 60 * 1000 },
     );
-    if (expectFailure) fail("the command was expected to fail but succeeded");
     return output;
   } catch (error) {
-    if (expectFailure) return String(error.stdout ?? "") + String(error.stderr ?? "");
-    console.error(String(error.stdout ?? ""));
-    console.error(String(error.stderr ?? ""));
-    throw error;
+    const output = String(error.stdout ?? "").trimEnd().slice(-6000);
+    const errors = String(error.stderr ?? "").trimEnd().slice(-2000);
+    console.error([output, errors].filter(Boolean).join("\n"));
+    fail(`container install exited with ${error.status ?? error.code ?? error.signal ?? "an unknown error"}`);
   }
 }
 
@@ -80,9 +79,7 @@ const checks = [
 
 // Control: on a clean Ubuntu `dpkg -i` resolves none of the dependencies.
 console.log("[smoke-deb-command] control: the `dpkg -i` the app used to run…");
-const control = inContainer([prepare, `dpkg -i "${staged}" || echo "DPKG_FAILED"`].join("\n"), {
-  expectFailure: false,
-});
+const control = inContainer([prepare, `dpkg -i "${staged}" || echo "DPKG_FAILED"`].join("\n"));
 checks.push([
   "`dpkg -i` alone fails where the handed-over command works",
   control.includes("DPKG_FAILED") || /dependency problems|not installed/i.test(control),
