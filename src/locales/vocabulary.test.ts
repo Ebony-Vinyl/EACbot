@@ -10,7 +10,7 @@ import { locales } from "./index";
 
 const RETIRED: ReadonlyArray<readonly [string, RegExp, string]> = [
   ["OMB Cloud", /OMB Cloud/i, "EACbot Cloud"],
-  ["EACbot Cloud", /EACbot Cloud/i, "EACbot Cloud"],
+  ["OpenMaus Cloud", /OpenMaus Cloud/i, "EACbot Cloud"],
   ["EACbot Pro", /EACbot Pro\b/, "EACbot Cloud"],
   // \b before "_" fails, so environment names such as EAC_PUBLIC_IPV4 pass.
   ["OMB", /\bOMB\b/, "EACbot"],
@@ -62,6 +62,11 @@ const ALLOWED: ReadonlyArray<{ file: string; snippet?: string; why: string }> = 
   { file: "server/boat-create-idempotency.ts", snippet: "unnamed Boat", why: "own-key repair: boat.dev's own name for a machine" },
   { file: "server/workspace-backup.ts", snippet: "OMB-WORKSPACE-1", why: "a backup file's format marker" },
   { file: "electron/company-backups.mjs", snippet: "OMB-WORKSPACE-1", why: "a backup file's format marker" },
+  { file: "shared/package-format.ts", snippet: "openmaus.package", why: "a portable package's version-one format marker" },
+  { file: "server/team-manifest.ts", snippet: "openmaus.team", why: "an exported team's version-one format marker" },
+  { file: "src/lib/team-import.ts", snippet: "openmaus.team", why: "an exported team's version-one format marker" },
+  { file: "server/browser-engine-release.ts", snippet: "/OpenMausBot/releases/download/browser-engine-", why: "the pinned Windows vendor executable's download path" },
+  { file: "server/credential-env.ts", snippet: "OPENMAUSBOT_", why: "legacy credential variables must be removed from subprocess environments" },
 ];
 
 function* sources(dir: string): Generator<string> {
@@ -139,7 +144,7 @@ describe("one name per thing", () => {
   });
 
   it("the public docs name EACbot Cloud and the Cloud as the app does", () => {
-    const names = new Set(["OMB Cloud", "EACbot Cloud", "EACbot Pro", "Connect to my Cloud", "your Cloud", "my Cloud"]);
+    const names = new Set(["OMB Cloud", "OpenMaus Cloud", "EACbot Pro", "Connect to my Cloud", "your Cloud", "my Cloud"]);
     const cloudNames = RETIRED.filter(([word]) => names.has(word));
     const pages = (dir: string): string[] => readdirSync(dir).flatMap((name) => {
       const path = join(dir, name);
@@ -189,7 +194,7 @@ describe("one name per thing", () => {
 
   it("the check catches each retired word, and lets own-key Boat and env names through", () => {
     for (const bad of [
-      "Sign in to OMB Cloud", "Sign in to EACbot Cloud", "Get EACbot Pro", "EACbot Pro plans",
+      "Sign in to OMB Cloud", "Sign in to OpenMaus Cloud", "Get EACbot Pro", "EACbot Pro plans",
       "restart OMB", "Cloud box", "Hosted desktop", "Run it in its cloud VM", "Boat cloud runner",
       "Open your Cloud dashboard", "Connect to my Cloud", "Your Cloud is ready", "Let my Cloud use this Mac",
       "Local (this computer)", "Choose Cloud to wake", "Auto, Cloud or Browser", "including one from T3",
