@@ -73,10 +73,7 @@ jobs:
           test "${#deb[@]}" -eq 1
           pnpm smoke:deb-command "${deb[0]}"
       - name: Prove an AppImage update lands on the launched path
-        # Installs the current published release over a copy named after a
-        # version, which is the shape that used to orphan the launcher. Runs
-        # against the real feed, so it also covers the differential download.
-        run: pnpm smoke:linux-update
+        run: pnpm smoke:linux-update --candidate
       - name: Configure Chromium sandbox for the unpacked app
         run: |
           sudo chown root:root release/linux-unpacked/chrome-sandbox
