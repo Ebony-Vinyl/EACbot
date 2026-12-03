@@ -35,4 +35,15 @@ describe("serveStatic", () => {
     expect(get("/rail/more").body).toBe("app");
     expect(get("/assets/rail-1a2b.js").headers["cache-control"]).toBe("public, max-age=31536000, immutable");
   });
+
+  it("allows the desktop viewer in the same-origin app and keeps sign-in out of frames", () => {
+    expect(get("/desktop-viewer").headers).toMatchObject({
+      "content-security-policy": "frame-ancestors 'self'",
+      "x-frame-options": "SAMEORIGIN",
+      "referrer-policy": "no-referrer",
+    });
+    for (const path of ["/", "/pair", "/desktop-viewer/", "/desktop-viewer/extra"]) {
+      expect(get(path).headers).toMatchObject({ "content-security-policy": "frame-ancestors 'none'", "x-frame-options": "DENY" });
+    }
+  });
 });

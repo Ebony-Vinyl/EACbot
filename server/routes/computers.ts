@@ -298,6 +298,7 @@ export function createComputerRoutes(deps: ComputerRouteDeps): RouteHandler {
       if (!auth.scopes.includes("admin")) return json(res, 403, { error: "forbidden" });
       const hostId = m[1];
       const workspaceId = m[2];
+      if (m[3] === "join") deps.desktopSessions?.sweep();
       const independent = deps.workspaceRegistry?.get(workspaceId);
       const aliases = [...vpsAliasesInPlay(cfg, store.bots), ...(deps.managedEnvironments?.() ?? []).map(environment => environmentSshAlias(environment.id))];
       const independentAlias = independent?.hostId === hostId ? aliases.find(alias => stableRemoteId("vps", alias) === hostId) : undefined;
@@ -481,6 +482,7 @@ export function createComputerRoutes(deps: ComputerRouteDeps): RouteHandler {
             if (!lease.owned) return json(res, 409, { error: "computer is already controlled" });
             try {
               await vps.vpsComputerJoin(targetConfig, bot.id, undefined, true);
+              if (res.destroyed) { computerControl.releaseLease(key, leaseId); return; }
               const sessionId = manager.create({
                 ownerId: auth.kind === "loopback" ? "loopback" : auth.session.id,
                 hostId, workspaceId,

@@ -127,3 +127,21 @@ it("rejects a viewer outside the app and releases the returned session", async (
   expect(host.querySelector("iframe")).toBeNull();
   expect(fetcher).toHaveBeenCalledWith(`/api/computers/desktop-sessions/${sessionId}/close`, expect.anything());
 });
+
+it("recovers an interrupted inventory request without opening connection settings", async () => {
+  let reachable = false;
+  const fetcher = vi.fn(async (url: string) => {
+    if (!reachable) throw new TypeError("network interrupted");
+    return json(url.endsWith("/join") ? joined : inventory());
+  });
+  vi.stubGlobal("fetch", fetcher);
+  mount();
+  await vi.waitFor(() => expect(host.querySelector('[role="alert"]')?.textContent).toBe(t("desktopViewer.disconnected")));
+  expect(settings.dispatch).not.toHaveBeenCalled();
+  await act(async () => {
+    reachable = true;
+    window.dispatchEvent(new Event("online"));
+  });
+  await vi.waitFor(() => expect(host.querySelector("iframe")).not.toBeNull());
+  expect(settings.dispatch).not.toHaveBeenCalled();
+});
