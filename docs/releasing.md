@@ -101,6 +101,16 @@ password for CI — revocable, scoped, no 2FA dance):
 base64 -i AuthKey_XXXXXXXX.p8 | pbcopy   # → APPLE_API_KEY_P8_BASE64
 ```
 
+### 3. `WIN_CSC_LINK` and `WIN_CSC_KEY_PASSWORD`
+
+Provide the publisher's Authenticode certificate in the PKCS#12 format supported by
+electron-builder. Store the base64-encoded file in `WIN_CSC_LINK` and its export
+password in `WIN_CSC_KEY_PASSWORD`. The Release workflow checks that both the
+installed executable and the NSIS setup file carry a valid timestamped signature
+from the same certificate. The updater configuration must use the certificate's
+common name. Preserve that name when renewing the certificate.
+[electron-builder v26 signing](https://www.electron.build/v26/docs/features/code-signing/code-signing-win/)
+
 ### Local fallback
 
 The hand-cut path still works when Actions is down or a release needs

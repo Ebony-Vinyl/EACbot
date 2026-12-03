@@ -162,6 +162,11 @@ describe("optional checks and release", () => {
       expect(check({ ...publish, owner: "some-other-account" })).toBe(1);
       expect(check({ ...publish, private: true })).toBe(1);
       expect(check({ ...publish, publisherName: ["Unknown publisher"] }, "--unsigned-windows")).toBe(1);
+      expect(check(publish, "--windows-publisher", "EACbot fixture")).toBe(1);
+      expect(check({ ...publish, publisherName: ["EACbot fixture"] }, "--windows-publisher", "EACbot fixture")).toBe(0);
+      expect(check({ ...publish, publisherName: ["Other publisher"] }, "--windows-publisher", "EACbot fixture")).toBe(1);
+      expect(check({ ...publish, publisherName: ["EACbot fixture"], verifyUpdateCodeSignature: false },
+        "--windows-publisher", "EACbot fixture")).toBe(1);
     } finally {
       rmSync(fixture, { recursive: true, force: true });
     }
@@ -192,11 +197,27 @@ describe("optional checks and release", () => {
   it("builds the Defender-check installer with the release's Windows toolchain", () => {
     const release = workflowFile("release.yml");
     const check = workflowFile("windows-defender-check.yml");
-    const installerSteps = (steps: Step[]) => steps.slice(1, steps.findIndex((step) => step.run === "pnpm package:win") + 1)
+    const installerSteps = (steps: Step[]) => steps.slice(1, steps.findIndex((step) => step.run?.startsWith("pnpm package:win")))
       .map(({ uses, with: inputs, run }) => ({ uses, with: inputs, run }));
-    expect(installerSteps(check.jobs.check.steps).at(-1)?.run).toBe("pnpm package:win");
     expect(installerSteps(check.jobs.check.steps)).toEqual(installerSteps(release.jobs.windows.steps));
     expect(check.jobs.check["runs-on"]).toBe(release.jobs.windows["runs-on"]);
+    expect(check.jobs.check.steps.some((step: Step) => step.run === "pnpm package:win")).toBe(true);
+  });
+
+  it("requires Windows release signing and validates the publisher before uploading", () => {
+    const steps = workflowFile("release.yml").jobs.windows.steps as (Step & { env?: Record<string, string> })[];
+    const build = steps.findIndex((step) => step.run === "pnpm package:win -c.forceCodeSigning=true");
+    const signature = steps.findIndex((step) => step.run?.includes("Get-AuthenticodeSignature"));
+    const upload = steps.findIndex((step) => step.uses?.startsWith("actions/upload-artifact@"));
+    expect(build).toBeGreaterThanOrEqual(0);
+    expect(steps[build].env).toEqual({
+      WIN_CSC_LINK: "${{ secrets.WIN_CSC_LINK }}",
+      WIN_CSC_KEY_PASSWORD: "${{ secrets.WIN_CSC_KEY_PASSWORD }}",
+    });
+    expect(signature).toBeGreaterThan(build);
+    expect(upload).toBeGreaterThan(signature);
+    expect(steps[signature].if).toBeUndefined();
+    expect(steps[signature].run).toContain("--windows-publisher");
   });
 
   it("pins all external workflow actions to full commit SHAs", () => {

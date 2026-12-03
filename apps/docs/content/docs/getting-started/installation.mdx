@@ -12,11 +12,11 @@ Choose your computer below. Each link always downloads the latest published buil
 |---|---|---|
 | macOS Apple silicon | [Download `.dmg`](https://github.com/Ebony-Vinyl/EACbot/releases/latest/download/EACbot.dmg) | Signed and notarized. Drag to Applications. |
 | macOS Intel | [Download `.dmg`](https://github.com/Ebony-Vinyl/EACbot/releases/latest/download/EACbot-intel.dmg) | Signed and notarized. |
-| Windows x64 | [Download installer](https://github.com/Ebony-Vinyl/EACbot/releases/latest/download/EACbot-setup.exe) | Per-user installer; Windows signing is not yet available. |
+| Windows x64 | [Download installer](https://github.com/Ebony-Vinyl/EACbot/releases/latest/download/EACbot-setup.exe) | Per-user installer with Authenticode verification for stable releases. |
 | Ubuntu 24.04 x64 | [Download `.deb`](https://github.com/Ebony-Vinyl/EACbot/releases/latest/download/EACbot-amd64.deb) · [AppImage](https://github.com/Ebony-Vinyl/EACbot/releases/latest/download/EACbot.AppImage) | The `.deb` is recommended; the AppImage is portable. |
 
 <Callout type="warn" title="Windows SmartScreen">
-  The Windows installer is not code-signed yet. Windows may show “Unknown publisher.” Verify that you downloaded it from the official EACbot releases repository before choosing **More info → Run anyway**.
+  If Windows reports “Unknown publisher” for a stable download, check the installer’s **Properties → Digital Signatures** and download a fresh copy from the official EACbot release.
 </Callout>
 
 ## Install an agent CLI

@@ -336,7 +336,7 @@ jobs:
           retention-days: 7
 
   windows:
-    name: Windows x64
+    name: Windows x64 (sign and verify)
     needs: prepare
     if: needs.prepare.outputs.should_release == 'true'
     runs-on: windows-latest
@@ -355,7 +355,27 @@ jobs:
       - name: Clean generated output
         shell: bash
         run: rm -rf dist dist-server release
-      - run: pnpm package:win
+      - name: Build the signed Windows installer
+        env:
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+        run: pnpm package:win -c.forceCodeSigning=true
+      - name: "Gate: valid Authenticode and a matching update publisher"
+        shell: pwsh
+        run: |
+          $version = node -p "require('./package.json').version"
+          $installer = Get-AuthenticodeSignature -LiteralPath "release/EACbot-$version-setup.exe"
+          $application = Get-AuthenticodeSignature -LiteralPath "release/win-unpacked/EACbot.exe"
+          foreach ($signature in @($installer, $application)) {
+            if ($signature.Status -ne 'Valid' -or -not $signature.TimeStamperCertificate) {
+              throw "The signature for $($signature.Path) is invalid or has no timestamp ($($signature.Status))."
+            }
+          }
+          if ($application.SignerCertificate.Thumbprint -ne $installer.SignerCertificate.Thumbprint) {
+            throw "The Windows application and installer must use the same signing certificate."
+          }
+          $publisher = $installer.SignerCertificate.GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false)
+          node scripts/verify-updater-target.mjs release/win-unpacked/resources/app-update.yml --windows-publisher "$publisher"
       - name: "Gate: bundled browser works with an empty home"
         run: node scripts/smoke-browser-bundle.mjs --resources "${{ github.workspace }}/release/win-unpacked/resources"
       - name: "Gate: packaged Windows server discovers its browser"
@@ -378,7 +398,6 @@ jobs:
           [ "$actual" = "$expected" ] || { echo "::error::cloudflared hash is $actual"; exit 1; }
           "$res/cloudflared/cloudflared.exe" version | grep -Fq "cloudflared version 2026.10.3 " || {
             echo "::error::cloudflared has the wrong version"; exit 1; }
-          node scripts/verify-updater-target.mjs "$res/app-update.yml" --unsigned-windows
           HOME="$RUNNER_TEMP/smoke" USERPROFILE="$RUNNER_TEMP/smoke" EAC_PORT=21987 \
             node "$res/server/index.js" > "$RUNNER_TEMP/server.log" 2>&1 &
           pid=$!
