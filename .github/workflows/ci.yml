@@ -60,7 +60,6 @@ jobs:
     timeout-minutes: 60
     env:
       EAC_VITEST_WORKERS: "4"
-      EAC_VITEST_RETRY_LOG: ${{ runner.temp }}/vitest-retries.jsonl
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -71,6 +70,8 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Set the retry log path
+        run: echo "EAC_VITEST_RETRY_LOG=$RUNNER_TEMP/vitest-retries.jsonl" >> "$GITHUB_ENV"
       - name: Prepare Electron before fixture timeouts start
         run: node --input-type=commonjs -e "require('electron')"
       - name: Core server tests

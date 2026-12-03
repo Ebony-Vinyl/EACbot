@@ -248,13 +248,13 @@ Requirements: Docker with Compose, a DNS name pointing at the machine, and
 ports 80/443 open.
 
 ```sh
-git clone https://github.com/milind-soni/EACbot && cd EACbot/deploy
+git clone https://github.com/Ebony-Vinyl/EACbot && cd EACbot/deploy
 cp .env.example .env            # set DOMAIN
 docker compose pull omb && docker compose up -d
 ```
 
 That uses the image CI publishes on every `main` push
-(`ghcr.io/milind-soni/eacbot`, tagged `latest`, `sha-…` and `v…`).
+(`ghcr.io/ebony-vinyl/eacbot`, tagged `latest`, `sha-…` and `v…`).
 To build from your checkout instead: `docker compose up -d --build`.
 
 Then sign the engine CLIs in **inside the container** (their logins live on
@@ -305,7 +305,7 @@ Requirements: Node 24+, pnpm, and at least one agent CLI installed and
 signed in on the server.
 
 ```sh
-git clone https://github.com/milind-soni/EACbot && cd EACbot
+git clone https://github.com/Ebony-Vinyl/EACbot && cd EACbot
 pnpm install
 
 # choose where data lives and start the server

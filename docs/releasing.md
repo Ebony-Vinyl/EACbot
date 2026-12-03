@@ -5,22 +5,14 @@ choose a patch, minor, or custom version. It opens a tiny version-bump PR;
 merging that PR automatically starts **Release** and assembles a draft from the
 exact merge commit. Review and publish the draft when it is ready.
 
-The existing **Actions → Release → Run workflow** button remains available for
-reruns and recovery. It
-builds macOS (arm64 + x64, signed, notarized, stapled), Windows, and Ubuntu
-from a single pinned commit, verifies every artifact the way a user would
-receive it, and assembles the canonical draft in
-[EACbot releases](https://github.com/milind-soni/EACbot/releases).
-The exact same assets are also staged in the public legacy releases repo so
-installed builds from 0.1.46 and earlier can update across the repository
-migration.
-
-Tick **publish** to publish and verify the canonical release first, then make
-the identical legacy updater bridge visible. Leave it unticked to review the
-canonical draft; when you publish that draft in GitHub's UI, the **Sync
-published release** workflow
-verifies and publishes its legacy mirror automatically. Never publish only the
-legacy draft.
+Run **Actions → Release → Run workflow** to build any pinned candidate.
+Select **verify_only** to run CI, the platform builds, and feed verification
+without creating a draft or tag. When the version PR lands on main, the same
+jobs assemble a draft in [Ebony-Vinyl/EACbot releases](https://github.com/Ebony-Vinyl/EACbot/releases).
+Open the draft and record each platform's installation, upgrade, and rollback
+evidence before publishing. **publish** leaves the release visible as latest
+immediately after the automated gates and is intended for an already accepted
+candidate.
 
 发布提交需要通过三项关键检查：静态检查、构建和 Linux 测试。
 **CI passed on the release commit** 在各平台构建期间等待这些检查及 `CI`
@@ -36,30 +28,27 @@ runs still require `package.json`'s version to be bumped on the selected ref.
 A release is rejected if any installer, stable download
 name, updater feed, blockmap, size, or digest is absent or inconsistent.
 
-GitHub generates the release body from pull requests since the previous
-canonical tag. The docs changelog combines published canonical releases with
-the legacy archive into one complete history and caches it for five minutes.
-Configure the optional Vercel hook below to rebuild the docs immediately after
-publication; otherwise the live cache or the next normal docs deployment
-refreshes it.
+A version-specific release body in `docs/releases/v<version>.md` takes priority
+when creating a draft. Other versions use GitHub's generated notes. Reruns keep
+edits to the existing draft. Published stable releases appear in the docs
+changelog after its cache refreshes.
 
-## Updater migration invariant
+## Updater and registry targets
 
-`app-update.yml` is baked into every packaged desktop app. Builds through
-0.1.46 point to `milind-soni/eacbot-releases`; newer builds point to
-`milind-soni/EACbot`. For that reason:
+Every desktop build in this repository embeds the public GitHub feed for
+`Ebony-Vinyl/EACbot` in `app-update.yml`. Package checks compare the generated
+feed with the repository in `package.json`. Stable downloads, feed files,
+blockmaps, and installers are staged together and checked by digest after
+upload. Installations built with an upstream feed need a manual installation
+from this project's download page to move to this feed. Follow the matching
+data backup and upgrade procedure before changing distributions.
 
-1. Every new release is published byte-for-byte to both repositories during
-   the bridge period.
-2. `eacbot-releases` must stay public. Do not delete its final bridge
-   release, feeds, or assets.
-3. README and docs downloads point at the canonical repo, while the legacy
-   mirror exists only for installed updater clients and historical releases.
-
-The npm package is published separately and its versioned `.tgz` is attached
-only to the canonical release. It is not a desktop updater artifact; the
-mirror checks permit that one extra file while still verifying the complete,
-byte-identical desktop asset set.
+The release uses its scoped `GITHUB_TOKEN`. The separate npm workflow packs and
+tests the tarball and attaches it to this release. To also publish to the public
+npm registry, the package owner must authorize the
+`Ebony-Vinyl/EACbot` workflow `npm-package.yml` as a trusted publisher and set
+the repository variable `NPM_PUBLISH_ENABLED=true`. Without that registry
+authorization, install the tarball from the GitHub release.
 
 ## Why the gates exist
 
@@ -91,12 +80,10 @@ version PR; it never approves or merges it.
 
 ### 1. `MAC_CERT_P12_BASE64` + `MAC_CERT_PASSWORD`
 
-The Developer ID Application certificate, exported from the Mac that
-currently signs releases:
+Export the project’s Developer ID Application certificate from its signing Mac.
 
 ```sh
-# Keychain Access → My Certificates → "Developer ID Application: Milind Soni
-# (993D98NH4J)" → right-click → Export… → .p12 with a strong password, then:
+# Keychain Access → My Certificates → Developer ID Application → Export as .p12
 base64 -i DeveloperID.p12 | pbcopy   # → MAC_CERT_P12_BASE64
 # the export password             → MAC_CERT_PASSWORD
 ```
@@ -114,29 +101,12 @@ password for CI — revocable, scoped, no 2FA dance):
 base64 -i AuthKey_XXXXXXXX.p8 | pbcopy   # → APPLE_API_KEY_P8_BASE64
 ```
 
-### 3. `RELEASES_PAT`
-
-A fine-grained personal access token that lets the workflow write to the
-legacy updater mirror: **GitHub → Settings → Developer settings →
-Fine-grained tokens** → repository access: only `eacbot-releases` →
-permissions: **Contents: Read and write**. Set a long expiry and a calendar
-reminder. The canonical release uses the workflow's scoped `GITHUB_TOKEN` and
-does not need a PAT.
-
-### 4. Optional `DOCS_DEPLOY_HOOK_URL`
-
-In Vercel, open the docs project and create a **Deploy Hook** for its production
-branch. Store that private URL as the `DOCS_DEPLOY_HOOK_URL` repository secret.
-Publishing a release then requests a fresh docs deployment so the generated
-changelog appears immediately. Do not put the hook URL in source control.
-
 ### Local fallback
 
 The hand-cut path still works when Actions is down or a release needs
 surgery: `pnpm package:mac`, gate with `codesign --verify --deep --strict`,
 notarize with the local keychain profile (`xcrun notarytool submit …
 --keychain-profile AC_PASSWORD`), staple, re-zip, regenerate blockmaps and
-`node scripts/regenerate-mac-feed.mjs`, upload the identical complete asset set
-to both repositories, publish and verify the canonical release before the
-legacy mirror, and always verify the published bytes against the published feed
-by downloading them back.
+`node scripts/regenerate-mac-feed.mjs`. Verify the whole artifact set from one SHA.
+Upload it to the draft in `Ebony-Vinyl/EACbot`, then download it to compare bytes
+against the feeds before publication.
