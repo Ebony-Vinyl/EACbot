@@ -220,6 +220,18 @@ describe("optional checks and release", () => {
     expect(steps[signature].run).toContain("--windows-publisher");
   });
 
+  it("runs the copied Ubuntu install command before introducing the upgrade fixture", () => {
+    const release = workflowFile("release.yml");
+    const packageLinux = workflowFile("package-linux.yml");
+    for (const job of [release.jobs.linux, packageLinux.jobs.package]) {
+      const commands = (job.steps as Step[]).map((step) => step.run ?? "");
+      const cleanInstall = commands.findIndex((run) => run.includes("pnpm smoke:deb-command") && run.includes("--runner-vm"));
+      const upgrade = commands.findIndex((run) => run.includes("smoke-deb-upgrade.mjs"));
+      expect(cleanInstall).toBeGreaterThanOrEqual(0);
+      expect(upgrade).toBeGreaterThan(cleanInstall);
+    }
+  });
+
   it("pins all external workflow actions to full commit SHAs", () => {
     for (const file of readdirSync(new URL("../.github/workflows", import.meta.url))) {
       const jobs = Object.values(workflowFile(file).jobs) as { steps?: Step[] }[];

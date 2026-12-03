@@ -58,6 +58,11 @@ jobs:
             *) echo "Unexpected /opt mode: $(stat -c '%a' /opt)" >&2; exit 1 ;;
           esac
           test "$(stat -c '%U:%G %a' /opt)" = "root:root 755"
+      - name: Prove the copied command installs on clean Ubuntu
+        run: |
+          deb=(release/*.deb)
+          test "${#deb[@]}" -eq 1
+          pnpm smoke:deb-command "${deb[0]}" --runner-vm
       - name: Reproduce and verify an in-place DEB upgrade
         run: |
           deb=(release/*.deb)
@@ -77,15 +82,6 @@ jobs:
           EAC_KEEP_SMOKE_DIR: "1"
           EAC_SMOKE_INSTALLED_DEB: "1"
         run: pnpm smoke:linux-package
-      - name: Prove the handed-over Ubuntu command installs
-        # The .deb path ends with a command on the user's clipboard, so the
-        # command is the deliverable. Runs it as root on a clean Ubuntu through
-        # a real shell, and checks that the `dpkg -i` it replaced still fails
-        # there — the reason the app must not run that itself.
-        run: |
-          deb=(release/*.deb)
-          test "${#deb[@]}" -eq 1
-          pnpm smoke:deb-command "${deb[0]}"
       - name: Remove the installed upgrade fixture
         if: always()
         run: sudo dpkg --purge eacbot || true
