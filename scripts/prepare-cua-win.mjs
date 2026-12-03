@@ -32,20 +32,22 @@ if (expectedVersion !== release.version) {
   );
 }
 
-async function binaryVersion(candidate) {
-  if (!candidate || !existsSync(candidate)) return null;
-  try {
-    const { stdout } = await run(candidate, ["--version"], { timeout: 5000, windowsHide: true });
-    return stdout.match(/cua-driver\s+([\d.]+)/)?.[1] ?? null;
-  } catch {
-    return null;
-  }
+async function probeBinaryVersion(candidate) {
+  if (!candidate || !existsSync(candidate)) throw new Error(`CUA executable is missing: ${candidate}`);
+  const { stdout, stderr } = await run(candidate, ["--version"], {
+    timeout: 10_000,
+    windowsHide: true,
+    env: { ...process.env, CUA_DRIVER_RS_UPDATE_CHECK: "false", CUA_DRIVER_RS_TELEMETRY_ENABLED: "false" },
+  });
+  const version = `${stdout}\n${stderr}`.match(/^cua-driver (\d+\.\d+\.\d+)\r?$/m)?.[1];
+  if (!version) throw new Error(`Unexpected CUA --version output: ${JSON.stringify((stdout || stderr).slice(0, 200))}`);
+  return version;
 }
 
 async function officialBinary() {
   const cache = join(root, "node_modules", ".cache", "eacbot", `cua-driver-${release.version}-win`);
   const cachedBinary = join(cache, "cua-driver.exe");
-  if ((await binaryVersion(cachedBinary)) === expectedVersion) return cachedBinary;
+  if (await probeBinaryVersion(cachedBinary).catch(() => null) === expectedVersion) return cachedBinary;
 
   await rm(cache, { recursive: true, force: true });
   await mkdir(cache, { recursive: true });
@@ -69,20 +71,11 @@ async function officialBinary() {
     timeout: 60_000,
     windowsHide: true,
   });
-  if ((await binaryVersion(cachedBinary)) !== expectedVersion) {
-    throw new Error(`downloaded CUA Driver does not report version ${expectedVersion}`);
-  }
   return cachedBinary;
 }
 
 let binary;
 if (process.env.CUA_DRIVER_PATH) {
-  const suppliedVersion = await binaryVersion(process.env.CUA_DRIVER_PATH);
-  if (suppliedVersion !== expectedVersion) {
-    throw new Error(
-      `CUA_DRIVER_PATH must point to cua-driver ${expectedVersion}; found ${suppliedVersion ?? "an unreadable binary"}`,
-    );
-  }
   binary = process.env.CUA_DRIVER_PATH;
 } else {
   const nativePackage = join(dependencyRoot, "@trycua", "cua-driver-win32-x64-msvc");
@@ -99,8 +92,9 @@ if (process.env.CUA_DRIVER_PATH) {
   }
 }
 
-if ((await binaryVersion(binary)) !== expectedVersion) {
-  throw new Error(`CUA executable must match SDK ${expectedVersion}`);
+const actualVersion = await probeBinaryVersion(binary);
+if (actualVersion !== expectedVersion) {
+  throw new Error(`CUA executable at ${binary} reports ${actualVersion}; expected SDK version ${expectedVersion}`);
 }
 const details = await stat(binary);
 if (!details.isFile()) {
