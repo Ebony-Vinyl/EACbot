@@ -106,7 +106,10 @@ mac:
       arch: [arm64, x64]
   icon: build/icon.icns
   category: public.app-category.productivity
-  hardenedRuntime: true
+  # Apple silicon requires executable signatures. An ad-hoc signature also
+  # lets electron-builder seal the modified Electron bundle without a certificate.
+  identity: "-"
+  hardenedRuntime: false
   gatekeeperAssess: false
   entitlements: build/entitlements.mac.plist
   entitlementsInherit: build/entitlements.mac.plist
@@ -138,12 +141,10 @@ mac:
     NSAccessibilityUsageDescription: EACbot uses Accessibility when you let a bot control this Mac.
     NSScreenCaptureUsageDescription: EACbot uses Screen Recording so bots can see this Mac before acting.
     NSDownloadsFolderUsageDescription: EACbot looks in Downloads for the file your Grok Bot saved when you move it here.
-  # Notarization runs manually after the build (notarytool + staple),
-  # mirroring the BlueyLite ship_release.sh flow.
   notarize: false
 
 dmg:
-  sign: true
+  sign: false
   # ${arch} is load-bearing: without it the x64 dmg silently overwrites
   # the arm64 one when both arches build (this section overrides both the
   # top-level and mac-level artifactName, so it must carry the arch itself)
@@ -181,9 +182,8 @@ win:
       to: cua-driver-background.exe
     - from: dist-native/cua-win32-x64/cua-sdk
       to: cua-sdk
-  # electron-builder 26.15 derives the update publisher from the certificate
-  # supplied through WIN_CSC_LINK. Keep its common name stable across renewals
-  # so existing clients can authenticate the new installer.
+  # electron-updater 6.8.9 verifies the signature when the installed app
+  # declares a publisher. A build without a certificate has no publisher.
   verifyUpdateCodeSignature: true
 
 nsis:

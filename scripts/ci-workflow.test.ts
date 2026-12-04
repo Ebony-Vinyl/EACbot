@@ -161,12 +161,8 @@ describe("optional checks and release", () => {
       expect(check(publish)).toBe(0);
       expect(check({ ...publish, owner: "some-other-account" })).toBe(1);
       expect(check({ ...publish, private: true })).toBe(1);
+      expect(check(publish, "--unsigned-windows")).toBe(0);
       expect(check({ ...publish, publisherName: ["Unknown publisher"] }, "--unsigned-windows")).toBe(1);
-      expect(check(publish, "--windows-publisher", "EACbot fixture")).toBe(1);
-      expect(check({ ...publish, publisherName: ["EACbot fixture"] }, "--windows-publisher", "EACbot fixture")).toBe(0);
-      expect(check({ ...publish, publisherName: ["Other publisher"] }, "--windows-publisher", "EACbot fixture")).toBe(1);
-      expect(check({ ...publish, publisherName: ["EACbot fixture"], verifyUpdateCodeSignature: false },
-        "--windows-publisher", "EACbot fixture")).toBe(1);
     } finally {
       rmSync(fixture, { recursive: true, force: true });
     }
@@ -204,20 +200,16 @@ describe("optional checks and release", () => {
     expect(check.jobs.check.steps.some((step: Step) => step.run === "pnpm package:win")).toBe(true);
   });
 
-  it("requires Windows release signing and validates the publisher before uploading", () => {
-    const steps = workflowFile("release.yml").jobs.windows.steps as (Step & { env?: Record<string, string> })[];
-    const build = steps.findIndex((step) => step.run === "pnpm package:win -c.forceCodeSigning=true");
-    const signature = steps.findIndex((step) => step.run?.includes("Get-AuthenticodeSignature"));
-    const upload = steps.findIndex((step) => step.uses?.startsWith("actions/upload-artifact@"));
-    expect(build).toBeGreaterThanOrEqual(0);
-    expect(steps[build].env).toEqual({
-      WIN_CSC_LINK: "${{ secrets.WIN_CSC_LINK }}",
-      WIN_CSC_KEY_PASSWORD: "${{ secrets.WIN_CSC_KEY_PASSWORD }}",
-    });
-    expect(signature).toBeGreaterThan(build);
-    expect(upload).toBeGreaterThan(signature);
-    expect(steps[signature].if).toBeUndefined();
-    expect(steps[signature].run).toContain("--windows-publisher");
+  it("builds macOS and Windows installers without signing service credentials", () => {
+    const { mac, windows } = workflowFile("release.yml").jobs;
+    const builder = parse(readFileSync(new URL("../electron-builder.yml", import.meta.url), "utf8"));
+    expect(builder.mac).toMatchObject({ identity: "-", hardenedRuntime: false, notarize: false });
+    expect(builder.dmg.sign).toBe(false);
+    expect(builder.win.verifyUpdateCodeSignature).toBe(true);
+    expect(mac.steps.some((step: Step) => step.run === "pnpm package:mac")).toBe(true);
+    expect(windows.steps.some((step: Step) => step.run === "pnpm package:win")).toBe(true);
+    expect(JSON.stringify([mac, windows])).not.toMatch(/MAC_CERT_|APPLE_API_KEY_|APPLE_API_ISSUER_ID|WIN_CSC_|notarytool|xcrun stapler|Get-AuthenticodeSignature|forceCodeSigning/);
+    expect(windows.steps.some((step: Step) => step.run?.includes("app-update.yml") && step.run.includes("--unsigned-windows"))).toBe(true);
   });
 
   it("runs the copied Ubuntu install command before introducing the upgrade fixture", () => {

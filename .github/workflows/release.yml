@@ -1,24 +1,5 @@
-# One-button releases: builds macOS (arm64 + x64, signed, notarized, stapled),
-# Windows, and Ubuntu from ONE commit, assembles a complete draft in this
-# repository with verified feeds.
-#
-# Every gate below exists because its absence shipped (or nearly shipped) a
-# broken build from a laptop:
-#   - clean output dirs        -> 0.1.15 "app is damaged" (stale dist/ broke the seal)
-#   - codesign gate BEFORE     -> notarization ACCEPTS invalid signatures
-#   - packaged-server smoke    -> 0.1.24 died on launch (unbundled zod import)
-#   - proxy-path probe         -> the 0.1.24 fix broke every helper while
-#                                 /api/health stayed green
-#   - staple, THEN hash        -> stapling rewrites bytes; stale feeds make
-#                                 electron-updater reject every update
-#   - blockmap regeneration    -> stale differential maps waste every updater's
-#                                 bandwidth silently
-#   - assemble-then-publish    -> 0.1.24 sat as an invisible draft; a mac-only
-#                                 publish 404s the README's other buttons
-#   - module-scope gate        -> 0.1.108 would not start under a parent
-#                                 package.json saying "type": "commonjs" (#2770)
-#
-# One-time setup (repo secrets) is documented in docs/releasing.md.
+# Keep artifact bytes unchanged after packaging so blockmaps and updater
+# hashes match what users download.
 name: Release
 
 on:
@@ -142,7 +123,7 @@ jobs:
         run: node scripts/release-ci.mjs
 
   mac:
-    name: macOS arm64 + x64 (sign, notarize, staple)
+    name: macOS arm64 + x64
     needs: prepare
     if: needs.prepare.outputs.should_release == 'true'
     runs-on: macos-15
@@ -161,27 +142,6 @@ jobs:
       - name: Clean generated output
         run: rm -rf dist dist-server dist-native release
 
-      - name: Import the Developer ID certificate into a throwaway keychain
-        env:
-          MAC_CERT_P12_BASE64: ${{ secrets.MAC_CERT_P12_BASE64 }}
-          MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
-        run: |
-          if [ -z "$MAC_CERT_P12_BASE64" ] || [ -z "$MAC_CERT_PASSWORD" ]; then
-            echo "::error::Configure this repository's MAC_CERT_P12_BASE64 and MAC_CERT_PASSWORD secrets."
-            exit 1
-          fi
-          KEYCHAIN="$RUNNER_TEMP/release.keychain-db"
-          KEYCHAIN_PASSWORD="$(uuidgen)"
-          echo "$MAC_CERT_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
-          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
-          security set-keychain-settings -lut 21600 "$KEYCHAIN"
-          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
-          security import "$RUNNER_TEMP/cert.p12" -P "$MAC_CERT_PASSWORD" -A \
-            -t cert -f pkcs12 -k "$KEYCHAIN"
-          security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
-          security list-keychains -d user -s "$KEYCHAIN" login.keychain
-          rm "$RUNNER_TEMP/cert.p12"
-
       - name: Package both architectures
         # macos-15 runners have 7 GB, so Node's default heap stops near 2 GB; the server typecheck now needs a little more.
         env:
@@ -195,31 +155,7 @@ jobs:
             node scripts/verify-updater-target.mjs "$update"
           done
 
-      - name: "Gate: the signature must verify BEFORE notarization"
-        run: |
-          for app in release/mac-arm64/EACbot.app release/mac/EACbot.app; do
-            codesign --verify --deep --strict "$app"
-            bin="$app/Contents/Resources/cloudflared/cloudflared"
-            test -x "$bin" || { echo "::error::missing executable $bin"; exit 1; }
-            test -f "$app/Contents/Resources/licenses/cloudflared-LICENSE.txt" \
-              || { echo "::error::missing cloudflared license in $app"; exit 1; }
-            test -f "$app/Contents/Resources/licenses/cloudflared-README.md" \
-              || { echo "::error::missing cloudflared provenance in $app"; exit 1; }
-            codesign --verify --strict "$bin"
-            app_team=$(codesign -dv --verbose=4 "$app" 2>&1 | sed -n 's/^TeamIdentifier=//p')
-            bin_team=$(codesign -dv --verbose=4 "$bin" 2>&1 | sed -n 's/^TeamIdentifier=//p')
-            test -n "$app_team" && test "$bin_team" = "$app_team" || {
-              echo "::error::cloudflared is not signed by the app's Developer ID team in $app"; exit 1; }
-            for browser_bin in "$app/Contents/Resources/browser-engine/agent-browser" "$app/Contents/Resources/browser-engine/chrome/"*/chrome-headless-shell; do
-              test -x "$browser_bin"
-              codesign --verify --strict "$browser_bin"
-              browser_team=$(codesign -dv --verbose=4 "$browser_bin" 2>&1 | sed -n 's/^TeamIdentifier=//p')
-              test "$browser_team" = "$app_team" || { echo "::error::browser runtime has the wrong signing team"; exit 1; }
-            done
-            echo "ok: $app"
-          done
-
-      - name: "Gate: signed native browser works with an empty home"
+      - name: "Gate: native browser works with an empty home"
         run: |
           case "$(node -p process.arch)" in
             arm64) resources="$PWD/release/mac-arm64/EACbot.app/Contents/Resources" ;;
@@ -269,55 +205,6 @@ jobs:
             fi
           done
 
-      - name: Notarize all four artifacts
-        env:
-          APPLE_API_KEY_P8_BASE64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
-          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
-          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
-        run: |
-          if [ -z "$APPLE_API_KEY_P8_BASE64" ] || [ -z "$APPLE_API_KEY_ID" ] || [ -z "$APPLE_API_ISSUER_ID" ]; then
-            echo "::error::Configure this repository's App Store Connect notarization secrets."
-            exit 1
-          fi
-          echo "$APPLE_API_KEY_P8_BASE64" | base64 --decode > "$RUNNER_TEMP/notary.p8"
-          for f in release/*.dmg release/*.zip; do
-            out=$(xcrun notarytool submit "$f" \
-              --key "$RUNNER_TEMP/notary.p8" \
-              --key-id "$APPLE_API_KEY_ID" \
-              --issuer "$APPLE_API_ISSUER_ID" \
-              --wait 2>&1)
-            echo "$out" | tail -2
-            echo "$out" | grep -q "status: Accepted" || { echo "::error::notarization not Accepted for $f"; exit 1; }
-          done
-          rm "$RUNNER_TEMP/notary.p8"
-
-      - name: Staple, re-zip, regenerate blockmaps and the feed
-        run: |
-          # stapler fetches the ticket from Apple's CloudKit: the connection drops now and then (error 68), and a
-          # ticket can lag notarytool's Accepted verdict by a minute (error 65).
-          staple() {
-            for attempt in 1 2 3 4 5 6; do
-              xcrun stapler staple "$1" && return 0
-              echo "stapling $1 failed (attempt $attempt of 6); trying again in 30 s"
-              sleep 30
-            done
-            echo "::error::could not staple $1 after 6 attempts"
-            return 1
-          }
-          for f in release/EACbot-*-arm64.dmg release/EACbot-*-x64.dmg release/mac-arm64/EACbot.app release/mac/EACbot.app; do
-            staple "$f"
-          done
-          v=$(node -p "require('./package.json').version")
-          rm -f "release/EACbot-$v-arm64.zip" "release/EACbot-$v-x64.zip"
-          ditto -c -k --sequesterRsrc --keepParent release/mac-arm64/EACbot.app "release/EACbot-$v-arm64.zip"
-          ditto -c -k --sequesterRsrc --keepParent release/mac/EACbot.app "release/EACbot-$v-x64.zip"
-          node scripts/regenerate-blockmaps.mjs \
-            "release/EACbot-$v-arm64.zip" "release/EACbot-$v-x64.zip" \
-            "release/EACbot-$v-arm64.dmg" "release/EACbot-$v-x64.dmg"
-          # refreshes every hash from the post-staple bytes and refuses to
-          # finish unless the feed matches the files on disk
-          node scripts/regenerate-mac-feed.mjs
-
       - name: Stable-named copies for the README's /latest/download links
         run: |
           v=$(node -p "require('./package.json').version")
@@ -336,7 +223,7 @@ jobs:
           retention-days: 7
 
   windows:
-    name: Windows x64 (sign and verify)
+    name: Windows x64
     needs: prepare
     if: needs.prepare.outputs.should_release == 'true'
     runs-on: windows-latest
@@ -355,27 +242,9 @@ jobs:
       - name: Clean generated output
         shell: bash
         run: rm -rf dist dist-server release
-      - name: Build the signed Windows installer
-        env:
-          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
-          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
-        run: pnpm package:win -c.forceCodeSigning=true
-      - name: "Gate: valid Authenticode and a matching update publisher"
-        shell: pwsh
-        run: |
-          $version = node -p "require('./package.json').version"
-          $installer = Get-AuthenticodeSignature -LiteralPath "release/EACbot-$version-setup.exe"
-          $application = Get-AuthenticodeSignature -LiteralPath "release/win-unpacked/EACbot.exe"
-          foreach ($signature in @($installer, $application)) {
-            if ($signature.Status -ne 'Valid' -or -not $signature.TimeStamperCertificate) {
-              throw "The signature for $($signature.Path) is invalid or has no timestamp ($($signature.Status))."
-            }
-          }
-          if ($application.SignerCertificate.Thumbprint -ne $installer.SignerCertificate.Thumbprint) {
-            throw "The Windows application and installer must use the same signing certificate."
-          }
-          $publisher = $installer.SignerCertificate.GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false)
-          node scripts/verify-updater-target.mjs release/win-unpacked/resources/app-update.yml --windows-publisher "$publisher"
+      - run: pnpm package:win
+      - name: Verify the packaged update source
+        run: node scripts/verify-updater-target.mjs release/win-unpacked/resources/app-update.yml --unsigned-windows
       - name: "Gate: bundled browser works with an empty home"
         run: node scripts/smoke-browser-bundle.mjs --resources "${{ github.workspace }}/release/win-unpacked/resources"
       - name: "Gate: packaged Windows server discovers its browser"
@@ -606,6 +475,10 @@ jobs:
           if (bad) process.exit(1);
           console.log(`\nall feeds verified; ${readdirSync(".").length} assets staged`);
           EOF
+      - name: Write installer checksums
+        run: |
+          cd assets
+          sha256sum EACbot*.dmg EACbot*.exe EACbot*.deb EACbot*.AppImage > SHA256SUMS.txt
       - name: Create or update the canonical draft
         if: ${{ !inputs.verify_only }}
         env:

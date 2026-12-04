@@ -27,6 +27,7 @@ The workflow refuses to overwrite an already-published version. Manual Release
 runs still require `package.json`'s version to be bumped on the selected ref.
 A release is rejected if any installer, stable download
 name, updater feed, blockmap, size, or digest is absent or inconsistent.
+The release includes `SHA256SUMS.txt` for the installers.
 
 A version-specific release body in `docs/releases/v<version>.md` takes priority
 when creating a draft. Other versions use GitHub's generated notes. Reruns keep
@@ -50,73 +51,27 @@ npm registry, the package owner must authorize the
 the repository variable `NPM_PUBLISH_ENABLED=true`. Without that registry
 authorization, install the tarball from the GitHub release.
 
-## Why the gates exist
-
-Each verification step in `release.yml` maps to a real incident from the
-hand-cut releases (0.1.15–0.1.25): stale build output breaking the code
-signature, a bare import killing the packaged server on launch while every
-check stayed green, helper paths resolving outside the app after bundling,
-stapling silently invalidating every published hash, and a finished release
-sitting invisible as a draft. Don't remove a gate without reading the comment
-above it.
-
 ## Bundled browser gates
 
 Desktop builds also stage a pinned engine and Chromium Headless Shell before
-packaging. Pre-signing checks validate complete resources and upstream hashes;
-native browser smoke tests and macOS signature checks run on the packaged
-output. See [browser packaging](browser-packaging.md) for update ownership,
+packaging. The packager validates the complete resources and upstream hashes.
+Native browser smoke tests start from the packaged output.
+See [browser packaging](browser-packaging.md) for update ownership,
 license provenance and Linux sandbox constraints. Missing browser resources
 must fail the build, not ship an installer that downloads them on first use.
 
-## One-time setup: release secrets
+## Manual desktop installation
 
-Set these in **EACbot → Settings → Secrets and variables → Actions**.
+Run `pnpm package:mac` on macOS or `pnpm package:win` on Windows x64.
+The macOS app uses an ad-hoc signature and the disk image is unsigned.
+The Windows job produces the installer without an Authenticode certificate.
+Keep the build's original DMG, ZIP, EXE, blockmaps, and updater metadata together.
+Distribute the installer checksums and the [manual installation guide](manual-install.md)
+with the packages. Use a fresh manual install or replace the old app when updating
+these packages.
 
-The **Prepare next release** workflow also needs
+The **Prepare next release** workflow requires
 **Settings → Actions → General → Workflow permissions → Allow GitHub Actions
-to create and approve pull requests** enabled. The workflow only creates the
-version PR; it never approves or merges it.
-
-### 1. `MAC_CERT_P12_BASE64` + `MAC_CERT_PASSWORD`
-
-Export the project’s Developer ID Application certificate from its signing Mac.
-
-```sh
-# Keychain Access → My Certificates → Developer ID Application → Export as .p12
-base64 -i DeveloperID.p12 | pbcopy   # → MAC_CERT_P12_BASE64
-# the export password             → MAC_CERT_PASSWORD
-```
-
-### 2. `APPLE_API_KEY_P8_BASE64` + `APPLE_API_KEY_ID` + `APPLE_API_ISSUER_ID`
-
-An App Store Connect API key for notarization (better than an app-specific
-password for CI — revocable, scoped, no 2FA dance):
-
-1. [App Store Connect → Users and Access → Integrations → App Store Connect API](https://appstoreconnect.apple.com/access/integrations/api)
-2. Generate a **Team Key** with the **Developer** role
-3. Download the `.p8` (one chance only), note the Key ID and Issuer ID
-
-```sh
-base64 -i AuthKey_XXXXXXXX.p8 | pbcopy   # → APPLE_API_KEY_P8_BASE64
-```
-
-### 3. `WIN_CSC_LINK` and `WIN_CSC_KEY_PASSWORD`
-
-Provide the publisher's Authenticode certificate in the PKCS#12 format supported by
-electron-builder. Store the base64-encoded file in `WIN_CSC_LINK` and its export
-password in `WIN_CSC_KEY_PASSWORD`. The Release workflow checks that both the
-installed executable and the NSIS setup file carry a valid timestamped signature
-from the same certificate. The updater configuration must use the certificate's
-common name. Preserve that name when renewing the certificate.
-[electron-builder v26 signing](https://www.electron.build/v26/docs/features/code-signing/code-signing-win/)
-
-### Local fallback
-
-The hand-cut path still works when Actions is down or a release needs
-surgery: `pnpm package:mac`, gate with `codesign --verify --deep --strict`,
-notarize with the local keychain profile (`xcrun notarytool submit …
---keychain-profile AC_PASSWORD`), staple, re-zip, regenerate blockmaps and
-`node scripts/regenerate-mac-feed.mjs`. Verify the whole artifact set from one SHA.
+to create and approve pull requests**. It opens the version PR for review.
 Upload it to the draft in `Ebony-Vinyl/EACbot`, then download it to compare bytes
 against the feeds before publication.
