@@ -4,7 +4,13 @@ description: Recover from a stuck download or restart and understand supported u
 icon: RefreshCw
 ---
 
-EACbot checks for updates in the background and offers the download in a card at the bottom of the window. How the download is applied depends on what you installed.
+## Manual updates for 0.2.x
+
+For the published 0.2.x desktop packages, quit EACbot, back up your data, then download the matching installer from [GitHub Releases](https://github.com/Ebony-Vinyl/EACbot/releases/latest). Verify its SHA-256 and install it over the existing copy. In version 0.2.0, selecting **Check for updates** shows a failure banner. The banner also appears after three consecutive background checks fail.
+
+## Builds with an updater feed
+
+When a build's release includes updater files, EACbot can check for updates in the background and offer a download in a card. How the download is applied depends on what you installed.
 
 | Build | What the button does |
 |---|---|
@@ -21,7 +27,7 @@ Reopen EACbot once it finishes to be running the new version.
 
 ## The download keeps spinning
 
-Leave the app open long enough for one complete attempt, then quit and reopen it. A failed differential update should fall back to the full package. If the same release remains stuck, download the current installer from the [official releases page](https://github.com/milind-soni/EACbot/releases/latest) and install it over the existing copy.
+Leave the app open long enough for one complete attempt, then quit and reopen it. A failed differential update should fall back to the full package. If the same release remains stuck, download the current installer from the [official releases page](https://github.com/Ebony-Vinyl/EACbot/releases/latest) and install it over the existing copy.
 
 On macOS, **Preparing update** is a separate step after the download finishes. macOS must stage the update before **Restart to update** becomes available. A completed download does not mean this preparation is finished.
 
