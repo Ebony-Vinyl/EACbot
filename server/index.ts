@@ -7792,8 +7792,8 @@ async function beginTurn(
   const policyRefusal = policyModelRefusal(instance);
   if (policyRefusal) throw Object.assign(new Error(policyRefusal), { status: 409, code: "managed_policy" });
   if (opts?.platformContext) store.patchTask(bot.id, threadId, { platformContext: opts.platformContext });
-  const memorySnapshot = memoryContexts.snapshot(bot.id, task.platformContext, bot.memoryEnabled !== false, threadId);
-  const platformConfined = Boolean(task.platformContext && !memorySnapshot.privateMemory);
+  const platformMemory = task.platformContext ? memoryContexts.snapshot(bot.id, task.platformContext, bot.memoryEnabled !== false, threadId) : undefined;
+  const platformConfined = platformMemory?.privateMemory === false;
   const toolScope = toolScopeForTurn(bot.id);
   guestDrivenTurns.delete(threadId);
   const guestConfined = platformConfined || cloudGuestDriven(threadId) || cloudGuestDrivenHandoff(opts?.coordination?.id) || botApiThread(threadId);
@@ -7865,12 +7865,6 @@ async function beginTurn(
           ...(opts?.relayed ? { relayed: true } : {}),
         });
   }
-  const previousMemoryContext = task.memoryContext;
-  const memoryChanged = previousMemoryContext !== undefined && previousMemoryContext.fingerprint !== memorySnapshot.fingerprint;
-  const memoryContext = previousMemoryContext || task.platformContext
-    ? memoryReplayStart(previousMemoryContext, memorySnapshot, userMessage.id)
-    : { fingerprint: memorySnapshot.fingerprint, startMessageId: "" };
-  store.patchTask(bot.id, threadId, { memoryContext, ...(memoryChanged || task.platformContext && !previousMemoryContext ? { resumeCursors: {}, handedMessages: undefined, appliedCompactionId: undefined } : {}) });
   const personLine = !opts?.coordination && !opts?.cardContinuation && !opts?.automationSource && !opts?.compactOnly
     && !opts?.computerSelectionContinuation && !opts?.editedMessageId && !commsDepth && !opts?.peerAsk && !userMessage.peerAsk; if (personLine) cloudConnections.personTurn(bot, threadId);
   if (personLine && !userMessage.relayed && (coordinator.answer(threadId, text) || signInSettle.answerInChat(bot.id, threadId, text))) {
@@ -7925,6 +7919,13 @@ async function beginTurn(
         ? previousRequest.gmailDrafts ?? new Set<string>() : new Set<string>(),
     generations: requestGenerations, turnId: null, ...(opts?.automationSource ? { automation: opts.automationSource } : {}), origin: requestOrigin, ...(personLine || (continued && previousRequest?.personLine) ? { personLine: true as const } : {}),
     kind: directTurnKind({ ...opts, peerAsk: opts?.peerAsk ?? userMessage.peerAsk }) });
+  const memorySnapshot = platformMemory ?? memoryContexts.snapshot(bot.id, undefined, bot.memoryEnabled !== false, threadId);
+  const previousMemoryContext = task.memoryContext;
+  const memoryChanged = previousMemoryContext !== undefined && previousMemoryContext.fingerprint !== memorySnapshot.fingerprint;
+  const memoryContext = previousMemoryContext || task.platformContext
+    ? memoryReplayStart(previousMemoryContext, memorySnapshot, userMessage.id)
+    : { fingerprint: memorySnapshot.fingerprint, startMessageId: "" };
+  store.patchTask(bot.id, threadId, { memoryContext, ...(memoryChanged || task.platformContext && !previousMemoryContext ? { resumeCursors: {}, handedMessages: undefined, appliedCompactionId: undefined } : {}) });
   const notesRefused = CLOUD_PERSONAL && cloudHomeLendingRefusal(cloudLendingTurn({ botId, threadId, generation: dispatchClaimId })) !== null;
   if (notesRefused) noteForeignTurn(botId, threadId, dispatchClaimId);
   // An unknown control-plane wake must never acquire authority by guessing the latest user as its origin.
