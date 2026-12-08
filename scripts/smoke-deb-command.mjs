@@ -1,12 +1,5 @@
-// Proves the install line the app puts on the clipboard (it never installs the
-// .deb itself) works as pasted, quoting included, as root on a clean Ubuntu,
-// and that a bare `dpkg -i` does not.
-//
-//   node scripts/smoke-deb-command.mjs <path-to-deb>
-//
-// Needs a container runtime.
-import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { accessSync, constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import path from "node:path";
 
 import { packageInstallCommand } from "../electron/package-install-command.mjs";
@@ -22,6 +15,44 @@ function fail(message) {
 
 const deb = path.resolve(process.argv[2] ?? "");
 if (!deb.endsWith(".deb") || !existsSync(deb)) fail("pass the path to a .deb");
+const installedVersion = () => execFileSync("dpkg-query", ["-W", "-f=${Version} ${db:Status-Abbrev}", "eacbot"], { encoding: "utf8" }).trim();
+
+function installOnHostedRunner() {
+  const runnerTemp = process.env.RUNNER_TEMP;
+  if (process.platform !== "linux" || process.env.RUNNER_ENVIRONMENT !== "github-hosted" ||
+      process.env.GITHUB_ACTIONS !== "true" || !runnerTemp || !path.isAbsolute(runnerTemp)) {
+    fail("--runner-vm requires a disposable GitHub-hosted Ubuntu runner");
+  }
+  const preinstalled = spawnSync("dpkg-query", ["-W", "eacbot"], { stdio: "ignore" });
+  if (preinstalled.status !== 1 || existsSync("/opt/EACbot")) {
+    fail("the hosted runner must start without an EACbot package or application directory");
+  }
+  const version = execFileSync("dpkg-deb", ["-f", deb, "Version"], { encoding: "utf8" }).trim();
+  const temporary = mkdtempSync(path.join(runnerTemp, "eac-deb-install-"));
+  const pending = path.join(temporary, "pending dir");
+  const staged = path.join(pending, "o'brien.deb");
+  try {
+    mkdirSync(pending);
+    copyFileSync(deb, staged);
+    execFileSync("/bin/sh", ["-ec", packageInstallCommand("deb", staged)], { stdio: "inherit" });
+    if (installedVersion() !== `${version} ii`) {
+      throw new Error(`copied command did not configure EACbot ${version}`);
+    }
+    accessSync("/opt/EACbot/eacbot", constants.X_OK);
+    console.log(`[smoke-deb-command] OK — ${version} installed by the command the app copies on Ubuntu`);
+  } finally {
+    try {
+      execFileSync("sudo", ["-n", "dpkg", "--purge", "eacbot"], { stdio: "inherit" });
+    } finally {
+      rmSync(temporary, { recursive: true, force: true });
+    }
+  }
+}
+
+if (process.argv.includes("--runner-vm")) {
+  installOnHostedRunner();
+  process.exit(0);
+}
 
 // Inside the container the package sits at a path with a space and an
 // apostrophe, so the quoting the app emits is exercised, not assumed.
@@ -29,7 +60,7 @@ const staged = "/root/pending dir/o'brien/EACbot.deb";
 const command = packageInstallCommand("deb", staged);
 console.log(`[smoke-deb-command] command under test:\n    ${command}\n`);
 
-function inContainer(script, { expectFailure = false } = {}) {
+function inContainer(script) {
   try {
     const output = execFileSync(
       RUNTIME,
@@ -42,13 +73,12 @@ function inContainer(script, { expectFailure = false } = {}) {
       ],
       { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 15 * 60 * 1000 },
     );
-    if (expectFailure) fail("the command was expected to fail but succeeded");
     return output;
   } catch (error) {
-    if (expectFailure) return String(error.stdout ?? "") + String(error.stderr ?? "");
-    console.error(String(error.stdout ?? ""));
-    console.error(String(error.stderr ?? ""));
-    throw error;
+    const output = String(error.stdout ?? "").trimEnd().slice(-6000);
+    const errors = String(error.stderr ?? "").trimEnd().slice(-2000);
+    console.error([output, errors].filter(Boolean).join("\n"));
+    fail(`container install exited with ${error.status ?? error.code ?? error.signal ?? "an unknown error"}`);
   }
 }
 
@@ -80,9 +110,7 @@ const checks = [
 
 // Control: on a clean Ubuntu `dpkg -i` resolves none of the dependencies.
 console.log("[smoke-deb-command] control: the `dpkg -i` the app used to run…");
-const control = inContainer([prepare, `dpkg -i "${staged}" || echo "DPKG_FAILED"`].join("\n"), {
-  expectFailure: false,
-});
+const control = inContainer([prepare, `dpkg -i "${staged}" || echo "DPKG_FAILED"`].join("\n"));
 checks.push([
   "`dpkg -i` alone fails where the handed-over command works",
   control.includes("DPKG_FAILED") || /dependency problems|not installed/i.test(control),

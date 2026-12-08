@@ -439,11 +439,18 @@ jobs:
             *) echo "Unexpected /opt mode: $(stat -c '%a' /opt)" >&2; exit 1 ;;
           esac
           test "$(stat -c '%U:%G %a' /opt)" = "root:root 755"
+      - name: Prove the copied command installs on clean Ubuntu
+        run: |
+          deb=(release/*.deb)
+          test "${#deb[@]}" -eq 1
+          pnpm smoke:deb-command "${deb[0]}" --runner-vm
       - name: Reproduce and verify an in-place DEB upgrade
         run: |
           deb=(release/*.deb)
           test "${#deb[@]}" -eq 1
           sudo --preserve-env=CI,RUNNER_TEMP node scripts/smoke-deb-upgrade.mjs "${deb[0]}"
+      - name: Prove the candidate AppImage update preserves the launch path
+        run: pnpm smoke:linux-update --candidate
       - name: Configure Chromium sandbox for the unpacked app
         run: |
           sudo chown root:root release/linux-unpacked/chrome-sandbox

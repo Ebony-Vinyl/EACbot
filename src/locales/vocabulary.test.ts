@@ -63,6 +63,7 @@ const ALLOWED: ReadonlyArray<{ file: string; snippet?: string; literals?: readon
   { file: "shared/package-format.ts", literals: ["openmaus.package"], why: "a portable package's version-one format marker" },
   { file: "server/team-manifest.ts", literals: ["openmaus.team"], why: "an exported team's version-one format marker" },
   { file: "src/lib/team-import.ts", literals: ["openmaus.team"], why: "an exported team's version-one format marker" },
+  { file: "server/browser-engine-release.ts", literals: ["https://github.com/milind-soni/OpenMausBot/releases/download/browser-engine-v0.36.0-omb.1/agent-browser-win32-x64-0.36.0-omb.1.exe"], why: "the pinned Windows vendor executable URL" },
   { file: "server/credential-env.ts", literals: ["OPENMAUSBOT_TOKEN", "OPENMAUSBOT_COMPANY_API_KEY", "OPENMAUSBOT_CHATGPT_TOKEN", "OPENMAUSBOT_"], why: "private names removed from subprocess environments" },
 ];
 
