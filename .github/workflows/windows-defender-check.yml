@@ -31,6 +31,8 @@ jobs:
         shell: bash
         run: rm -rf dist dist-server release
       - run: pnpm package:win
+      - name: Verify the packaged update source
+        run: node scripts/verify-updater-target.mjs release/win-unpacked/resources/app-update.yml --unsigned-windows
       - name: Install it like a download and watch Windows Security
         timeout-minutes: 45
         shell: bash

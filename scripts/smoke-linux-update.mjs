@@ -1,16 +1,19 @@
-// End-to-end proof that an AppImage update from the real release feed lands on
+// End-to-end proof that an AppImage update lands on
 // the path the user launches, using the shipped bundle. Runs under Electron
 // (electron-updater needs its net stack):
 //   xvfb-run -a pnpm exec electron scripts/smoke-linux-update.mjs
 import { createHash } from "node:crypto";
+import { createServer } from "node:http";
 import {
   copyFileSync,
+  createReadStream,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { createRequire } from "node:module";
@@ -23,6 +26,7 @@ const { app } = require("electron");
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const releaseDir = path.join(root, "release");
+const localCandidate = process.argv.includes("--candidate");
 
 // Older than any release, so the published feed is always an upgrade.
 const PRETEND_VERSION = "0.0.1";
@@ -48,6 +52,31 @@ function onlyAppImage() {
   return path.join(releaseDir, matches[0]);
 }
 
+async function serveCandidate(packaged) {
+  const files = new Map([
+    ["/latest-linux.yml", path.join(releaseDir, "latest-linux.yml")],
+    [`/${path.basename(packaged)}`, packaged],
+  ]);
+  const sizes = new Map([...files].map(([url, file]) => [url, statSync(file).size]));
+  const server = createServer((request, response) => {
+    const url = new URL(request.url, "http://127.0.0.1").pathname;
+    const file = files.get(url);
+    if (!file || (request.method !== "GET" && request.method !== "HEAD")) {
+      response.writeHead(404).end();
+      return;
+    }
+    response.writeHead(200, { "content-length": sizes.get(url) });
+    if (request.method === "HEAD") response.end();
+    else createReadStream(file).pipe(response);
+  });
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  server.unref();
+  return `http://127.0.0.1:${server.address().port}`;
+}
+
 async function main() {
   const packaged = onlyAppImage();
   const workspace = mkdtempSync(path.join(tmpdir(), "omb-update-smoke-"));
@@ -58,7 +87,8 @@ async function main() {
 
   // The bug shape: a version in the filename, and a launcher pinned to it.
   const launched = path.join(installDir, "EACbot-0.0.1-x86_64.AppImage");
-  copyFileSync(packaged, launched);
+  if (localCandidate) writeFileSync(launched, "Synthetic older AppImage", { mode: 0o755 });
+  else copyFileSync(packaged, launched);
   const desktopEntry = path.join(applications, "com.eacbot.app.desktop");
   writeFileSync(
     desktopEntry,
@@ -79,7 +109,12 @@ async function main() {
   const { AppImageUpdater } = require(bundle);
 
   const updateConfig = path.join(workspace, "app-update.yml");
-  copyFileSync(path.join(root, "release/linux-unpacked/resources/app-update.yml"), updateConfig);
+  if (localCandidate) {
+    const url = await serveCandidate(packaged);
+    writeFileSync(updateConfig, `provider: generic\nurl: ${url}\n`);
+  } else {
+    copyFileSync(path.join(root, "release/linux-unpacked/resources/app-update.yml"), updateConfig);
+  }
 
   // The constructor parses the current version once, so this has to be in
   // place before the updater exists. Without it the comparison runs against
@@ -90,13 +125,14 @@ async function main() {
   updater.updateConfigPath = updateConfig;
   updater.forceDevUpdateConfig = true;
   updater.autoDownload = false;
+  updater.disableDifferentialDownload = localCandidate;
   updater.logger = { info: log, warn: log, error: log, debug: () => {} };
 
   function log(...values) {
     console.log("   ", ...values.map(String));
   }
 
-  console.log("[smoke-linux-update] checking the real release feed…");
+  console.log(`[smoke-linux-update] checking the ${localCandidate ? "candidate" : "published"} feed…`);
   const result = await updater.checkForUpdates();
   if (!result?.updateInfo?.version) throw new Error("the feed returned no update");
   // A feed response alone is not an offer: a version comparison that decided
@@ -138,7 +174,7 @@ async function main() {
       "the launcher still points at a real file",
       execTarget === launched && existsSync(launched),
     ],
-    ["the file now holds the published build", sha512(launched) === expected.sha512],
+    ["the file now holds the offered build", sha512(launched) === expected.sha512 && (!localCandidate || sha512(packaged) === expected.sha512)],
     ["the relaunch uses the launched path", relaunched === launched],
   ];
 

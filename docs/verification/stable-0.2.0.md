@@ -43,7 +43,7 @@ node --experimental-strip-types scripts/verify-plugin-turn.mjs --host-context
 | 更新源 | 根包、桌面更新配置、各平台校验和下载页统一使用 `Ebony-Vinyl/EACbot`。从上游更新源迁移时手动安装本项目发布包，保留源程序和升级前备份。归档候选 `app-update.yml` 和下载摘要。 |
 | macOS arm64 / x64 | 在各自干净系统检查 DMG、ZIP、blockmap 和 `latest-mac.yml`。校验 Developer ID 和嵌套组件签名、公证、stapling 与最终分发包摘要，再做干净安装和完整升级/回退。 |
 | Windows x64 | 当前流程按无签名 NSIS 验证 `app-update.yml` 不带 `publisherName`。记录实际签名状态与安装结果。若另选签名策略，先验证发布者和旧版升级兼容性。核对 EXE、blockmap 和 `latest.yml`。 |
-| Ubuntu x64 | 在干净系统实际安装 DEB、启动 AppImage，核对架构、依赖、SHA256SUMS 与更新元数据，完成相同数据集的升级和回退。 |
+| Ubuntu x64 | 在干净系统实际安装 DEB、启动 AppImage，核对架构、依赖、SHA256SUMS 与更新元数据。GitHub 托管 Ubuntu runner 用 `pnpm smoke:deb-command <候选.deb> --runner-vm` 实际执行剪贴板安装命令并校验 dpkg 状态，AppArmor 保持启用。发布前用候选包和本地更新源复现覆盖安装，正式发布后另验公开源。完整升级和回退保留同一数据集的前后对照。 |
 | 草稿及正式发布 | 使用 Release 的 `verify_only` 先校验候选 SHA 的完整产物。再以草稿比对安装包、摘要、feed 和 blockmap。npm 的版本化 tarball 独立校验。发布后从用户入口读回 `releases/latest`、下载文件和实际更新结果。 |
 
 各平台保存干净安装、升级、回退三次的版本、截图、日志以及同一份合成数据的前后对照。流程与资产清单见[发布指南](../releasing.md)。云电脑的五项外部设备验收按[真机操作手册](owned-cloud-computers.md)逐项回填。
