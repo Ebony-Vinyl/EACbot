@@ -6,7 +6,13 @@ import { environmentSshAlias } from "../remote-hosts/ssh-config.ts";
 import { ownedHostAsset } from "../remote-hosts/assets.ts";
 import { PASS, type RouteContext, type RouteHandler } from "./table.ts";
 
-export function createOwnedNodeRoutes(store: NodeEnrollmentStore, environments: () => EnvironmentRecord[], now = Date.now, publicUrl: () => string | null = () => null) {
+export function createOwnedNodeRoutes(
+  store: NodeEnrollmentStore,
+  environments: () => EnvironmentRecord[],
+  now = Date.now,
+  publicUrl: () => string | null = () => null,
+  remoteAccessRefusal: () => string | undefined = () => undefined,
+) {
   const heartbeats = new Map<string, { at: number; architecture: string; dockerAccessible: boolean }>();
   const attempts = new Map<string, { expires: number; count: number }>();
   const identity = (hostId: string) => {
@@ -41,6 +47,12 @@ export function createOwnedNodeRoutes(store: NodeEnrollmentStore, environments: 
     return json(res, 405, { error: "method not allowed" });
   };
   const publicRoute = async ({ path, method, req, res, readBody, json }: Omit<RouteContext, "auth" | "url">): Promise<boolean> => {
+    if (!path.startsWith("/api/owned-nodes/")) return false;
+    const refusal = remoteAccessRefusal();
+    if (refusal) {
+      json(res, 403, { error: refusal, code: "managed_policy" });
+      return true;
+    }
     const heartbeatPath = path.match(/^\/api\/owned-nodes\/([a-f0-9-]{36})\/heartbeat$/);
     if (path !== "/api/owned-nodes/enroll" && !heartbeatPath) return false;
     res.setHeader("cache-control", "no-store");

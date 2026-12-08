@@ -253,7 +253,7 @@ export function createBotPackageExport(input: {
     };
   }
   return parseBotPackage({
-    format: "eacbot.package",
+    format: PACKAGE_FORMAT,
     version: 1,
     package: definition,
   });
