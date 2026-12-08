@@ -4,7 +4,7 @@ export const docsContentRoute = '/llms.mdx/docs';
 export const appName = 'EACbot Docs';
 
 export const gitConfig = {
-  user: 'milind-soni',
+  user: 'Ebony-Vinyl',
   repo: 'EACbot',
   branch: 'main',
 };

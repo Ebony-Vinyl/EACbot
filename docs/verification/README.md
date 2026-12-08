@@ -219,7 +219,7 @@ host enrollment and revocation, independent workspaces, Bot bindings, persistent
 storage, migration recovery, files, terminals and desktop control. Each record
 distinguishes injected runners, synthetic UI endpoints and real-server evidence.
 The [0.2.0 candidate checklist](stable-0.2.0.md) covers package versions, release notes,
-platform installation, upgrade and rollback, and the updater repositories.
+platform installation, upgrade and rollback, and the updater feed.
 
 The [bot settings fixture](bot-settings.md) checks profile saves, standing
 instructions, history restore, skill/memory refresh, and stale-response isolation.

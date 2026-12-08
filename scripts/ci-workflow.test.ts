@@ -1,5 +1,7 @@
 import { spawnSync } from "node:child_process";
-import { globSync, readFileSync, readdirSync } from "node:fs";
+import { globSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
@@ -128,6 +130,21 @@ describe("optional checks and release", () => {
     expect(workflowFile(file).on).toEqual({ workflow_dispatch: null, push: { tags: ["v*"] } });
   });
 
+  it("requires opt-in for npm publication and attaches the tarball independently", () => {
+    const npm = workflowFile("npm-package.yml").jobs;
+    expect(npm["publish-npm"].needs).toBe("pack-and-prove");
+    expect(npm["publish-npm"].if).toBe("startsWith(github.ref, 'refs/tags/v') && vars.NPM_PUBLISH_ENABLED == 'true'");
+    const release = npm["update-github-release"];
+    expect(release.needs).toEqual(["pack-and-prove", "publish-npm"]);
+    expect(release.if).toBe("${{ !cancelled() && startsWith(github.ref, 'refs/tags/v') && needs.pack-and-prove.result == 'success' }}");
+    const steps: Step[] = release.steps;
+    const note = steps.find((step) => step.run?.includes("gh release edit"));
+    const attach = steps.find((step) => step.run?.includes("gh release upload"));
+    expect(note?.if).toBe("needs.publish-npm.result == 'success'");
+    expect(attach).toBeDefined();
+    expect(attach?.if).toBeUndefined();
+  });
+
   it("requires broker tests and a main-branch manual run before deployment", () => {
     const deploy = workflowFile("deploy-composio-broker.yml").jobs.deploy;
     expect(deploy.if).toBe("github.ref == 'refs/heads/main'");
@@ -140,6 +157,53 @@ describe("optional checks and release", () => {
       expect(commands.indexOf(command)).toBeGreaterThan(-1);
       expect(commands.indexOf(command)).toBeLessThan(publish);
     }
+  });
+
+  it("sets the runner-specific retry log from a step", () => {
+    expect(workflow.jobs.tests.env).not.toHaveProperty("EAC_VITEST_RETRY_LOG");
+    expect(workflow.jobs.tests.steps.map((step: Step) => step.run)).toContain(
+      'echo "EAC_VITEST_RETRY_LOG=$RUNNER_TEMP/vitest-retries.jsonl" >> "$GITHUB_ENV"',
+    );
+  });
+
+  it("verifies desktop feeds against this repository and can stop before creating a release", () => {
+    const app = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+    const builder = parse(readFileSync(new URL("../electron-builder.yml", import.meta.url), "utf8"));
+    const release = workflowFile("release.yml");
+    const publish = { provider: "github", owner: "Ebony-Vinyl", repo: "EACbot" };
+    expect(app.homepage).toBe("https://github.com/Ebony-Vinyl/EACbot");
+    expect(app.repository.url).toBe(app.homepage + ".git");
+    expect(builder.publish).toEqual([publish]);
+    expect(release.on.workflow_dispatch.inputs.verify_only.type).toBe("boolean");
+    expect(release.jobs.mac.steps.some((step: Step) => step.run?.includes("verify-updater-target.mjs"))).toBe(true);
+    expect(release.jobs.windows.steps.some((step: Step) => step.run?.includes("verify-updater-target.mjs"))).toBe(true);
+    expect(release.jobs.linux.steps.some((step: Step) => step.run?.includes("verify-updater-target.mjs"))).toBe(true);
+    expect(release.jobs.assemble.steps.filter((step: Step) => step.run?.includes("gh release ") || step.run?.includes('["release", "view"'))
+      .every((step: Step) => step.if?.includes("!inputs.verify_only"))).toBe(true);
+
+    const fixture = mkdtempSync(join(tmpdir(), "eac-updater-"));
+    try {
+      const file = join(fixture, "app-update.yml");
+      const script = fileURLToPath(new URL("./verify-updater-target.mjs", import.meta.url));
+      const check = (feed: object, ...args: string[]) => {
+        writeFileSync(file, JSON.stringify(feed));
+        return spawnSync(process.execPath, [script, file, ...args], { encoding: "utf8", timeout: 5_000 }).status;
+      };
+      expect(check(publish)).toBe(0);
+      expect(check({ ...publish, owner: "some-other-account" })).toBe(1);
+      expect(check({ ...publish, private: true })).toBe(1);
+      expect(check({ ...publish, publisherName: ["Unknown publisher"] }, "--unsigned-windows")).toBe(1);
+    } finally {
+      rmSync(fixture, { recursive: true, force: true });
+    }
+  });
+
+  it("promotes the preview without skipping 0.2.0 or accepting the same stable version", () => {
+    const script = fileURLToPath(new URL("./next-release-version.mjs", import.meta.url));
+    const next = (from: string, to: string) => spawnSync(process.execPath, [script, from, "custom", to], { encoding: "utf8", timeout: 5_000 });
+    expect(next("0.2.0-preview.1", "0.2.0").stdout.trim()).toBe("0.2.0");
+    expect(next("0.2.0", "0.2.0").status).toBe(1);
+    expect(next("0.2.0", "0.2.1-preview.1").status).toBe(1);
   });
 
   it("waits for passing critical checks before assembling a release", () => {
