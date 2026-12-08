@@ -17,10 +17,11 @@ export function verifyUpdaterTarget(path, { unsignedWindows = false } = {}) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const [path, platform] = process.argv.slice(2);
-  if (!path || (platform && platform !== "--unsigned-windows")) {
+  const [path, flag, ...rest] = process.argv.slice(2);
+  const unsignedWindows = flag === "--unsigned-windows";
+  if (!path || rest.length || (flag && !unsignedWindows)) {
     throw new Error("Usage: node scripts/verify-updater-target.mjs <app-update.yml> [--unsigned-windows]");
   }
-  verifyUpdaterTarget(path, { unsignedWindows: platform === "--unsigned-windows" });
+  verifyUpdaterTarget(path, { unsignedWindows });
   console.log(`Verified updater target ${target}: ${path}`);
 }
