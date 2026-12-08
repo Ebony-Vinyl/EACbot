@@ -54,12 +54,11 @@ const SCANNED = ["src", "server", "electron", "shared"];
 const SKIPPED_DIRS = new Set(["node_modules", "resources", "testing", "dist"]);
 const isSource = (name: string) => /\.(?:ts|tsx|mjs|cjs|js)$/.test(name) && !/\.test\.|\.node-test\.|\.d\.ts$/.test(name);
 
-/** No snippet keeps the word file-wide; otherwise only literals containing the snippet. */
-const ALLOWED: ReadonlyArray<{ file: string; snippet?: string; literals?: readonly string[]; why: string }> = [
-  { file: "shared/credential-request.ts", snippet: "when Boat is selected", why: "the card that asks for a person's own Boat key" },
-  { file: "server/boat-create-idempotency.ts", snippet: "unnamed Boat", why: "own-key repair: boat.dev's own name for a machine" },
-  { file: "server/workspace-backup.ts", snippet: "OMB-WORKSPACE-1", why: "a backup file's format marker" },
-  { file: "electron/company-backups.mjs", snippet: "OMB-WORKSPACE-1", why: "a backup file's format marker" },
+const ALLOWED: ReadonlyArray<{ file: string; literals: readonly string[]; why: string }> = [
+  { file: "shared/credential-request.ts", literals: ["Gives bots an isolated cloud computer when Boat is selected."], why: "the card that asks for a person's own Boat key" },
+  { file: "server/boat-create-idempotency.ts", literals: ["Check boat.dev for an unnamed Boat before repairing EACbot's local state."], why: "own-key repair: boat.dev's own name for a machine" },
+  { file: "server/workspace-backup.ts", literals: ["OMB-WORKSPACE-1\n"], why: "a backup file's format marker" },
+  { file: "electron/company-backups.mjs", literals: ["OMB-WORKSPACE-1\n"], why: "a backup file's format marker" },
   { file: "shared/package-format.ts", literals: ["openmaus.package"], why: "a portable package's version-one format marker" },
   { file: "server/team-manifest.ts", literals: ["openmaus.team"], why: "an exported team's version-one format marker" },
   { file: "src/lib/team-import.ts", literals: ["openmaus.team"], why: "an exported team's version-one format marker" },
@@ -105,9 +104,7 @@ function hardcodedFindings(): Array<{ file: string; line: number; text: string; 
 }
 
 const allows = (entry: (typeof ALLOWED)[number], finding: { file: string; text: string }) =>
-  entry.file === finding.file &&
-  (entry.snippet === undefined || finding.text.includes(entry.snippet)) &&
-  (entry.literals === undefined || entry.literals.includes(finding.text));
+  entry.file === finding.file && entry.literals.includes(finding.text);
 
 describe("one name per thing", () => {
   it("English copy uses EACbot Cloud, the Cloud, Cloud desktop, This computer and Plan page", () => {
@@ -136,8 +133,9 @@ describe("one name per thing", () => {
       .filter((finding) => !ALLOWED.some((entry) => allows(entry, finding)))
       .flatMap(({ file, line, text, what }) => what.map((one) => `${file}:${line}: ${one}: ${JSON.stringify(text.trim().slice(0, 120))}`));
     expect(offending).toEqual([]);
-    const stale = ALLOWED.filter((entry) => !findings.some((finding) => allows(entry, finding)))
-      .map((entry) => `${entry.file}${entry.snippet ? ` (${entry.snippet})` : ""}`);
+    const stale = ALLOWED.flatMap(({ file, literals }) => literals
+      .filter((literal) => !findings.some((finding) => finding.file === file && finding.text === literal))
+      .map((literal) => `${file}: ${JSON.stringify(literal)}`));
     expect(stale).toEqual([]);
     const staleKeys = Object.keys(EN_ALLOWED).filter((key) => !Object.hasOwn(en, key) || retiredIn((en as Record<string, string>)[key]!, /\bboats?\b/i).length === 0);
     expect(staleKeys).toEqual([]);
