@@ -44,7 +44,7 @@ pnpm test:electron
 - `Windows Defender check`、`shared-terminal-smoke`：Windows 专项验证。
 - `Deploy Composio broker`：仅允许 main 分支，先检查和测试，再使用现有 Cloudflare secret 部署；没有 token 时提示并跳过。
 
-Docker 和 npm 工作流保留手动运行及 `v*` tag 触发，移除普通 PR 和 main push 的额外构建。Connector 发布同样保留 tag 和手动触发。各平台手动打包入口、版本发布、发布镜像同步和 enterprise CLA 流程保留。
+Docker 和 npm 工作流保留手动运行及 `v*` tag 触发，移除普通 PR 和 main push 的额外构建。Connector 发布同样保留 tag 和手动触发。各平台手动打包入口、版本发布和 enterprise CLA 流程保留。桌面发布只上传至当前仓库。
 
 FOSS、relay、control-plane、浏览器身份、UI 和打包等独立旁路任务不再由日常 CI 自动调度。修改这些边界时，仍需按对应目录的验证规范单独执行相关命令；日常 Linux 通过不代表 Windows、macOS 或完整打包验收通过。
 
