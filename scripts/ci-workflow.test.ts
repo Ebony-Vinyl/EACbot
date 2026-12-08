@@ -25,16 +25,22 @@ function runGate(needs: Record<string, { result: string }>) {
 const greenNeeds = () => Object.fromEntries(required.map((name) => [name, { result: "success" }]));
 
 describe("essential CI", () => {
-  it("runs three fixed checks and one summary, without a matrix or scheduled fan-out", () => {
+  it("runs fixed static and build checks, two Linux shards, and one summary", () => {
     expect(Object.keys(workflow.jobs).sort()).toEqual([...required, "gate"].sort());
     expect(Object.keys(workflow.on).sort()).toEqual(["push", "pull_request", "merge_group", "workflow_dispatch"].sort());
     for (const name of required) {
       expect(workflow.jobs[name]["runs-on"]).toBe("ubuntu-latest");
-      expect(workflow.jobs[name].strategy).toBeUndefined();
       expect(workflow.jobs[name].if).toBeUndefined();
       expect(workflow.jobs[name].outputs).toBeUndefined();
     }
-    expect(required.map((name) => workflow.jobs[name].name)).toEqual(REQUIRED_CI_JOBS);
+    expect(workflow.jobs.static.strategy).toBeUndefined();
+    expect(workflow.jobs.build.strategy).toBeUndefined();
+    const linux = workflow.jobs.tests;
+    expect(linux.strategy).toEqual({ "fail-fast": false, matrix: { shard: [1, 2] } });
+    expect(linux["timeout-minutes"]).toBe(60);
+    const linuxNames = linux.strategy.matrix.shard.map((shard: number) =>
+      linux.name.replace("${{ matrix.shard }}", String(shard)));
+    expect([workflow.jobs.static.name, workflow.jobs.build.name, ...linuxNames]).toEqual(REQUIRED_CI_JOBS);
     expect(workflow.jobs.build.needs).toBe("static");
     expect(workflow.jobs.tests.needs).toBe("static");
   });
@@ -68,9 +74,19 @@ describe("essential CI", () => {
     expect(runs("build")).toEqual(expect.arrayContaining(["pnpm typecheck", "pnpm check:electron", "pnpm exec vite build"]));
     expect(runs("tests")).toEqual(expect.arrayContaining([
       "pnpm exec vitest run --config core/vitest.config.ts --reporter=default --reporter=github-actions",
-      "pnpm exec vitest run --reporter=default --reporter=github-actions",
+      "pnpm exec vitest run --shard=${{ matrix.shard }}/2 --reporter=default --reporter=github-actions",
       "pnpm broker:test", "pnpm test:electron",
     ]));
+    const steps: Step[] = workflow.jobs.tests.steps;
+    const commandIndex = (command: string) => steps.findIndex((step) => step.run?.includes(command));
+    const application = commandIndex("vitest run --shard=");
+    expect(steps[application].if).toBe("${{ !cancelled() && steps.electron-runtime.outcome == 'success' }}");
+    expect(steps[commandIndex("core/vitest.config.ts")].if).toBe("matrix.shard == 1");
+    for (const command of ["pnpm broker:test", "pnpm test:electron"]) {
+      const index = commandIndex(command);
+      expect(index).toBeLessThan(application);
+      expect(steps[index].if).toBe("${{ !cancelled() && steps.electron-runtime.outcome == 'success' && matrix.shard == 1 }}");
+    }
     const root = fileURLToPath(new URL("..", import.meta.url));
     const files = globSync(coreConfig.test!.include!, { cwd: root }).sort();
     expect(files).toEqual(globSync("core/**/*.test.ts", { cwd: root }).sort());
