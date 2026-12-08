@@ -21,9 +21,9 @@ const job = (name: string, conclusion: string | null, steps: Step[] = started): 
 const gate = (conclusion: string | null): Job => job("CI", conclusion);
 const green = (): Job[] => [gate("success"), ...REQUIRED_CI_JOBS.map((name) => job(name, "success"))];
 const incomplete = (): Job[] => green().filter((entry) => entry.name !== "build");
-const scoped = (): Job[] => green().map((entry) => entry.name === "Linux tests" ? job(entry.name, "skipped", []) : entry);
-const red = (): Job[] => [gate("failure"), job("Linux tests", "failure", [{ status: "completed", conclusion: "failure" }])];
-const runnerLost = (): Job[] => [gate("failure"), job("Linux tests", "failure", [])];
+const scoped = (): Job[] => green().map((entry) => entry.name === "Linux tests (2/2)" ? job(entry.name, "skipped", []) : entry);
+const red = (): Job[] => [gate("failure"), job("Linux tests (2/2)", "failure", [{ status: "completed", conclusion: "failure" }])];
+const runnerLost = (): Job[] => [gate("failure"), job("Linux tests (2/2)", "failure", [])];
 const cancelled = (): Job[] => [];
 
 const pkg = (version: string, extra: Record<string, unknown> = {}) =>
@@ -89,7 +89,7 @@ describe("what a CI run proves", () => {
   });
 
   it("rejects duplicate checks and a successful gate from a different workflow shape", () => {
-    expect(judgeRun([...green(), job("Linux tests", "failure")])).toBe("incomplete");
+    expect(judgeRun([...green(), job("Linux tests (2/2)", "failure")])).toBe("incomplete");
     expect(judgeRun([gate("success"), job("vitest (ubuntu-latest, shard 1/8)", "success")])).toBe("incomplete");
   });
 
@@ -97,7 +97,7 @@ describe("what a CI run proves", () => {
     expect(judgeRun(runnerLost())).toBe("runner-lost");
     expect(judgeRun(red())).toBe("red");
     expect(judgeRun([...runnerLost(), job("build", "failure")])).toBe("red");
-    expect(judgeRun([gate("failure"), job("Linux tests", "failure", [{ status: "completed", conclusion: "failure" }])])).toBe("red");
+    expect(judgeRun([gate("failure"), job("Linux tests (2/2)", "failure", [{ status: "completed", conclusion: "failure" }])])).toBe("red");
     expect(judgeRun([gate("failure"), job("static checks", "failure")])).toBe("red");
     expect(judgeRun([gate("failure")])).toBe("red");
   });

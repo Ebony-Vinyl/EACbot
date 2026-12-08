@@ -1,7 +1,7 @@
 import { pathToFileURL } from "node:url";
 
 const RELEASE_EVENTS = new Set(["push", "merge_group", "workflow_dispatch"]);
-export const REQUIRED_CI_JOBS = ["static checks", "build", "Linux tests"];
+export const REQUIRED_CI_JOBS = ["static checks", "build", "Linux tests (1/2)", "Linux tests (2/2)"];
 export const POLL_MS = 60_000;
 export const MAX_WAIT_MS = 170 * 60_000;
 
