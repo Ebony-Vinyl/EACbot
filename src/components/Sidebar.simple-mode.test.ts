@@ -78,7 +78,7 @@ describe("bot-first sidebar", () => {
     expect(markup).toContain('data-testid="bot-role"');
     expect(markup).toContain("Team lead");
     expect(markup).toContain("Ready to launch");
-    expect(markup).toContain(`<span class="shrink-0 text-[12px] tabular-nums text-ink-secondary transition-opacity">${formatTime(at)}</span>`);
+    expect(markup).toContain(`data-conversation-time="">${formatTime(at)}</span>`);
   });
 
   it.each([false, true])("uses the selected mode for bot and room tool previews (advanced: %s)", (advanced) => {
