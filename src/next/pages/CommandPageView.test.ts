@@ -83,6 +83,12 @@ describe("the command-centre pages", () => {
     expect(dom.querySelector('[data-testid="pairing-gate-stub"]')).toBeNull();
   });
 
+  it("mounts the cloud desktop with the app session even without task service pairing", () => {
+    const dom = mount("computers");
+    expect(dom.querySelector('[data-testid="page-computers-stub"]')).not.toBeNull();
+    expect(dom.querySelector('[data-testid="pairing-gate-stub"]')).toBeNull();
+  });
+
   it("shows the pairing gate instead of a pane of 401s while unpaired", () => {
     const dom = mount("hermes");
     expect(dom.querySelector('[data-testid="pairing-gate-stub"]')).not.toBeNull();

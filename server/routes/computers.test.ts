@@ -231,12 +231,14 @@ it("opens an independent desktop with its own control lease", async () => {
   const join = vi.spyOn(vps, "vpsComputerJoin").mockResolvedValue({ joinUrl: "unused", state: "running" });
   const acquireLease = vi.fn(() => ({ owned: true }));
   const create = vi.fn(() => "session");
+  const sweep = vi.fn();
   try {
     const path = `/api/computers/hosts/${hostId}/workspaces/${workspace.id}/join`;
-    const handler = createComputerRoutes({ cfg: cfgWith("owned"), store: { bots: [] }, routines: () => null, workspaceRegistry: { get: () => workspace }, computerProviderConfigTransitions: new Set(), claimBotComputerLifecycle: () => () => {}, computerControl: { acquireLease }, desktopSessions: { create } } as unknown as ComputerRouteDeps);
+    const handler = createComputerRoutes({ cfg: cfgWith("owned"), store: { bots: [] }, routines: () => null, workspaceRegistry: { get: () => workspace }, computerProviderConfigTransitions: new Set(), claimBotComputerLifecycle: () => () => {}, computerControl: { acquireLease }, desktopSessions: { create, sweep } } as unknown as ComputerRouteDeps);
     const json = vi.fn();
     await handler({ req: { headers: { "content-type": "application/json" } }, res: { setHeader: vi.fn() }, url: new URL(`http://localhost${path}`), path, method: "POST", auth: { kind: "loopback", scopes: ["admin"] }, readBody: async () => ({}), json } as unknown as RouteContext);
     expect(acquireLease).toHaveBeenCalledWith(workspace.id, expect.any(String));
+    expect(sweep).toHaveBeenCalledBefore(acquireLease);
     expect(join).toHaveBeenCalledWith({ vps: { sshAlias: "owned" } }, workspace.id, undefined, true);
     expect(json.mock.calls[0][2].viewerUrl).toContain(`botId=${workspace.id}`);
     expect(create).toHaveBeenCalledOnce();
@@ -338,7 +340,7 @@ it.each(["join", "terminal"])("releases a late %s session after the client disco
   const open = vi.fn(async () => { res.destroyed = true; return "late-terminal"; });
   try {
     const path = `/api/computers/hosts/${hostId}/workspaces/${workspace.id}/${action}`;
-    const handler = createComputerRoutes({ cfg: cfgWith("owned"), store: { bots: [] }, routines: () => null, workspaceRegistry: { get: () => workspace }, computerProviderConfigTransitions: new Set(), claimBotComputerLifecycle: () => () => {}, computerControl: { acquireLease: () => ({ owned: true }), releaseLease, snapshot: () => ({ held: false }) }, desktopSessions: { create }, workspaceTerminals: { open, get: () => ({ close }) } } as unknown as ComputerRouteDeps);
+    const handler = createComputerRoutes({ cfg: cfgWith("owned"), store: { bots: [] }, routines: () => null, workspaceRegistry: { get: () => workspace }, computerProviderConfigTransitions: new Set(), claimBotComputerLifecycle: () => () => {}, computerControl: { acquireLease: () => ({ owned: true }), releaseLease, snapshot: () => ({ held: false }) }, desktopSessions: { create, sweep: vi.fn() }, workspaceTerminals: { open, get: () => ({ close }) } } as unknown as ComputerRouteDeps);
     const json = vi.fn();
     await handler({ req: { headers: { "content-type": "application/json" } }, res, url: new URL(`http://localhost${path}`), path, method: "POST", auth: { kind: "loopback", scopes: ["admin"] }, readBody: async () => ({}), json } as unknown as RouteContext);
     expect(json).not.toHaveBeenCalled();

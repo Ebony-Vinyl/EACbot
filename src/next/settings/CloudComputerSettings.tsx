@@ -230,7 +230,7 @@ function AddComputerForm({ onCancel, onAdded }: { readonly onCancel: () => void;
   };
 
   return (
-    <Card className="flex flex-col gap-3 p-4" data-testid="add-computer-form">
+    <Card className="min-w-0 flex flex-col gap-3 p-4 max-sm:[&_input]:text-base pointer-coarse:[&_input]:text-base" data-testid="add-computer-form">
       <h3 className="text-sm font-semibold text-ink">{t("cloudComputer.configure")}</h3>
       <p className="text-[11px] leading-relaxed text-ink-secondary">{t("cloudComputer.authenticationHint")}</p>
 
@@ -239,7 +239,7 @@ function AddComputerForm({ onCancel, onAdded }: { readonly onCancel: () => void;
           <Input id="computer-label" autoFocus value={draft.label} onChange={(event) => set("label")(event.currentTarget.value)} placeholder="我的云电脑" />
         </FieldRow>
         <FieldRow id="computer-host" label="主机" error={errors.host} required>
-          <Input id="computer-host" value={draft.host} onChange={(event) => set("host")(event.currentTarget.value)} placeholder="box.example.com 或 10.0.0.4" />
+          <Input id="computer-host" value={draft.host} onChange={(event) => set("host")(event.currentTarget.value)} placeholder="box.example.com 或 10.0.0.4" autoCapitalize="off" autoCorrect="off" spellCheck={false} />
         </FieldRow>
         <FieldRow id="computer-port" label="端口" error={errors.port} required>
           <Input
@@ -267,6 +267,8 @@ function AddComputerForm({ onCancel, onAdded }: { readonly onCancel: () => void;
               onChange={(event) => set("fingerprint")(event.currentTarget.value)}
               placeholder="SHA256:…"
               autoCapitalize="off"
+              autoCorrect="off"
+              spellCheck={false}
             />
           </FieldRow>
         </div>
@@ -277,11 +279,11 @@ function AddComputerForm({ onCancel, onAdded }: { readonly onCancel: () => void;
 
       {failure !== null && <Notice title="没能保存" detail={failure} />}
 
-      <div className="flex flex-wrap items-center gap-1.5">
-        <Button variant="primary" size="sm" disabled={saving} onClick={() => void submit()}>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button variant="primary" size="sm" className="max-sm:min-h-11 pointer-coarse:min-h-11" disabled={saving} onClick={() => void submit()}>
           {saving ? "保存中…" : "保存并连接"}
         </Button>
-        <Button variant="ghost" size="sm" disabled={saving} onClick={onCancel}>
+        <Button variant="ghost" size="sm" className="max-sm:min-h-11 pointer-coarse:min-h-11" disabled={saving} onClick={onCancel}>
           取消
         </Button>
       </div>

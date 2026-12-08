@@ -87,6 +87,9 @@ export async function fakeVnc() {
       for (const socket of sockets.clients) socket.send(message);
     },
     connections: () => connections,
+    disconnect() {
+      for (const socket of sockets.clients) socket.terminate();
+    },
     nextConnection: () => once(sockets, "connection", { signal: AbortSignal.timeout(10_000) }),
     async close() {
       for (const socket of sockets.clients) socket.terminate();

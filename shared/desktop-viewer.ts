@@ -5,3 +5,5 @@ export const DESKTOP_VIEWER_TARGET = /^(local\/(?:shared|bot-[a-f0-9]{64}|pool-\
 
 /** A Local VM's proxy name, from its target key (`shared`, `bot:<sha256>` or `pool:<seat>`). */
 export const viewerTargetId = (target: { key: string }) => `local/${target.key.replace(":", "-")}`;
+
+export const DESKTOP_VIEWER_CONNECTION = "eacbot:desktop-viewer-connection";
