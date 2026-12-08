@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
+import { parse } from "yaml";
 import { verifyUpdaterTarget } from "./verify-updater-target.mjs";
 import { LICENSE_FILES } from "./cua-linux-release.mjs";
 import {
@@ -406,6 +407,9 @@ const unpackedCuaHashes = verifyCuaResources(resources, "linux-unpacked");
 const unpackedCloudflaredHash = verifyCloudflaredResources(resources, "linux-unpacked");
 verifyUpdaterTarget(path.join(resources, "app-update.yml"));
 
+const { version } = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
+const { linux } = parse(readFileSync(path.join(root, "electron-builder.yml"), "utf8"));
+if (!linux?.maintainer) fail("the package configuration does not specify a Linux maintainer");
 const fields = execFileSync(
   "dpkg-deb",
   ["--field", deb, "Package", "Version", "Architecture", "Maintainer", "Section", "Priority"],
@@ -414,11 +418,12 @@ const fields = execFileSync(
 for (const expected of [
   "Package: eacbot",
   "Architecture: amd64",
-  "Maintainer: Milind Soni",
+  `Version: ${version}`,
+  `Maintainer: ${linux.maintainer}`,
   "Section: utils",
   "Priority: optional",
 ]) {
-  if (!fields.includes(expected)) fail(`DEB metadata is missing ${JSON.stringify(expected)}`);
+  if (!fields.split(/\r?\n/).includes(expected)) fail(`DEB metadata is missing ${JSON.stringify(expected)}`);
 }
 
 const extracted = mkdtempSync(path.join(tmpdir(), "omb-deb-verify-"));

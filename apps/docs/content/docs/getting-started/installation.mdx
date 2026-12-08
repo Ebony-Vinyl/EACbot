@@ -1,23 +1,28 @@
 ---
 title: Installation
-description: Install EACbot on macOS, Windows, or Ubuntu.
+description: Install EACbot on macOS or Windows, or self-host it on Linux.
 icon: Download
 ---
 
 ## Download a released build
 
-Choose your computer below. Each link always downloads the latest published build.
+Choose the installer for your operating system and processor.
 
 | Platform | Recommended package | Notes |
 |---|---|---|
-| macOS Apple silicon | [Download `.dmg`](https://github.com/milind-soni/EACbot/releases/latest/download/EACbot.dmg) | Signed and notarized. Drag to Applications. |
-| macOS Intel | [Download `.dmg`](https://github.com/milind-soni/EACbot/releases/latest/download/EACbot-intel.dmg) | Signed and notarized. |
-| Windows x64 | [Download installer](https://github.com/milind-soni/EACbot/releases/latest/download/EACbot-setup.exe) | Per-user installer; Windows signing is not yet available. |
-| Ubuntu 24.04 x64 | [Download `.deb`](https://github.com/milind-soni/EACbot/releases/latest/download/EACbot-amd64.deb) · [AppImage](https://github.com/milind-soni/EACbot/releases/latest/download/EACbot.AppImage) | The `.deb` is recommended; the AppImage is portable. |
+| macOS Apple silicon | [Download `.dmg`](https://github.com/Ebony-Vinyl/EACbot/releases/latest/download/EACbot.dmg) | Drag EACbot to Applications. |
+| macOS Intel | [Download `.dmg`](https://github.com/Ebony-Vinyl/EACbot/releases/latest/download/EACbot-intel.dmg) | Drag EACbot to Applications. |
+| Windows x64 | [Download installer](https://github.com/Ebony-Vinyl/EACbot/releases/latest/download/EACbot-setup.exe) | Per-user installer. |
 
-<Callout type="warn" title="Windows SmartScreen">
-  The Windows installer is not code-signed yet. Windows may show “Unknown publisher.” Verify that you downloaded it from the official EACbot releases repository before choosing **More info → Run anyway**.
+Ubuntu desktop packages are not available yet. To self-host on Linux, use the [GHCR container image](https://github.com/Ebony-Vinyl/EACbot/pkgs/container/eacbot) or install the [EACbot CLI tarball](https://github.com/Ebony-Vinyl/EACbot/releases/download/v0.2.0/eacbot-0.2.0.tgz). See [Deploy on a VPS](../self-hosting/deploy-vps.mdx) for setup.
+
+<Callout type="warn" title="First launch on macOS or Windows">
+  Compare the downloaded file's SHA-256 with its filename in [SHA256SUMS.txt](https://github.com/Ebony-Vinyl/EACbot/releases/latest/download/SHA256SUMS.txt) before opening it. On macOS, try to open EACbot from Applications first. If macOS cannot verify the developer, choose **System Settings → Privacy & Security → Open Anyway**. If Windows SmartScreen warns about an unrecognized installer, choose **More info → Run anyway**. [Manual installation guide](https://github.com/Ebony-Vinyl/EACbot/blob/v0.2.0/docs/manual-install.md)
 </Callout>
+
+## Update a 0.2.x desktop app
+
+Quit EACbot, back up your data, and manually download the installer for your platform from [GitHub Releases](https://github.com/Ebony-Vinyl/EACbot/releases/latest). Verify its checksum and install it over your current copy.
 
 ## Install an agent CLI
 
@@ -39,7 +44,7 @@ If your company uses EACbot Admin, you can sign in with your organization to use
 Requirements: Node.js 24 or newer, pnpm 10.33.0, and at least one authenticated agent CLI.
 
 ```bash
-git clone https://github.com/milind-soni/EACbot.git
+git clone https://github.com/Ebony-Vinyl/EACbot.git
 cd EACbot
 corepack enable
 pnpm install --frozen-lockfile

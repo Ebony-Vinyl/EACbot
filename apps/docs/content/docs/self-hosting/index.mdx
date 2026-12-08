@@ -8,8 +8,8 @@ EACbot is local-first by default: the harness listens on loopback, agent CLIs ru
 
 ## Typical self-hosted setup
 
-1. Run EACbot on your personal macOS, Windows, or Ubuntu computer.
-2. Install and authenticate the agent CLIs you want to use separately; the npm EACbot package does not include them. Use the same operating-system account for setup and the running server.
+1. Install the desktop app on macOS or Windows, or run the [CLI tarball](https://github.com/Ebony-Vinyl/EACbot/releases/download/v0.2.0/eacbot-0.2.0.tgz) or [GHCR container image](https://github.com/Ebony-Vinyl/EACbot/pkgs/container/eacbot) on a Linux host.
+2. Install and authenticate the agent CLIs you want to use separately; the EACbot CLI tarball does not include them. Use the same operating-system account for setup and the running server.
 3. Add optional third-party keys only for the services you need.
 4. Keep the harness on loopback.
 5. Use it from other devices by pairing them: a browser, the desktop app or the phone, over a public address, your own domain or your tailnet. See [Deploy on a VPS](/docs/self-hosting/deploy-vps).

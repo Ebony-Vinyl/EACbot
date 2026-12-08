@@ -26,21 +26,29 @@ let browser: { binary: string; env: NodeJS.ProcessEnv } | undefined;
 try {
   // This executable answers only read-only inspection. No command can reach
   // the machine's real Docker installation, even during fixture startup.
+  const inventoryFile = join(scratch, "inventory");
   writeFileSync(join(bin, "docker"), `#!${process.execPath}
+const fs = require('node:fs');
+const containerId = name => require('node:crypto').createHash('sha256').update(name).digest('hex');
+const inventoryFile = ${JSON.stringify(inventoryFile)};
+const inventoryName = fs.existsSync(inventoryFile) ? fs.readFileSync(inventoryFile, 'utf8') : '';
 let args = process.argv.slice(2);
 if (args[0] === "-H") args = args.slice(2);
 const labels = ${JSON.stringify({ "com.eacbot.local-vm": "1", "com.eacbot.cua-driver": CUA_DRIVER_VERSION, "com.eacbot.cua-base": BASE_IMAGE_DIGEST, "com.eacbot.image-layer": IMAGE_LAYER_VERSION, "com.eacbot.workspace": "1" })};
 let result;
 const imageId = 'sha256:' + 'a'.repeat(64);
-if (args[0] === 'inspect' && /^eacbot-vps-/.test(args[1])) result = [{
-  Id:require('node:crypto').createHash('sha256').update(args[1]).digest('hex'), Image:imageId, State:{Running:true}, Mounts:[],
+const remoteContainer = name => ({
+  Id:containerId(name), Name:'/'+name, Image:imageId, State:{Status:'running', Running:true}, Mounts:[],
   Config:{Image:${JSON.stringify(IMAGE)}, Env:['VNC_PW=fixture-password'], Labels:{...labels,
-    'com.eacbot.vps':'1', 'com.eacbot.container':args[1], 'com.eacbot.vps-viewer':'1'}},
+    'com.eacbot.vps':'1', 'com.eacbot.container':name, 'com.eacbot.vps-viewer':'1'}},
   HostConfig:{Privileged:false,NetworkMode:'bridge',PortBindings:{},Memory:4294967296,MemorySwap:4294967296,NanoCpus:2000000000,
     PidsLimit:4096,CapDrop:['ALL'],CapAdd:['CAP_SETUID','CAP_SETGID'],IpcMode:'private',ShmSize:536870912,
     CgroupnsMode:'private',SecurityOpt:[],RestartPolicy:{Name:'unless-stopped',MaximumRetryCount:0}},
   NetworkSettings:{Networks:{bridge:{IPAddress:'172.17.0.5'}}}
-}];
+});
+if (args[0] === 'inspect' && /^eacbot-vps-/.test(args[1])) result = [remoteContainer(args[1])];
+else if (args[0] === 'container' && args[1] === 'inspect' && inventoryName && args[2] === containerId(inventoryName)) result = [remoteContainer(inventoryName)];
+else if (args[0] === 'container' && args[1] === 'ls') result = inventoryName ? containerId(inventoryName) : '';
 else if (args[0] === 'exec') result = args.includes('--version') ? 'cua-driver ${CUA_DRIVER_VERSION}'
   : args.includes('health_report') ? {schema_version:'1',overall:'ok',checks:[]} : {};
 else if (args[0] === 'info') result = 'fixture';
@@ -51,7 +59,7 @@ else if (args[0] === 'inspect' && args[1] === 'eacbot-computer') result = [{
   HostConfig:{PortBindings:{'6901/tcp':[{HostIp:'127.0.0.1',HostPort:'${desktop.port}'}]}},
   NetworkSettings:{Ports:{'6901/tcp':[{HostIp:'127.0.0.1',HostPort:'${desktop.port}'}]}}
 }];
-else if (args[0] === 'ps' || (args[0] === 'container' && args[1] === 'ls')) result = '';
+else if (args[0] === 'ps') result = '';
 else process.exit(1);
 process.stdout.write(typeof result === 'string' ? result : JSON.stringify(result));
 `, { mode: 0o700 });
@@ -72,7 +80,7 @@ const server = net.createServer(socket => {
 server.listen(Number(forward.split(':')[1]),'127.0.0.1',()=>fs.appendFileSync(log,'open '));
 process.on('SIGTERM',()=>{fs.appendFileSync(log,'close ');process.exit(0)});
 `, { mode: 0o700 });
-  fixture = await launchVerificationServer(process.env, undefined, {
+  fixture = await launchVerificationServer({ ...process.env, EAC_DEV_TRUST_LOCAL_BROWSER: "0" }, undefined, {
     binDir: bin, host: "ssh://127.0.0.1:1", sshKey: join(scratch, "unused-key"), staticDir: join(root, "dist"),
   });
   console.log(JSON.stringify(fixture.info));
@@ -311,6 +319,146 @@ process.on('SIGTERM',()=>{fs.appendFileSync(log,'close ');process.exit(0)});
   await command("wait", "--fn", "document.querySelector('canvas').getContext('2d').getImageData(0,0,1,1).data[0] === 255");
   assert.equal(await evaluate(`fetch(${JSON.stringify(`/api/computers/desktop-sessions/${independent.sessionId}/close`)},{method:'POST',headers:{'content-type':'application/json'},body:'{}'}).then(r=>r.status)`), 200);
   await command("wait", "--fn", "/disconnected|已断开|连接已断开/.test(document.getElementById('status').textContent)");
+  writeFileSync(inventoryFile, vpsContainerName(createdWorkspace.workspace.id));
+  const { hosts } = await api("GET", "/api/computers/vps");
+  assert.ok(hosts.some((host: { workspaces: { id: string; state: string }[] }) => host.workspaces.some(workspace => workspace.id === createdWorkspace.workspace.id && workspace.state === "running")));
+  await api("PATCH", "/api/config", { language: "en" });
+  const { bots: fixtureBots } = await api("GET", "/api/bots");
+  for (const bot of fixtureBots.filter((candidate: { defaultBot?: object }) => candidate.defaultBot)) {
+    await api("PATCH", `/api/bots/${bot.id}`, { welcomed: true });
+  }
+  await command("set", "device", "iPhone 14");
+  await command("open", fixture.info.url);
+  await command("wait", "--fn", "document.querySelector('button[aria-label=\"Workspace navigation\"]') !== null");
+  if (await evaluate("Boolean(document.querySelector('[data-welcome=meet]'))")) {
+    await command("click", "[data-welcome=meet] [data-primary]");
+    await command("wait", "--fn", "!document.querySelector('[data-welcome=meet]')");
+  }
+  if (await evaluate("Boolean(document.querySelector('[data-welcome=chief]'))")) {
+    await command("click", "[data-chief-later]");
+    await command("wait", "--fn", "!document.querySelector('[data-welcome]')");
+  }
+  await evaluate(`(() => {
+    const fetchOriginal = window.fetch.bind(window);
+    window.cloudJoins = [];
+    window.cloudRenewals = [];
+    window.fetch = async (...args) => {
+      const response = await fetchOriginal(...args);
+      if (String(args[0]).endsWith('/join') && response.ok) window.cloudJoins.push(await response.clone().json());
+      if (String(args[0]).endsWith('/renew') && response.ok) window.cloudRenewals.push(String(args[0]));
+      return response;
+    };
+  })()`);
+  const openWorkspacePage = async (name: "chat" | "computers") => {
+    await command("click", 'button[aria-label="Workspace navigation"]');
+    const selector = `.workspace-drawer [data-workspace-page="${name}"]`;
+    await command("wait", "--fn", `(() => {
+      const button = document.querySelector(${JSON.stringify(selector)});
+      if (!button) return false;
+      const bounds = button.getBoundingClientRect();
+      return button.contains(document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2));
+    })()`);
+    await command("click", selector);
+  };
+  const desktopFrame = `document.querySelector('[data-testid=cloud-computer-screen] iframe')`;
+  const desktopPixels = `${desktopFrame}?.contentDocument?.querySelector('canvas')?.getContext('2d')?.getImageData(0,0,1,1).data[0] === 255`;
+  await openWorkspacePage("computers");
+  await command("wait", "--fn", desktopPixels);
+  const phoneLayout = await evaluate<{ width: number; height: number; fits: boolean; keyboard: boolean }>(`(() => {
+    const frame = ${desktopFrame};
+    const doc = frame.contentDocument;
+    const key = doc.getElementById('keyboard')?.getBoundingClientRect();
+    return { width: innerWidth, height: innerHeight, fits: document.documentElement.scrollWidth === innerWidth && doc.documentElement.scrollWidth === frame.clientWidth, keyboard: key.width >= 44 && key.right <= frame.clientWidth };
+  })()`);
+  assert.deepEqual(phoneLayout, { width: 390, height: 844, fits: true, keyboard: true });
+  await evaluate(`${desktopFrame}.contentDocument.getElementById('keyboard').click()`);
+  await command("wait", "--fn", `${desktopFrame}.contentDocument.getElementById('text') !== null`);
+  assert.equal(await evaluate(`(() => {
+    const frame = ${desktopFrame};
+    const panel = frame.contentDocument.querySelector('textarea').closest('section').getBoundingClientRect();
+    return panel.left >= 0 && panel.right <= frame.clientWidth && panel.top >= 0 && panel.bottom <= frame.clientHeight;
+  })()`), true);
+  const mobileKeyboard = join(evidenceDir, `viewer-${process.pid}-mobile-keyboard.png`);
+  await command("screenshot", mobileKeyboard);
+  await evaluate(`(() => {
+    const frame = ${desktopFrame};
+    const field = frame.contentDocument.getElementById('text');
+    Object.getOwnPropertyDescriptor(frame.contentWindow.HTMLTextAreaElement.prototype, 'value').set.call(field, '续');
+    field.dispatchEvent(new frame.contentWindow.Event('input', { bubbles: true }));
+  })()`);
+  await command("wait", "--fn", `!${desktopFrame}.contentDocument.getElementById('send').disabled`);
+  await evaluate(`${desktopFrame}.contentDocument.getElementById('send').click()`);
+  await desktop.untilKey(0x01000000 | "续".codePointAt(0)!);
+  await command("wait", "--fn", "window.cloudRenewals[0]?.includes(window.cloudJoins[0].sessionId)");
+
+  await command("set", "offline", "on");
+  await command("wait", "--fn", `!navigator.onLine && !${desktopFrame}`);
+  await command("set", "offline", "off");
+  await command("wait", "--fn", `window.cloudJoins.length === 2 && (${desktopPixels})`);
+  const renewStatus = async (index: number) => await evaluate<number>(`(() => {
+    const {sessionId, hostId, workspaceId} = window.cloudJoins[${index}];
+    return fetch('/api/computers/desktop-sessions/' + sessionId + '/renew', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({hostId, workspaceId}) }).then(r => r.status);
+  })()`);
+  assert.equal(await renewStatus(0), 409);
+  assert.equal(await renewStatus(1), 200);
+
+  desktop.disconnect();
+  await command("wait", "--fn", `window.cloudJoins.length === 3 && (${desktopPixels})`);
+  assert.equal(await renewStatus(1), 409);
+  const mobileRecovered = join(evidenceDir, `viewer-${process.pid}-mobile-recovered.png`);
+  await command("screenshot", mobileRecovered);
+  await openWorkspacePage("chat");
+  await command("wait", "--fn", `!${desktopFrame}`);
+  await command("wait", "--fn", `(() => {
+    const {sessionId, hostId, workspaceId} = window.cloudJoins[2];
+    return fetch('/api/computers/desktop-sessions/' + sessionId + '/renew', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({hostId, workspaceId}) }).then(r => r.status === 409);
+  })()`);
+  const left = await evaluate<{ hostId: string; workspaceId: string }>("window.cloudJoins[2]");
+  const secondPairing = await api("POST", "/api/auth/pairing", { scopes: ["admin", "client"] });
+  const secondDevice = await api("POST", "/api/auth/pair", { code: secondPairing.code, label: "Second viewer fixture" });
+  assert.equal(typeof secondDevice.token, "string");
+  const fromSecondDevice = (path: string) => fetch(new URL(path, fixture!.info.url), {
+    method: "POST",
+    headers: { authorization: `Bearer ${secondDevice.token}`, "content-type": "application/json" },
+    body: "{}",
+  });
+  const anotherJoin = await fromSecondDevice(`/api/computers/hosts/${left.hostId}/workspaces/${left.workspaceId}/join`);
+  assert.equal(anotherJoin.status, 200);
+  const secondOwner = await anotherJoin.json() as { sessionId: string };
+  assert.equal((await fromSecondDevice(`/api/computers/desktop-sessions/${secondOwner.sessionId}/close`)).status, 200);
+
+  await command("network", "route", "**/api/computers/vps", "--body", '{"hosts":[]}');
+  await openWorkspacePage("computers");
+  await command("wait", "--fn", "document.querySelector('[data-testid=workbench-pairing]') !== null");
+  const taskPairingFits = await evaluate(`(() => {
+    const box = document.querySelector('[data-testid=workbench-pairing]').getBoundingClientRect();
+    return box.left >= 0 && box.right <= innerWidth && document.documentElement.scrollWidth === innerWidth;
+  })()`);
+  assert.equal(taskPairingFits, true);
+  const taskSession = { id: "fixture-task-core", label: "Fixture", scope: "owner", expiresAt: new Date(Date.now() + 3_600_000).toISOString() };
+  await command("network", "route", "**/api/v1/pairing/claim", "--body", JSON.stringify({ token: "fixture-task-token", session: taskSession }));
+  await command("network", "route", "**/api/v1/environments", "--body", '{"environments":[]}');
+  await command("fill", '[data-testid="workbench-pairing-code"]', "fixture-code");
+  await command("click", '[data-testid="workbench-pairing-submit"]');
+  await command("wait", "--fn", "document.querySelector('[data-testid=add-computer-form]') !== null");
+  const formLayout = `(() => {
+    const form = document.querySelector('[data-testid=add-computer-form]');
+    const area = form.getBoundingClientRect();
+    return {
+      fits: area.left >= 0 && area.right <= innerWidth && form.scrollWidth <= form.clientWidth && document.documentElement.scrollWidth === innerWidth,
+      inputFonts: [...form.querySelectorAll('input')].map(field => getComputedStyle(field).fontSize),
+      buttonsFit: [...form.querySelectorAll('button')].every(button => {
+        const bounds = button.getBoundingClientRect();
+        return bounds.left >= 0 && bounds.right <= innerWidth && bounds.height >= 44;
+      }),
+    };
+  })()`;
+  assert.deepEqual(await evaluate(formLayout), { fits: true, inputFonts: Array(5).fill("16px"), buttonsFit: true });
+  const mobileConfiguration = join(evidenceDir, `viewer-${process.pid}-mobile-configuration.png`);
+  await command("screenshot", mobileConfiguration);
+  await command("network", "unroute", "**/api/computers/vps");
+  await command("set", "viewport", "1440", "900");
+
   const binding = await api("GET", `${independentPath}/bind`);
   assert.ok(binding.choices.some((choice: { id: string }) => choice.id === vpsBot.id));
   const bound = await api("POST", `${independentPath}/bind`, { revision: binding.revision, botId: vpsBot.id });
@@ -380,7 +528,7 @@ process.on('SIGTERM',()=>{fs.appendFileSync(log,'close ');process.exit(0)});
   assert.equal(keptBinding.botId, null);
   const keptWorkspace = await api("GET", independentPath);
   assert.equal(keptWorkspace.status.container_name, vpsContainerName(createdWorkspace.workspace.id));
-  console.log(JSON.stringify({ ok: true, checks: ["built noVNC renders RFB pixels", "paired status uses app URL", "keyboard, Unicode and Ctrl-Alt-Del", "clipboard sync without Send, including clearing", "matching desktop backgrounds in both themes", "Foundry accent text", "95% fit, full-height fullscreen and fit restoration", "balanced collapsed margins and compact panel header", "native tooltips and reduced-motion panels", "phone and landscape viewports", "reconnect", "page exit aborts pending connection and restore reconnects", "VPS join, synthetic SSH forward and reconnect", "independent workspace session renders pixels and closes", "desktop-only mode fills desktop and phone viewports with no controls", "bot binding updates status container and viewer target", "bound bot power action advances revision and rejects stale workspace requests", "unavailable bound host refuses Auto dispatch without local fallback", "deleting the bound bot preserves the workspace and removes its binding", "logout closes socket"], logPath: fixture.info.logPath, screenshots: [desktopScreenshot, clipboardScreenshot, phoneScreenshot, lightScreenshot, foundryScreenshot, screenScreenshot] }));
+  console.log(JSON.stringify({ ok: true, checks: ["built noVNC renders RFB pixels", "paired status uses app URL", "keyboard, Unicode and Ctrl-Alt-Del", "clipboard sync without Send, including clearing", "matching desktop backgrounds in both themes", "Foundry accent text", "95% fit, full-height fullscreen and fit restoration", "balanced collapsed margins and compact panel header", "native tooltips and reduced-motion panels", "phone and landscape viewports", "reconnect", "page exit aborts pending connection and restore reconnects", "VPS join, synthetic SSH forward and reconnect", "independent workspace session renders pixels and closes", "paired H5 recovers from offline and RFB loss with fresh sessions", "mobile configuration and keyboard fit 390x844", "desktop-only mode fills desktop and phone viewports with no controls", "bot binding updates status container and viewer target", "bound bot power action advances revision and rejects stale workspace requests", "unavailable bound host refuses Auto dispatch without local fallback", "deleting the bound bot preserves the workspace and removes its binding", "logout closes socket"], logPath: fixture.info.logPath, screenshots: [desktopScreenshot, clipboardScreenshot, phoneScreenshot, lightScreenshot, foundryScreenshot, screenScreenshot, mobileKeyboard, mobileRecovered, mobileConfiguration] }));
 } catch (error) {
   if (browser) console.error(await agentBrowser(browser.binary, browser.env, ["eval", "document.body.innerText"]).catch(() => "Browser unavailable"));
   throw error;

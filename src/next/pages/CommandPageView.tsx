@@ -1,11 +1,3 @@
-/** The five command-centre pages, as the shell mounts them.
- *
- * Each one is a view of the same window: the rail, the background layer and the
- * skins are the app's own, and the page only fills the main pane. A page that
- * reads `/api/v1` needs the device's bearer, so every one of them renders
- * behind `PairingGate` — a device without a token would otherwise show a pane
- * of 401s instead of the one thing that fixes it. */
-
 import { HerdrPage } from "../workbench/HerdrPage";
 import type { ReactNode } from "react";
 import { t } from "@/lib/i18n";
@@ -37,7 +29,7 @@ function PageFrame({ testId, children }: { readonly testId: string; readonly chi
  * no session yet. */
 export function CommandPageView({ page, onBackToChat }: { readonly page: CommandPage; readonly onBackToChat: () => void }): ReactNode {
   const auth = useAuth();
-  if (auth.status !== "paired") {
+  if (page !== "computers" && auth.status !== "paired") {
     return (
       <PageFrame testId={`command-page-${page}`}>
         <header className="neutral-page-header flex items-center justify-between border-b border-hairline px-6 py-5">

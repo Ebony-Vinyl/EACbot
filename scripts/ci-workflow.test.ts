@@ -192,7 +192,9 @@ describe("optional checks and release", () => {
       expect(check(publish)).toBe(0);
       expect(check({ ...publish, owner: "some-other-account" })).toBe(1);
       expect(check({ ...publish, private: true })).toBe(1);
+      expect(check(publish, "--unsigned-windows")).toBe(0);
       expect(check({ ...publish, publisherName: ["Unknown publisher"] }, "--unsigned-windows")).toBe(1);
+      expect(check(publish, "--unsigned-windows", "unexpected")).toBe(1);
     } finally {
       rmSync(fixture, { recursive: true, force: true });
     }
@@ -223,11 +225,45 @@ describe("optional checks and release", () => {
   it("builds the Defender-check installer with the release's Windows toolchain", () => {
     const release = workflowFile("release.yml");
     const check = workflowFile("windows-defender-check.yml");
-    const installerSteps = (steps: Step[]) => steps.slice(1, steps.findIndex((step) => step.run === "pnpm package:win") + 1)
+    const installerSteps = (steps: Step[]) => steps.slice(1, steps.findIndex((step) => step.run?.startsWith("pnpm package:win")))
       .map(({ uses, with: inputs, run }) => ({ uses, with: inputs, run }));
-    expect(installerSteps(check.jobs.check.steps).at(-1)?.run).toBe("pnpm package:win");
     expect(installerSteps(check.jobs.check.steps)).toEqual(installerSteps(release.jobs.windows.steps));
     expect(check.jobs.check["runs-on"]).toBe(release.jobs.windows["runs-on"]);
+    expect(check.jobs.check.steps.some((step: Step) => step.run === "pnpm package:win")).toBe(true);
+  });
+
+  it("builds macOS and Windows installers without signing service credentials", () => {
+    const { mac, windows } = workflowFile("release.yml").jobs;
+    const builder = parse(readFileSync(new URL("../electron-builder.yml", import.meta.url), "utf8"));
+    expect(builder.mac).toMatchObject({ identity: "-", hardenedRuntime: false, notarize: false });
+    expect(builder.dmg.sign).toBe(false);
+    expect(builder.win.verifyUpdateCodeSignature).toBe(true);
+    expect(mac.steps.some((step: Step) => step.run === "pnpm package:mac")).toBe(true);
+    expect(windows.steps.some((step: Step) => step.run === "pnpm package:win")).toBe(true);
+    expect(JSON.stringify([mac, windows])).not.toMatch(/MAC_CERT_|APPLE_API_KEY_|APPLE_API_ISSUER_ID|CSC_LINK|CSC_KEY_PASSWORD|notarytool|xcrun stapler|Get-AuthenticodeSignature|forceCodeSigning/);
+    expect(windows.steps.some((step: Step) => step.run?.includes("app-update.yml") && step.run.includes("--unsigned-windows"))).toBe(true);
+  });
+
+  it("runs the copied Ubuntu install command before introducing the upgrade fixture", () => {
+    const release = workflowFile("release.yml");
+    const packageLinux = workflowFile("package-linux.yml");
+    for (const job of [release.jobs.linux, packageLinux.jobs.package]) {
+      const commands = (job.steps as Step[]).map((step) => step.run ?? "");
+      const cleanInstall = commands.findIndex((run) => run.includes("pnpm smoke:deb-command") && run.includes("--runner-vm"));
+      const upgrade = commands.findIndex((run) => run.includes("smoke-deb-upgrade.mjs"));
+      expect(cleanInstall).toBeGreaterThanOrEqual(0);
+      expect(upgrade).toBeGreaterThan(cleanInstall);
+    }
+  });
+
+  it("writes installer checksums in the staged asset directory before draft upload", () => {
+    const steps = workflowFile("release.yml").jobs.assemble.steps as Step[];
+    const checksums = steps.findIndex((step) => step.run?.includes("> SHA256SUMS.txt"));
+    const upload = steps.findIndex((step) => step.run?.includes("gh release upload"));
+    expect(checksums).toBeGreaterThanOrEqual(0);
+    expect(upload).toBeGreaterThan(checksums);
+    expect(steps[checksums]?.run).toContain("cd assets");
+    expect(steps[checksums]?.run).toContain("sha256sum EACbot*.dmg EACbot*.exe EACbot*.deb EACbot*.AppImage");
   });
 
   it("pins all external workflow actions to full commit SHAs", () => {

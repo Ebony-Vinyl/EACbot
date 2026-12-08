@@ -5,10 +5,10 @@ up a team from a file, give a bot a job, wait until it and every teammate it
 asked are done, and keep what they made. It works against the server on this
 computer or one somewhere else, and it is built for scripts, CI and other
 agents: every command can print one JSON document, and the exit code says how
-things went.
+things went. Install the published CLI tarball with Node.js 24 or newer.
 
 ```sh
-npm install -g eacbot            # or use npx eacbot …
+npm install -g https://github.com/Ebony-Vinyl/EACbot/releases/download/v0.2.0/eacbot-0.2.0.tgz
 eacbot serve --no-pair &         # a workspace with no screen (or use your desktop app)
 eacbot engine set claude --key-env ANTHROPIC_API_KEY
 eacbot team apply launch-room.yaml
@@ -17,6 +17,12 @@ eacbot run "Room Lead" "Rehearse the launch of https://example.com" --export ./r
 
 `run` prints progress as it goes, then the Room Lead's final reply and the
 files it links, and writes everything to `./rehearsal`.
+
+For Docker self-hosting, use the [GHCR image](https://github.com/Ebony-Vinyl/EACbot/pkgs/container/eacbot) and the [Docker Compose instructions](https://github.com/Ebony-Vinyl/EACbot/blob/v0.2.0/docs/self-hosting.md#docker-with-https-on-your-own-domain). Run the CLI inside the Compose service, for example:
+
+```sh
+docker compose exec omb node dist-server/eacbot.js status
+```
 
 ## Which workspace, and as whom
 
@@ -470,7 +476,7 @@ an engine that can limit built-in tools.
 
 ```yaml
 # .github/workflows/rehearse.yml (a sketch)
-- run: npm install -g eacbot @anthropic-ai/claude-code
+- run: npm install -g https://github.com/Ebony-Vinyl/EACbot/releases/download/v0.2.0/eacbot-0.2.0.tgz @anthropic-ai/claude-code
 - run: eacbot serve --no-pair --data-dir "$RUNNER_TEMP/omb" &
   env: { EAC_ANTHROPIC_API_KEY: "${{ secrets.ANTHROPIC_API_KEY }}" }   # the workspace's Claude key from the start
 - run: eacbot doctor --wait 2m          # the server answers and an engine is ready

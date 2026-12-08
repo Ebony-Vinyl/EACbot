@@ -4,6 +4,7 @@ import { cn } from "@/lib/cn";
 import type RFB from "@novnc/novnc";
 import { connectDesktop, DesktopUnreachable, typeOnDesktop } from "@/lib/desktop-connection";
 import { t } from "@/lib/i18n";
+import { DESKTOP_VIEWER_CONNECTION } from "../../shared/desktop-viewer";
 import { useHeldMenuMotion, useMenuMotion } from "./MenuMotion";
 
 function subscribeLocation(listener: () => void) {
@@ -32,6 +33,8 @@ export function DesktopViewer() {
   const [text, setText] = useState("");
   const hash = useSyncExternalStore(subscribeLocation, locationHash);
   const params = new URLSearchParams(hash.slice(1));
+
+  const managed = params.get("managed") === "1" && window.parent !== window;
   const screenOnly = params.get("presentation") === "screen";
   const target = params.get("target");
   const threadId = params.get("threadId");
@@ -77,6 +80,12 @@ export function DesktopViewer() {
       document.title = oldTitle;
     };
   }, [target, threadId, botId, controlLeaseId, attempt]);
+
+  useEffect(() => {
+    if (managed && connection !== "connecting") {
+      window.parent.postMessage({ type: DESKTOP_VIEWER_CONNECTION, status: connection }, window.location.origin);
+    }
+  }, [connection, managed]);
 
   useEffect(() => {
     if (rfb.current) {
@@ -132,9 +141,20 @@ export function DesktopViewer() {
 
       <main className={cn("relative flex min-w-0 flex-1 items-center justify-center overflow-hidden bg-inset", !fullscreen && !screenOnly && "my-2 mr-2 rounded-2xl border border-hairline", !fullscreen && !screenOnly && !expanded && "ml-2")}>
         <div id="screen" ref={screen} role="application" aria-label={t("desktopViewer.title")} className={cn("overflow-hidden", fullscreen || screenOnly ? "h-full w-full" : "h-[95%] w-[95%]")} />
-        <div className={connected ? "sr-only" : "pointer-events-none absolute inset-x-3 top-3 flex justify-center"}>
+        {screenOnly && managed && connected && <button
+          id="keyboard"
+          type="button"
+          title={t("desktopViewer.keyboard")}
+          aria-label={t("desktopViewer.keyboard")}
+          aria-expanded={panel === "keyboard"}
+          onClick={() => togglePanel("keyboard")}
+          className="ui-icon-button absolute right-3 bottom-3 z-10 hidden min-h-[44px] min-w-[44px] touch-manipulation items-center justify-center rounded-xl border border-hairline bg-panel/95 max-sm:flex pointer-coarse:flex"
+        >
+          <Keyboard size={20} aria-hidden="true" />
+        </button>}
+        <div className={connected ? "sr-only" : "pointer-events-none absolute inset-x-3 top-3 flex flex-wrap items-center justify-center gap-2"}>
           <span id="status" role="status" className="max-w-full rounded-full border border-hairline bg-panel/95 px-3 py-1.5 text-center text-xs text-ink-secondary shadow-sm">{status}</span>
-          {screenOnly && !connected && connection !== "connecting" && <button id="retry" type="button" onClick={() => setAttempt(value => value + 1)} className="ui-button pointer-events-auto ml-2 rounded-full bg-panel px-3 text-xs">{t("desktopViewer.reconnect")}</button>}
+          {screenOnly && !managed && !connected && connection !== "connecting" && <button id="retry" type="button" onClick={() => setAttempt(value => value + 1)} className="ui-button pointer-events-auto min-h-11 rounded-full bg-panel px-3 text-xs">{t("desktopViewer.reconnect")}</button>}
         </div>
         {controlError && <p role="alert" className="absolute inset-x-3 bottom-3 rounded-xl border border-hairline bg-panel p-3 text-ink">{controlError}</p>}
       </main>
@@ -143,7 +163,11 @@ export function DesktopViewer() {
 
       {panelMotion.shown && <section {...panelMotion.exitProps} aria-label={t(keyboardPanel ? "desktopViewer.keyboard" : "desktopViewer.clipboard")} onKeyDown={event => {
         if (event.key === "Escape") { event.stopPropagation(); closePanel(); }
-      }} className={cn("absolute left-[72px] top-1/2 z-20 max-h-[calc(100dvh-24px)] w-[min(320px,calc(100%-84px))] -translate-y-1/2 overflow-y-auto rounded-2xl border border-hairline bg-panel p-4 shadow-2xl", panelMotion.className)} style={{ marginLeft: "env(safe-area-inset-left)" }}>
+      }} className={cn(
+        "absolute top-1/2 z-20 max-h-[calc(100dvh-24px)] -translate-y-1/2 overflow-y-auto overscroll-contain rounded-2xl border border-hairline bg-panel p-4 shadow-2xl",
+        screenOnly ? "left-1/2 w-[min(320px,calc(100%-24px))] -translate-x-1/2" : "left-[72px] w-[min(320px,calc(100%-84px))]",
+        panelMotion.className,
+      )} style={{ marginLeft: screenOnly ? undefined : "env(safe-area-inset-left)" }}>
         <div className="mb-3 flex items-center justify-between gap-2">
           <h1 className="font-medium">{t(keyboardPanel ? "desktopViewer.keyboard" : "desktopViewer.clipboard")}</h1>
           <button type="button" title={t("desktopViewer.closePanel")} aria-label={t("desktopViewer.closePanel")} onClick={closePanel} className="ui-icon-button shrink-0">

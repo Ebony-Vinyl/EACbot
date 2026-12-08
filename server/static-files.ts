@@ -16,15 +16,18 @@ const MIME: Record<string, string> = {
   ".woff2": "font/woff2",
 };
 
-/** Never framed (a hidden frame could act on a pair or sign-in page unseen), and no Referer. */
+/** Pairing and the app shell cannot be framed. The viewer only permits the app origin. */
 const PAGE_HEADERS = { "content-security-policy": "frame-ancestors 'none'", "x-frame-options": "DENY", "referrer-policy": "no-referrer" } as const;
 
 /** Pages with an entry of their own: the app, and the desktop window's rail of places. */
-const PAGES: Record<string, string> = { "/": "/index.html", "/rail": "/rail.html" };
+const PAGES: Record<string, string> = { "/": "/index.html", "/rail": "/rail.html", "/desktop-viewer": "/index.html" };
 
 /** Public by design: the same bundle anyone can download, with no secrets, and /pair must load before a session exists. */
 export function serveStatic(res: ServerResponse, path: string, staticDir: string | null): boolean {
   if (!staticDir) return false;
+  const pageHeaders = path === "/desktop-viewer"
+    ? { ...PAGE_HEADERS, "content-security-policy": "frame-ancestors 'self'", "x-frame-options": "SAMEORIGIN" }
+    : PAGE_HEADERS;
   const safe = PAGES[path] ?? path.replace(/\.\./g, "");
   const file = join(staticDir, safe);
   try {
@@ -32,7 +35,7 @@ export function serveStatic(res: ServerResponse, path: string, staticDir: string
     const type = MIME[extname(file)] ?? "application/octet-stream";
     // Vite content-hashes every file under /assets/, so those URLs are immutable while public/ has no assets/ dir.
     const cache = type === "text/html" ? "no-cache" : safe.startsWith("/assets/") ? "public, max-age=31536000, immutable" : null;
-    res.writeHead(200, { "content-type": type, ...(type === "text/html" ? PAGE_HEADERS : {}), ...(cache ? { "cache-control": cache } : {}) });
+    res.writeHead(200, { "content-type": type, ...(type === "text/html" ? pageHeaders : {}), ...(cache ? { "cache-control": cache } : {}) });
     res.end(data);
     return true;
   } catch {
