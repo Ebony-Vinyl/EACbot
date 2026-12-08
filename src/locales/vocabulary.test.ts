@@ -10,7 +10,7 @@ import { locales } from "./index";
 
 const RETIRED: ReadonlyArray<readonly [string, RegExp, string]> = [
   ["OMB Cloud", /OMB Cloud/i, "EACbot Cloud"],
-  ["EACbot Cloud", /EACbot Cloud/i, "EACbot Cloud"],
+  ["OpenMaus Cloud", /OpenMaus Cloud/i, "EACbot Cloud"],
   ["EACbot Pro", /EACbot Pro\b/, "EACbot Cloud"],
   // \b before "_" fails, so environment names such as EAC_PUBLIC_IPV4 pass.
   ["OMB", /\bOMB\b/, "EACbot"],
@@ -45,8 +45,6 @@ function retiredIn(text: string, boat: RegExp = BOAT): string[] {
 const PENDING_KEY_PREFIXES: string[] = [];
 const CHECKED_PACKS = ["pt-br"];
 const EN_ALLOWED: Record<string, string> = {
-  "botAccess.cloud.boat": "the own-key provider picker names its two providers, Boat and a VPS",
-  "botAccess.cloud.hostedBackendDescription": "the own-key provider picker names its two providers, Boat and a VPS",
   "botAccess.cloud.vpsAutoDescription": "the own-key provider picker's VPS line names its Cloud choice",
 };
 
@@ -57,11 +55,15 @@ const SKIPPED_DIRS = new Set(["node_modules", "resources", "testing", "dist"]);
 const isSource = (name: string) => /\.(?:ts|tsx|mjs|cjs|js)$/.test(name) && !/\.test\.|\.node-test\.|\.d\.ts$/.test(name);
 
 /** No snippet keeps the word file-wide; otherwise only literals containing the snippet. */
-const ALLOWED: ReadonlyArray<{ file: string; snippet?: string; why: string }> = [
+const ALLOWED: ReadonlyArray<{ file: string; snippet?: string; literals?: readonly string[]; why: string }> = [
   { file: "shared/credential-request.ts", snippet: "when Boat is selected", why: "the card that asks for a person's own Boat key" },
   { file: "server/boat-create-idempotency.ts", snippet: "unnamed Boat", why: "own-key repair: boat.dev's own name for a machine" },
   { file: "server/workspace-backup.ts", snippet: "OMB-WORKSPACE-1", why: "a backup file's format marker" },
   { file: "electron/company-backups.mjs", snippet: "OMB-WORKSPACE-1", why: "a backup file's format marker" },
+  { file: "shared/package-format.ts", literals: ["openmaus.package"], why: "a portable package's version-one format marker" },
+  { file: "server/team-manifest.ts", literals: ["openmaus.team"], why: "an exported team's version-one format marker" },
+  { file: "src/lib/team-import.ts", literals: ["openmaus.team"], why: "an exported team's version-one format marker" },
+  { file: "server/credential-env.ts", literals: ["OPENMAUSBOT_TOKEN", "OPENMAUSBOT_COMPANY_API_KEY", "OPENMAUSBOT_CHATGPT_TOKEN", "OPENMAUSBOT_"], why: "private names removed from subprocess environments" },
 ];
 
 function* sources(dir: string): Generator<string> {
@@ -102,7 +104,9 @@ function hardcodedFindings(): Array<{ file: string; line: number; text: string; 
 }
 
 const allows = (entry: (typeof ALLOWED)[number], finding: { file: string; text: string }) =>
-  entry.file === finding.file && (entry.snippet === undefined || finding.text.includes(entry.snippet));
+  entry.file === finding.file &&
+  (entry.snippet === undefined || finding.text.includes(entry.snippet)) &&
+  (entry.literals === undefined || entry.literals.includes(finding.text));
 
 describe("one name per thing", () => {
   it("English copy uses EACbot Cloud, the Cloud, Cloud desktop, This computer and Plan page", () => {
@@ -139,7 +143,7 @@ describe("one name per thing", () => {
   });
 
   it("the public docs name EACbot Cloud and the Cloud as the app does", () => {
-    const names = new Set(["OMB Cloud", "EACbot Cloud", "EACbot Pro", "Connect to my Cloud", "your Cloud", "my Cloud"]);
+    const names = new Set(["OMB Cloud", "OpenMaus Cloud", "EACbot Pro", "Connect to my Cloud", "your Cloud", "my Cloud"]);
     const cloudNames = RETIRED.filter(([word]) => names.has(word));
     const pages = (dir: string): string[] => readdirSync(dir).flatMap((name) => {
       const path = join(dir, name);
@@ -189,7 +193,7 @@ describe("one name per thing", () => {
 
   it("the check catches each retired word, and lets own-key Boat and env names through", () => {
     for (const bad of [
-      "Sign in to OMB Cloud", "Sign in to EACbot Cloud", "Get EACbot Pro", "EACbot Pro plans",
+      "Sign in to OMB Cloud", "Sign in to OpenMaus Cloud", "Get EACbot Pro", "EACbot Pro plans",
       "restart OMB", "Cloud box", "Hosted desktop", "Run it in its cloud VM", "Boat cloud runner",
       "Open your Cloud dashboard", "Connect to my Cloud", "Your Cloud is ready", "Let my Cloud use this Mac",
       "Local (this computer)", "Choose Cloud to wake", "Auto, Cloud or Browser", "including one from T3",
