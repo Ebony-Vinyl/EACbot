@@ -72,22 +72,28 @@ sudo -iu eacbot
 ```
 
 The login shell also changes into `/home/eacbot`; run setup there, not from `/root`.
-Run the `npx` commands and engine sign-ins below in this account. Keep a separate
-administrator shell for system packages and systemd. If you already signed in as
-root, sign in again as `eacbot`; those accounts have different homes and credentials.
+For paths A and C, install the published CLI as that service user:
+
+```sh
+npm install --global --prefix "$HOME/.local" https://github.com/Ebony-Vinyl/EACbot/releases/download/v0.2.0/eacbot-0.2.0.tgz
+export PATH="$HOME/.local/bin:$PATH"
+eacbot --help
+```
+
+Use the same PATH in new login shells when running these commands. Run engine sign-ins in this account and keep a separate administrator shell for system packages and systemd. If you already signed in as root, sign in again as `eacbot` so the running service can use those credentials.
 
 ## Path A: a public address with one command
 
 No domain, no proxy, no open port. The server gets an address like `https://c-7f3a9c.eacbot.com` through a Cloudflare tunnel; only traffic through the tunnel reaches it, and that traffic still has to pair.
 
 ```sh
-npx eacbot login          # once: an emailed code signs this machine in and reserves its address
-npx eacbot serve --tunnel # runs the server there and prints the pairing link with a QR code
+eacbot login          # once: an emailed code signs this machine in and reserves its address
+eacbot serve --tunnel # runs the server there and prints the pairing link with a QR code
 ```
 
 `login` asks for your email, sends an 8-digit code, and prints the address it reserved for this machine. `serve --tunnel` downloads `cloudflared` on the first run (a pinned version with a verified digest, into `~/.eacbot`), starts the server, connects the tunnel, and after a few seconds prints `tunnel: live at https://…`. Leave it running; see "Keep it running" for a service.
 
-The account credentials live in `~/.eacbot/tunnel-account.json`, readable only by your user. `npx eacbot logout` releases the address.
+The account credentials live in `~/.eacbot/tunnel-account.json`, readable only by your user. `eacbot logout` releases the address.
 
 Skip to "Install and sign the engines in".
 
@@ -106,7 +112,7 @@ One container for the server plus Caddy for HTTPS at `https://eacbot.example.com
 3. **Get the deploy files and set the name:**
 
    ```sh
-   git clone https://github.com/milind-soni/EACbot && cd EACbot/deploy
+   git clone https://github.com/Ebony-Vinyl/EACbot && cd EACbot/deploy
    cp .env.example .env
    nano .env                # DOMAIN=eacbot.example.com ; ENGINES=@anthropic-ai/claude-code @openai/codex
    ```
@@ -122,7 +128,7 @@ One container for the server plus Caddy for HTTPS at `https://eacbot.example.com
 
    Caddy requests the certificate on its own; give it a minute. Then `https://eacbot.example.com` shows a page asking for a pairing code. That is correct: nothing works until you pair.
 
-In this path, every `npx eacbot …` command below is run inside the container instead:
+In this path, every `eacbot …` command below is run inside the container instead:
 
 ```sh
 docker compose exec omb node dist-server/eacbot.js pair --label "My MacBook"
@@ -146,7 +152,7 @@ browser and pair it as below.
 From the administrator shell, install Tailscale on the server and sign in (`curl -fsSL https://tailscale.com/install.sh | sh && sudo tailscale up`). Enable HTTPS certificates for your tailnet once in the admin console (DNS → HTTPS Certificates), then run this from the `eacbot` shell:
 
 ```sh
-npx eacbot serve --tailscale
+eacbot serve --tailscale
 ```
 
 Tailscale terminates HTTPS with its own certificate and the pairing link uses the server's MagicDNS name (`https://eacbot.tail1234.ts.net`). Only devices on your tailnet can reach it, which is a very good property for a server that can run tools.
@@ -158,13 +164,13 @@ the image. For paths A and C, install Linux system libraries once from the
 administrator shell:
 
 ```sh
-sudo -H npx --yes eacbot browser install --with-deps
+sudo -H npx --yes --package=https://github.com/Ebony-Vinyl/EACbot/releases/download/v0.2.0/eacbot-0.2.0.tgz -- eacbot browser install --with-deps
 ```
 
 Then install the browser in the service account's home, from the `eacbot` shell:
 
 ```sh
-npx --yes eacbot browser install
+eacbot browser install
 ```
 
 The administrator's browser download is in a different home; it does not install
@@ -202,7 +208,7 @@ restarting or upgrading. The systemd example below includes `~/.local/bin` in PA
 `serve` already printed a pairing link and QR code when it started. For another device later:
 
 ```sh
-npx eacbot pair --label "Kitchen iPad"
+eacbot pair --label "Kitchen iPad"
 ```
 
 ```
@@ -222,20 +228,15 @@ Worth knowing: a code works **once** and expires after **five minutes**; the lin
 Every paired device is a session:
 
 ```sh
-npx eacbot sessions              # id, device, scope, last seen, expires
-npx eacbot sessions revoke ID    # signs that device out and closes its stream at once
-npx eacbot status                # what the server says about itself
+eacbot sessions              # id, device, scope, last seen, expires
+eacbot sessions revoke ID    # signs that device out and closes its stream at once
+eacbot status                # what the server says about itself
 ```
 
 ## Keep it running
 
-`npx eacbot serve` is a plain foreground process. For systemd (paths A and C),
-install a chosen release first, from the `eacbot` shell. Replace `X.Y.Z` with the
-published version you want to run:
-
-```sh
-npm install --global --prefix "$HOME/.local" eacbot@X.Y.Z
-```
+`eacbot serve` is a plain foreground process. The systemd service (paths A and C)
+uses the CLI you installed in the service user's `$HOME/.local` prefix above.
 
 Stop the foreground server with Ctrl-C before enabling the service. From the
 administrator shell, save this as `/etc/systemd/system/eacbot.service`:
@@ -264,7 +265,7 @@ sudo systemctl daemon-reload && sudo systemctl enable --now eacbot
 journalctl -u eacbot -f            # the server's log, including "tunnel: live at …"
 ```
 
-Use `--tailscale` instead of `--tunnel` for path C. `--no-pair` skips printing a code at every restart; mint one with `npx eacbot pair` when you need it. Docker (path B) restarts on its own (`restart: unless-stopped`).
+Use `--tailscale` instead of `--tunnel` for path C. `--no-pair` skips printing a code at every restart; mint one with `eacbot pair` when you need it. Docker (path B) restarts on its own (`restart: unless-stopped`).
 
 Adjust the account, home, and PATH if yours differ; Node 24 must be available on
 that PATH. The service runs the installed CLI directly, so a restart uses the
@@ -277,13 +278,13 @@ same release without an npm install prompt or an implicit upgrade.
 
   ```sh
   sudo systemctl stop eacbot
-  sudo -iu eacbot npm install --global --prefix /home/eacbot/.local eacbot@X.Y.Z
-  sudo systemctl start eacbot
+  sudo -iu eacbot npm install --global --prefix /home/eacbot/.local \
+    https://github.com/Ebony-Vinyl/EACbot/releases/download/vX.Y.Z/eacbot-X.Y.Z.tgz && sudo systemctl start eacbot
   ```
 
   Check that installation succeeded before starting. A service restart by itself
-  does not update the installed package. For foreground `npx` usage, specify the
-  desired release as `npx --yes eacbot@X.Y.Z serve --tunnel`.
+  does not update the installed package. For a foreground server, quit it first,
+  install the new tarball into the same prefix, and run `eacbot serve` again.
 - **Path B:** `cd EACbot/deploy && docker compose pull omb && docker compose up -d`.
 
 Routines and queued work survive a restart; a turn running at that moment does not, so update between runs.
@@ -338,9 +339,9 @@ Read this before putting anything else in front of the server.
 
 ## Troubleshooting
 
-**`serve --tunnel` says "no account on this machine yet".** Run `npx eacbot login` on this machine first; the credentials are per machine.
+**`serve --tunnel` says "no account on this machine yet".** Run `eacbot login` on this machine first; the credentials are per machine.
 
-**The tunnel stays on "retrying".** The server is running and usable locally; the public hop is not verified yet. Wait a minute (Cloudflare needs a moment on a fresh address), then check `journalctl`/the terminal for the reason. If it never comes up, `npx eacbot logout && npx eacbot login` issues a fresh address.
+**The tunnel stays on "retrying".** The server is running and usable locally; the public hop is not verified yet. Wait a minute (Cloudflare needs a moment on a fresh address), then check `journalctl`/the terminal for the reason. If it never comes up, `eacbot logout && eacbot login` issues a fresh address.
 
 **Path B: the page never loads or shows a certificate error.** Caddy could not get a certificate. Check that the name resolves to the server and that ports 80 and 443 are open; `docker compose logs caddy` shows the reason.
 
@@ -350,7 +351,7 @@ Read this before putting anything else in front of the server.
 
 **A bot says the engine is not signed in.** Sign that engine in again on the server.
 
-**What does the server think it is?** `https://<address>/.well-known/eacbot/environment` is public and shows its id, label, version and capabilities; `npx eacbot status` prints the same on the server.
+**What does the server think it is?** `https://<address>/.well-known/eacbot/environment` is public and shows its id, label, version and capabilities; `eacbot status` prints the same on the server.
 
 **Something else.** `journalctl -u eacbot --since -10m` (or `docker compose logs omb --tail 100`) shows the server's startup lines. Paste them with your question in the community channel.
 
