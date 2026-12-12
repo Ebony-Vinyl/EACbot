@@ -22,6 +22,7 @@ import { missionActions } from "./actions.ts";
 import { summarizeChildren } from "./missions.ts";
 import { actionFailureMessage } from "./foundation.ts";
 import type { ReconcileInput } from "./port.ts";
+import { selectMission, useDaozaiNavigation } from "@/lib/daozai/navigation";
 
 type Place = "tree" | "conversation";
 
@@ -31,8 +32,10 @@ const textareaClass =
   "w-full resize-y rounded-lg border border-hairline/40 bg-app px-2.5 py-1.5 text-[12px] leading-5 text-ink outline-none placeholder:text-ink-secondary focus:ring-1 focus:ring-accent/60";
 
 export function PersonalAgentPage(): ReactNode {
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
+  const navigation = useDaozaiNavigation();
+  const selectedId = navigation?.kind === "mission" ? navigation.missionId : null;
+  const creating = navigation?.kind === "mission" && navigation.creating;
+  const setCreating = (value: boolean) => selectMission(selectedId, value);
   const [place, setPlace] = useState<Place>("tree");
   const [reconciling, setReconciling] = useState<Mission | null>(null);
   const [busy, setBusy] = useState(false);
@@ -50,8 +53,7 @@ export function PersonalAgentPage(): ReactNode {
   });
 
   const select = useCallback((missionId: string) => {
-    setSelectedId(missionId);
-    setCreating(false);
+    selectMission(missionId);
     setPlace("conversation");
   }, []);
 

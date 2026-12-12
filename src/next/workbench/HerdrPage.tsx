@@ -4,12 +4,14 @@ import { usePopoverDismiss } from "@/hooks/use-popover-dismiss";
 import { ChevronDown, ChevronLeft, Ellipsis, PanelLeft, PanelsTopLeft, Search, SquarePen, Terminal } from "lucide-react";
 import { useStore } from "@/state/store";
 import type { HerdrSession } from "../../../packages/agent-protocol/herdr";
-import { apiClient } from "../foundation/api";
 import { useEnvironments } from "../personal/foundation";
 import { HerdrConversation } from "./HerdrConversation";
 import { HerdrTerminal } from "./HerdrTerminal";
 import { HerdrGrid } from "./HerdrGrid";
 import "./herdr.css";
+import { useDaozaiNavigation } from "@/lib/daozai/navigation";
+import { herdrApi } from "./herdr-api";
+import { herdrStore, setHerdrDraft, useHerdrDrafts, useHerdrStore } from "./herdr-store";
 
 export function HerdrPage() {
   const { dispatch } = useStore();
@@ -19,8 +21,9 @@ export function HerdrPage() {
   usePopoverDismiss(machineMenuOpen, machineMenuRef, () => setMachineMenuOpen(false));
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState("");
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
-  const [sessions, setSessions] = useState<HerdrSession[]>([]);
+  const drafts = useHerdrDrafts();
+  const sessions = [...useHerdrStore().sessions];
+  const navigation = useDaozaiNavigation();
   const [selected, setSelected] = useState<string | null>(() => localStorage.getItem("eac-herdr-session"));
   const [panes, setPanes] = useState<string[]>([]);
   const [creating, setCreating] = useState<false | "session" | "pane" | "workspace">(false);
@@ -35,6 +38,13 @@ export function HerdrPage() {
   const [title, setTitle] = useState("");
   const [tool, setTool] = useState("codex");
   const [mode, setMode] = useState<"conversation" | "terminal">("conversation");
+  useEffect(() => {
+    if (navigation?.kind !== "herdr") return;
+    setSelected(navigation.sessionId);
+    setPanes([]);
+    setCreating(false);
+    setMode(navigation.terminal ? "terminal" : "conversation");
+  }, [navigation]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const environments = useEnvironments();
@@ -77,13 +87,10 @@ export function HerdrPage() {
     setError("");
   }
   const refresh = async () => {
-    const result = await apiClient().request<{ sessions: HerdrSession[] }>("/herdr/sessions");
-    setSessions(result.sessions);
+    await herdrStore.refresh();
   };
   useEffect(() => {
-    let live = true;
-    apiClient().request<{ sessions: HerdrSession[] }>("/herdr/sessions").then(result => { if (live) setSessions(result.sessions); }, error => { if (live) setError(error.message); });
-    return () => { live = false; };
+    void herdrStore.refresh();
   }, []);
   const select = (session: HerdrSession) => { setSelected(session.id); localStorage.setItem("eac-herdr-session", session.id); setMode(session.conversation ? "conversation" : "terminal"); setCreating(false); setError(""); };
   const existingWorkspace = creating === "workspace" && sessions.find(s => !s.endedAt && s.project === project.trim());
@@ -91,7 +98,7 @@ export function HerdrPage() {
     if (existingWorkspace) { openGrid(existingWorkspace.project); return; }
     setBusy(true); setError("");
     try {
-      const result = await apiClient().request<{ session: HerdrSession }>("/herdr/sessions", { method: "POST", body: { project, title, tool } });
+      const result = await herdrApi.create({ project, title, tool });
       await refresh();
       if (creating === "workspace") {
         const { id, project: path } = result.session;
@@ -110,7 +117,7 @@ export function HerdrPage() {
   const end = async () => {
     if (!active || !window.confirm("结束这个 Agent 会话？正在执行的工作会停止。")) return;
     setBusy(true);
-    try { await apiClient().request(`/herdr/sessions/${encodeURIComponent(active.id)}/end`, { method: "POST", body: {} }); await refresh(); }
+    try { await herdrApi.end(active.id, true); await refresh(); }
     catch (error) { setError(error instanceof Error ? error.message : "会话未结束"); }
     finally { setBusy(false); }
   };
@@ -179,7 +186,7 @@ export function HerdrPage() {
           <div className="herdr-views"><button aria-pressed={mode === "conversation"} disabled={!active.conversation} title={!active.conversation ? "此 Agent 暂仅支持原生终端" : undefined} onClick={() => setMode("conversation")}>对话</button><button aria-pressed={mode === "terminal"} onClick={() => void refresh().then(() => setMode("terminal"), error => setError(error.message))}>终端</button></div>
         </header>
         {active.endedAt ? <div className="herdr-empty">这个会话已结束。可以新建会话继续工作。</div> : mode === "conversation" && active.conversation
-          ? <HerdrConversation key={active.id} session={active} draft={drafts[active.id] ?? ""} onDraftChange={text => setDrafts(previous => ({ ...previous, [active.id]: text }))} /> : <HerdrTerminal key={active.terminalId} terminalId={active.terminalId} onNew={() => { setProject(active.project); setTool(active.tool); setTitle(""); newSession(); }} />}
+          ? <HerdrConversation key={active.id} session={active} draft={drafts[active.id] ?? ""} onDraftChange={text => setHerdrDraft(active.id, text)} /> : <HerdrTerminal key={active.terminalId} terminalId={active.terminalId} onNew={() => { setProject(active.project); setTool(active.tool); setTitle(""); newSession(); }} />}
       </> : <div className="herdr-welcome"><Terminal size={36} /><h2>项目</h2><p>打开项目，让你的 Agent 开始工作。</p><button onClick={newSession}>新建会话</button></div>}
     </main>
   </div>;

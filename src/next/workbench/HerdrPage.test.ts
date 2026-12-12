@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 vi.mock("@/state/store", () => ({ useStore: () => ({ dispatch: vi.fn() }) }));
 const fixture = vi.hoisted(() => ({ requests: [] as { path: string; body?: unknown }[], sessions: [] as unknown[] }));
-vi.mock("../foundation/api", () => ({ apiClient: () => ({ request: async (path: string, options?: { body?: unknown }) => {
+vi.mock("../foundation/api", () => ({ newCommandId: () => "fixture-command", apiClient: () => ({ request: async (path: string, options?: { body?: unknown }) => {
   fixture.requests.push({ path, body: options?.body });
   if (options?.body && path === "/herdr/sessions") {
     const session = { id: "session-1", title: "修复问题", project: "/fixture/project", tool: "codex", terminalId: "terminal-1", createdAt: "2026-11-16", conversation: true };

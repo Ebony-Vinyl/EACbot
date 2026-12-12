@@ -57,16 +57,16 @@ export function forgetStops(): void {
   turnStarts.clear();
 }
 
-type StopAction = { type: "interrupt"; botId: string; threadId?: string; onError?: () => void };
+type StopAction = { type: "interrupt"; botId: string; threadId?: string; turnId?: string; onError?: () => void };
 type Api = (path: string, init?: RequestInit) => Promise<unknown>;
 
-export function sendStop(api: Api, action: StopAction, showError: (error: unknown) => void): void {
+export function sendStop(api: Api, action: StopAction, showError: (error: unknown) => void): boolean {
   const key = action.threadId ?? `bot:${action.botId}`;
   const now = Date.now();
   const last = lastStops.get(key);
-  if (last !== undefined && now - last < STOP_REPEAT_MS) return;
+  if (last !== undefined && now - last < STOP_REPEAT_MS) return false;
   lastStops.set(key, now);
-  const turnId = action.threadId ? liveTurns.get(action.threadId) : undefined;
+  const turnId = action.turnId ?? (action.threadId ? liveTurns.get(action.threadId) : undefined);
   api(`/api/bots/${action.botId}/interrupt`, {
     method: "POST",
     body: action.threadId ? JSON.stringify({ threadId: action.threadId, ...(turnId ? { turnId } : {}) }) : undefined,
@@ -87,6 +87,7 @@ export function sendStop(api: Api, action: StopAction, showError: (error: unknow
     showError(error);
     action.onError?.();
   });
+  return true;
 }
 
 /** When this client's Stop last reached a turn in the thread. */
