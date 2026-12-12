@@ -30,6 +30,8 @@ import { RoomContextTracker, roomResetNote } from "./room-context.ts";
 import { createRoomTranscript, GROUP_CONTEXT_MESSAGES } from "./host/room-transcript.ts";
 import { createRoomSessions } from "./host/room-sessions.ts";
 import { LentComputers, provenRequestPerson, SharedComputers, sharedComputerOperation } from "./shared-computers.ts"; import { lentScreenResult } from "./lent-screen-guidance.ts"; import { DeviceLinks } from "./device-links.ts"; import { createLentMcp, isLentMcpPath } from "./lent-mcp.ts";
+import { createIslandTools } from "./host/island-tools.ts";
+import { pluginsMcpMount } from "./host/plugins-mcp.ts";
 import { cloudHomeLendingRefusal, createCloudRoutineAuthors, ownerOnlyConversation } from "./cloud-lending.ts"; import { createOwnHome } from "./own-home.ts"; import { createPlacesElsewhere } from "./places-elsewhere.ts"; import { createPlacesElsewhereRoutes } from "./routes/places-elsewhere.ts"; import { assertRoomFolder } from "./room-folder.ts"; import { cloudConnectedAppsBrokerUrl, ensureCloudHomeConnectedApps, startCloudHomeConnectedApps, stopCloudHomeConnectedApps } from "./cloud-connected-apps.ts"; import { createTeamConnectionsHost } from "./host/team-connections-host.ts"; import { createCloudLendingTurns } from "./host/cloud-lending-turns.ts"; import { createTeamConnectionRoutes } from "./routes/team-connections.ts";
 import { botMemoryFiles, createLendingMemory } from "./lending-memory.ts";
 import { SharedComputerControl } from "./shared-computer-control.ts";
@@ -707,7 +709,8 @@ const sessions = new SessionRegistry({
   },
   portalMembership: hostedWorkspaceConfiguration()?.portalMembership === true, recheckMs: 1_000,
 }); onConfigSaved(() => sessions.membershipChanged());
-const deviceLinks = new DeviceLinks(); const sharedComputers = new SharedComputers(id => sessions.isLive(id), new LentComputers(join(DATA_DIR, "lent-computers.json")), deviceLinks, lentCopies);
+const deviceLinks = new DeviceLinks(); const sharedComputers = new SharedComputers(id => sessions.isLive(id), new LentComputers(join(DATA_DIR, "lent-computers.json")), deviceLinks, lentCopies, join(DATA_DIR, "island-receipts.json"));
+const islandTools = createIslandTools({ computers: sharedComputers, environmentId: ENVIRONMENT_ID, principal: sharedComputerPrincipal, toolScope: (botId) => { const bot = store.bot(botId); return bot ? bot.toolScope : { allow: [] }; }, enabled: () => lendingEnabled() });
 // A Cloud home's secrets come over the launcher's pipe, never this process's environment.
 const CLOUD_SECRETS = BOOT_CLOUD_SECRETS;
 const CLOUD_ENV: NodeJS.ProcessEnv = { ...process.env, ...CLOUD_SECRETS };
@@ -8114,7 +8117,8 @@ async function beginTurn(
       // the same flow under one harness server; their effects are granted per plugin inside the harness.
       if (instance.adapter.capabilities.customMcp === true && !proactive.fence.confines(threadId) && !botApiThread(threadId)) {
         const custom = await mcpServersHost.prepare(bot).then(() => teamConnections.turnMcp(bot, threadId, dispatchClaimId));
-        const pluginMount = pluginsMcp.mounts({ botId: bot.id, threadId }, () => mintInternalCapability({ botId: bot.id, threadId, generation: dispatchClaimId, kind: "plugins", depth: 0, skillAuthoring: false, createdBots: 0, openedThreads: 0 }));
+        const pluginMount = pluginsMcp.mounts({ botId: bot.id, threadId }, () => mintInternalCapability({ botId: bot.id, threadId, generation: dispatchClaimId, kind: "plugins", depth: 0, skillAuthoring: false, createdBots: 0, openedThreads: 0 }))
+          ?? (islandTools.hasTools({ botId: bot.id, threadId, generation: dispatchClaimId }) ? pluginsMcpMount(`http://127.0.0.1:${PORT}`, mintInternalCapability({ botId: bot.id, threadId, generation: dispatchClaimId, kind: "plugins", depth: 0, skillAuthoring: false, createdBots: 0, openedThreads: 0 })) : null);
         attachCustomMcp(integrations, { ...custom, ...lentMcp.mounts(bot, { botId: bot.id, threadId, generation: dispatchClaimId }), ...(pluginMount ? { [pluginsMcp.server]: pluginMount } : {}) }, cfg, { botId: bot.id, threadId });
         if (Object.keys(custom).length) Object.assign(integrations, chatAppsMcp.turnMounts(custom, bot.toolScope));
       }
@@ -10074,7 +10078,8 @@ async function runClaimedGroupMemberTurn(
   }
   if (instance.adapter.capabilities.customMcp === true) {
     const custom = { ...await mcpServersHost.prepare(bot).then(() => teamConnections.turnMcp(bot, threadId, internalGeneration)), ...lentMcp.mounts(bot, { botId: bot.id, threadId, generation: internalGeneration }) };
-    const pluginMount = pluginsMcp.mounts({ botId: bot.id, threadId }, () => mintInternalCapability({ botId: bot.id, threadId, generation: internalGeneration, kind: "plugins", depth: 0, skillAuthoring: false, createdBots: 0, openedThreads: 0 }));
+    const pluginMount = pluginsMcp.mounts({ botId: bot.id, threadId }, () => mintInternalCapability({ botId: bot.id, threadId, generation: internalGeneration, kind: "plugins", depth: 0, skillAuthoring: false, createdBots: 0, openedThreads: 0 }))
+      ?? (islandTools.hasTools({ botId: bot.id, threadId, generation: internalGeneration }) ? pluginsMcpMount(`http://127.0.0.1:${PORT}`, mintInternalCapability({ botId: bot.id, threadId, generation: internalGeneration, kind: "plugins", depth: 0, skillAuthoring: false, createdBots: 0, openedThreads: 0 })) : null);
     attachCustomMcp(integrations, { ...custom, ...(pluginMount ? { [pluginsMcp.server]: pluginMount } : {}) }, cfg, { botId: bot.id, threadId });
     Object.assign(integrations, chatAppsMcp.turnMounts(custom, bot.toolScope));
   }
@@ -13359,7 +13364,10 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
       // The mail passwords stay here; the agent process holds only the turn's capability, and every call gets the live bot's verdict.
       if (method === "POST" && path === EMAIL_INTERNAL_MCP_PATH) { return json(res, 200, { result: await emailHost.handle(await readInternalBody(), internalCapability, requireActiveInternalCapability) }); }
       if (method === "POST" && path === PLUGINS_INTERNAL_MCP_PATH) {
-        return json(res, 200, { result: await pluginsMcp.handle(await readInternalBody(), internalCapability, requireActiveInternalCapability) });
+        const body = await readInternalBody();
+        if (body?.method === "tools/call" && islandTools.owns(body?.params?.name)) return json(res, 200, { result: await islandTools.handle(body, internalCapability, requireActiveInternalCapability) });
+        const result = await pluginsMcp.handle(body, internalCapability, requireActiveInternalCapability);
+        return json(res, 200, { result: body?.method === "tools/list" ? { ...(result as { tools: unknown[] }), tools: [...(result as { tools: unknown[] }).tools, ...islandTools.listing(internalCapability)] } : result });
       }
       if (method === "POST" && path === PHONE_INTERNAL_MCP_PATH) {
         return json(res, 200, { result: await phones.handle(await readInternalBody(), internalCapability, requireActiveInternalCapability) });
