@@ -4,7 +4,8 @@ import { CodexToolIcon } from "./CodexToolIcon";
 import { toolLabel, TOOL_GROUP_LABELS } from "./herdr-tool-presentation";
 import { HerdrMessageMarkdown } from "./HerdrMessageMarkdown";
 import type { HerdrConversation as Conversation, HerdrSession } from "../../../packages/agent-protocol/herdr";
-import { apiClient } from "../foundation/api";
+import { herdrApi } from "./herdr-api";
+import { herdrStore } from "./herdr-store";
 
 export function HerdrConversation({ session, draft: text, onDraftChange: setText }: { session: HerdrSession; draft: string; onDraftChange(text: string): void }) {
   const [data, setData] = useState<Conversation | null>(null);
@@ -16,22 +17,32 @@ export function HerdrConversation({ session, draft: text, onDraftChange: setText
     let disposed = false;
     let timer: ReturnType<typeof setTimeout>;
     const refresh = async () => {
+      clearTimeout(timer);
       try {
-        const next = await apiClient().request<Conversation>(`${base}/conversation`);
+        if (document.visibilityState === "hidden") return;
+        const next = await herdrApi.conversation(session.id);
         if (!disposed) { setData(next); setError(""); }
       } catch (error) { if (!disposed) setError(error instanceof Error ? error.message : "无法读取会话"); }
       if (!disposed) timer = setTimeout(() => void refresh(), 1000);
     };
+    const visible = () => { if (document.visibilityState !== "hidden") void refresh(); };
+    document.addEventListener("visibilitychange", visible);
     void refresh();
-    return () => { disposed = true; clearTimeout(timer); };
+    return () => { disposed = true; clearTimeout(timer); document.removeEventListener("visibilitychange", visible); };
   }, [base]);
   useEffect(() => {
     const node = history.current;
     if (node && node.scrollHeight - node.scrollTop - node.clientHeight < 180) node.scrollTop = node.scrollHeight;
   }, [data]);
-  const action = async (path: string, body = {}) => {
+  const action = async (path: string, body: { text?: string } = {}) => {
     setBusy(true); setError("");
-    try { await apiClient().request(`${base}/${path}`, { method: "POST", body }); return true; }
+    try {
+      if (path === "messages" && body.text) await herdrApi.send(session.id, body.text);
+      else if (path === "interrupt" && data?.executionIdentity === "herdr") await herdrApi.interrupt(session.id, data.executionId);
+      else return false;
+      void herdrStore.refresh();
+      return true;
+    }
     catch (error) { setError(error instanceof Error ? error.message : "操作失败"); return false; }
     finally { setBusy(false); }
   };

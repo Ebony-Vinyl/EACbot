@@ -1,7 +1,7 @@
 import { ArrowUp, ChevronDown } from "lucide-react";
 import { useState } from "react";
 import type { HerdrSession } from "../../../packages/agent-protocol/herdr";
-import { apiClient } from "../foundation/api";
+import { herdrApi } from "./herdr-api";
 import { HerdrTerminal } from "./HerdrTerminal";
 
 interface Props {
@@ -36,7 +36,7 @@ export function HerdrGrid({ sessions, panes, focused, onFocus, onChange, tools, 
       const text = team
         ? `你是本次任务的主 Agent，自己的终端为 ${sender.nativeAddress}。可用成员：${peers.map(s => `${s.tool}（${s.nativeAddress}）`).join("、")}。请根据总任务拆分工作，通过 hc send 向合适的成员分别派发具体任务，并让每位成员用 hc send 将结果或阻塞原因回复到 ${sender.nativeAddress}。通过 hc read 检查各目标的进展，跟进未完成项；收到实际结果后核对并在本终端统一回复。总任务：\n${message.trim()}`
         : `请通过 hc send 将下面的任务交给终端 ${peer.nativeAddress}，请对方将结果回复到你的终端 ${sender.nativeAddress}。任务内容：\n${message.trim()}`;
-      await apiClient().request(`/herdr/sessions/${encodeURIComponent(sender.id)}/messages`, { method: "POST", body: { text } });
+      await herdrApi.send(sender.id, text);
       setMessage(""); setNotice(`已向 ${sender.title} 提交${team ? "总任务，请在主 Agent 面板查看进展" : "委派请求"}`);
     } catch (error) { setNotice(error instanceof Error ? error.message : "委派请求发送失败"); }
     finally { setSending(false); }

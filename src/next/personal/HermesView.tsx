@@ -21,6 +21,7 @@ import { allowedOperations, composerBlocker, summarizeChildren } from "./mission
 import { commandId, missionActions } from "./actions.ts";
 import type { MissionActions } from "./port.ts";
 import { ErrorState, LoadableView, LoadingState, UnauthorizedState } from "./ui.tsx";
+import { missionDraft, setMissionDraft, useMissionDraft } from "../foundation/mission-store";
 
 export interface HermesViewProps {
   readonly missionId: string | null;
@@ -40,6 +41,7 @@ export function HermesView({ missionId, actions = missionActions, onSelectMissio
   const mission = useMission(missionId);
   const history = useMissionHistory(missionId);
   const tree = useMissionTree(missionId);
+  const [retainedDraft] = useMissionDraft(missionId ?? "root");
 
   if (missionId === null) {
     return (
@@ -52,6 +54,7 @@ export function HermesView({ missionId, actions = missionActions, onSelectMissio
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="hermes-view">
       <MissionHeader mission={mission} liveStatus={liveStatus} />
+      {mission.status !== "ready" && retainedDraft && <p role="status" className="px-4 py-2 text-[11px] text-ink-secondary">草稿已保留；任务恢复可用后才能发送。</p>}
       {mission.status === "unauthorized" ? (
         <UnauthorizedState what="这段对话" />
       ) : (
@@ -146,7 +149,7 @@ function ReadyConversation({
   readonly actions: MissionActions;
   readonly onSelectMission?: (missionId: string) => void;
 }): ReactNode {
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useMissionDraft(mission.id, mission.rootMissionId);
   const [pending, setPending] = useState<Pending | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState<string>("");
@@ -158,8 +161,8 @@ function ReadyConversation({
   const blocker = composerBlocker(mission);
 
   const run = useCallback(
-    async (action: Pending, send: () => Promise<unknown>, done: string) => {
-      if (pending !== null) return;
+    async (action: Pending, send: () => Promise<unknown>, done: string): Promise<boolean> => {
+      if (pending !== null) return false;
       setPending(action);
       setFailure(null);
       try {
@@ -167,8 +170,10 @@ function ReadyConversation({
         setAnnouncement(done);
         refreshMission();
         if (history.status === "ready") history.refresh();
+        return true;
       } catch (error) {
         setFailure(actionFailureMessage(error));
+        return false;
       } finally {
         setPending(null);
       }
@@ -178,12 +183,13 @@ function ReadyConversation({
 
   const send = (): void => {
     const input = draft.trim();
-    if (input.length === 0) return;
+    if (input.length === 0 || blocker !== undefined) return;
+    const submittedDraft = draft;
     void run(
       { kind: "steer" },
       () => actions.steer(mission.id, input, { commandId: commandId(), expectedRevision: mission.revision }),
       "指令已送达",
-    ).then(() => setDraft(""));
+    ).then(sent => { if (sent && missionDraft(mission.id) === submittedDraft) setMissionDraft(mission.id, mission.rootMissionId, ""); });
   };
 
   return (
@@ -247,7 +253,7 @@ function ReadyConversation({
 function feedHandlers(
   mission: Mission,
   actions: MissionActions,
-  run: (action: Pending, send: () => Promise<unknown>, done: string) => Promise<void>,
+  run: (action: Pending, send: () => Promise<unknown>, done: string) => Promise<unknown>,
   pending: Pending | null,
 ): {
   onDecide: (approvalId: string, decision: "allow" | "deny" | "answer", answer?: string) => void;

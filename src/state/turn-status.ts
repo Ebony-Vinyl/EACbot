@@ -21,6 +21,15 @@ const UNKNOWN: TurnLive = { ended: false, status: null };
 const MAX_THREADS = 500;
 const threads = new Map<string, TurnLive>();
 const listeners = new Map<string, Set<() => void>>();
+const batchListeners = new Set<() => void>();
+let liveVersion = 0;
+
+export function subscribeTurnLive(listener: () => void): () => void {
+  batchListeners.add(listener);
+  return () => { batchListeners.delete(listener); };
+}
+
+export const turnLiveVersion = () => liveVersion;
 
 function sameStatus(a: LiveStatus | null, b: LiveStatus | null): boolean {
   if (a === b) return true;
@@ -35,6 +44,8 @@ function put(threadId: string, next: TurnLive): void {
   threads.set(threadId, next);
   if (threads.size > MAX_THREADS) threads.delete(threads.keys().next().value!);
   for (const listener of Array.from(listeners.get(threadId) ?? [])) listener();
+  liveVersion += 1;
+  for (const listener of Array.from(batchListeners)) listener();
 }
 
 /** One live runtime frame. A row in the chat supersedes the status it came from, except the row of the very tool call
@@ -97,4 +108,6 @@ export function useTurnLive(threadId: string | null | undefined): TurnLive {
 /** Tests only. */
 export function resetTurnLive(): void {
   threads.clear();
+  liveVersion += 1;
+  for (const listener of Array.from(batchListeners)) listener();
 }

@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "../foundation/api.ts";
 import { PersonalAgentPage } from "../personal/PersonalAgentPage.tsx";
 import { MissionCenter } from "../personal/MissionCenter.tsx";
+import { useStore } from "@/state/store";
+import { selectMission, useDaozaiNavigation } from "@/lib/daozai/navigation";
 import { CloudComputerScreen } from "../settings/CloudComputerScreen.tsx";
 import { AgentSettings } from "../settings/AgentSettings.tsx";
 import { Workbench as TerminalWorkbench } from "../workbench/Workbench.tsx";
@@ -29,6 +31,8 @@ function PageFrame({ testId, children }: { readonly testId: string; readonly chi
  * no session yet. */
 export function CommandPageView({ page, onBackToChat }: { readonly page: CommandPage; readonly onBackToChat: () => void }): ReactNode {
   const auth = useAuth();
+  const { dispatch } = useStore();
+  const navigation = useDaozaiNavigation();
   if (page !== "computers" && auth.status !== "paired") {
     return (
       <PageFrame testId={`command-page-${page}`}>
@@ -40,6 +44,7 @@ export function CommandPageView({ page, onBackToChat }: { readonly page: Command
       </PageFrame>
     );
   }
+  if (page === "missions") return <PageFrame testId="command-page-missions"><MissionCenter selectedId={navigation?.kind === "mission" ? navigation.missionId : null} onSelect={missionId => { selectMission(missionId); dispatch({ type: "showNewPage", page: "hermes" }); }} onCreate={() => { selectMission(null, true); dispatch({ type: "showNewPage", page: "hermes" }); }} /></PageFrame>;
   return <PageFrame testId={`command-page-${page}`}>{content(page)}</PageFrame>;
 }
 
@@ -48,14 +53,7 @@ function content(page: CommandPage): ReactNode {
     case "herdr": return <HerdrPage />;
     case "hermes":
       return <PersonalAgentPage />;
-    case "missions":
-      return (
-        <MissionCenter
-          selectedId={null}
-          onSelect={() => {}}
-          onCreate={() => {}}
-        />
-      );
+    case "missions": return null;
     case "computers":
       return <CloudComputerScreen />;
     case "agents":

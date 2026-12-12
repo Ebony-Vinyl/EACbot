@@ -12,6 +12,7 @@ import type { AuthSnapshot } from "../foundation/http.ts";
  * covered by their own tests. */
 
 vi.mock("../workbench/HerdrPage", () => ({ HerdrPage: () => h("div", { "data-testid": "page-herdr-stub" }) }));
+vi.mock("@/state/store", () => ({ useStore: () => ({ dispatch: vi.fn() }) }));
 
 const auth = vi.hoisted(() => ({ value: { status: "anonymous", token: null, session: null, error: null } as AuthSnapshot }));
 
