@@ -1,4 +1,5 @@
 import { ResourceSettings } from "./ResourceSettings";
+import { DaozaiSettings, daozaiSettingsTitle } from "./DaozaiSettings";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Archive, ChartNoAxesColumn, Cloud, CloudDownload, Coins, Download, FlaskConical, KeyRound, LockKeyhole, Megaphone, Monitor, Palette, ScrollText, Search, Settings, Sparkles, TabletSmartphone, Terminal, User, Users, X, Building2, Zap, BookOpen, ImagePlus } from "lucide-react";
 import { useStore, type AppSettingsSection } from "@/state/store";
@@ -101,6 +102,7 @@ export const SECTIONS: Array<{
   { id: "skills", group: "ai", labelKey: "settings.section.skills", icon: BookOpen, keywords: ["skills", "library", "assign", "agent skills", "skill md"] },
   { id: "desktopWorkspaces", group: "computers", labelKey: "settings.section.desktopWorkspaces", icon: Building2, keywords: ["workspace", "cloud", "hosted", "vps", "server", "servers", "connect", "pair", "switch", "local"] },
   { id: "computer", group: "computers", labelKey: "settings.section.computer", icon: Monitor, keywords: ["vm", "virtual", "desktop", "browser", "built-in browser", "profiles", "browser profiles"] },
+  { id: "daozai", group: "computers", labelKey: "settings.section.computer", icon: Sparkles, keywords: ["daozai", "island", "desktop island", "dock", "灵动岛", "岛仔", "停靠", "本地工具"] },
   { id: "logins", group: "computers", labelKey: "settings.section.logins", icon: LockKeyhole, keywords: ["logins", "login", "passwords", "password", "sign in", "2fa", "one-time code", "totp", "fill_login", "1password", "vault"] },
   { id: "cloudAccount", group: "account", labelKey: "settings.section.cloudAccount", icon: Cloud, keywords: ["cloud", "my cloud", "account", "personal", "sign in", "pro", "subscription", "billing", "sync", "send", "this computer", "bots", "logins", "1password"] },
   { id: "organization", group: "account", labelKey: "settings.section.organization", icon: Building2, keywords: ["company", "organization", "organisation", "sign in", "enroll", "managed", "models", "disconnect"] },
@@ -130,6 +132,7 @@ export const SIMPLE_PAGES: SimpleSettingsPage[] = [
   { id: "botAccess", labelKey: "settings.section.botAccess", icon: Users, sections: ["botAccess"] },
   { id: "ai", labelKey: "settings.group.ai", icon: Sparkles, sections: ["engines", "connections"] },
   { id: "computer", labelKey: "settings.simple.page.computer", icon: Monitor, sections: ["companion", "desktopWorkspaces", "computer", "logins"] },
+  { id: "daozai", labelKey: "settings.section.computer", icon: Sparkles, sections: ["daozai"] },
   { id: "billing", labelKey: "settings.simple.page.billing", icon: ChartNoAxesColumn, sections: ["usage", "cloudAccount"], keywords: ["billing", "included", "allowance", "cloud hours", "voice"] },
   { id: "updates", labelKey: "settings.simple.page.updates", icon: CloudDownload, sections: ["updates"],
     keywords: ["update", "version", "release", "product updates", "newsletter", "email updates", "welcome", "tour", "diagnostics", "logs", "support"] },
@@ -165,7 +168,7 @@ export function revealSettingsBlock(
 
 function simplePageMatches(page: SimpleSettingsPage, query: string): boolean {
   if (!query) return true;
-  if ([t(page.labelKey), ...page.keywords ?? []].some((part) => part.toLowerCase().includes(query))) return true;
+  if ([page.id === "daozai" ? daozaiSettingsTitle() : t(page.labelKey), ...page.keywords ?? []].some((part) => part.toLowerCase().includes(query))) return true;
   return page.sections.some((id) => {
     const entry = SECTIONS.find((candidate) => candidate.id === id);
     return entry ? sectionMatches(entry, query) : false;
@@ -175,7 +178,7 @@ function simplePageMatches(page: SimpleSettingsPage, query: string): boolean {
 export function sectionMatches(section: (typeof SECTIONS)[number], query: string): boolean {
   if (!query) return true;
   if (section.id === "connections" && KEY_CATALOG.some((entry) => keyMatches(entry, query))) return true;
-  return [t(section.labelKey), ...section.keywords].some((part) => part.toLowerCase().includes(query));
+  return [section.id === "daozai" ? daozaiSettingsTitle() : t(section.labelKey), ...section.keywords].some((part) => part.toLowerCase().includes(query));
 }
 
 export function keySearchResults(query: string): KeyEntry[] {
@@ -410,6 +413,8 @@ export function SettingsModal() {
         return <>{remoteAccess.client}{remoteAccess.domain}{remoteAccess.pairing}{remoteAccess.companion}</>;
       case "computer":
         return <><BuiltInBrowserRow /><ServerSitesRow /><BrowserProfilesRow /><AdminOnly><LocalComputerSection /></AdminOnly></>;
+      case "daozai":
+        return <DaozaiSettings />;
       case "logins":
         return <LoginsSettings />;
       case "usage":
@@ -447,7 +452,7 @@ export function SettingsModal() {
   };
 
   const looksOpen = !advanced && looks && currentPage?.id === "general";
-  const pageTitle = looksOpen ? t("settings.simple.page.looks") : sectionLabelKey ? t(sectionLabelKey) : null;
+  const pageTitle = section === "daozai" ? daozaiSettingsTitle() : looksOpen ? t("settings.simple.page.looks") : sectionLabelKey ? t(sectionLabelKey) : null;
   const subtitleKey = advanced && section === "connections" ? "settings.connections.subtitle"
     : advanced && section === "engines" ? "settings.engines.subtitle"
       : advanced && section === "experimental" ? "settings.experimental.subtitle" : undefined;
@@ -517,9 +522,9 @@ export function SettingsModal() {
             >
               {advanced ? groups.map(({ id, labelKey, entries }) => entries.length > 0 && (
                 <optgroup key={id} label={t(labelKey)}>
-                  {entries.map((entry) => <option key={entry.id} value={entry.id}>{t(entry.labelKey)}</option>)}
+                  {entries.map((entry) => <option key={entry.id} value={entry.id}>{entry.id === "daozai" ? daozaiSettingsTitle() : t(entry.labelKey)}</option>)}
                 </optgroup>
-              )) : simplePages.map((page) => <option key={page.id} value={page.id}>{t(page.labelKey)}</option>)}
+              )) : simplePages.map((page) => <option key={page.id} value={page.id}>{page.id === "daozai" ? daozaiSettingsTitle() : t(page.labelKey)}</option>)}
             </Select>
           </div>
           <div className="settings-workspace-links" data-searching={q ? "true" : undefined}>
@@ -537,7 +542,7 @@ export function SettingsModal() {
                     onClick={() => openSection(id)}
                   >
                     <Icon size={16} aria-hidden="true" />
-                    <span>{t(labelKey)}</span>
+                    <span>{id === "daozai" ? daozaiSettingsTitle() : t(labelKey)}</span>
                   </button>
                 ))}
               </div>
@@ -551,7 +556,7 @@ export function SettingsModal() {
                 onClick={() => goTo(sections[0]!)}
               >
                 <Icon size={16} aria-hidden="true" />
-                <span>{t(labelKey)}</span>
+                <span>{id === "daozai" ? daozaiSettingsTitle() : t(labelKey)}</span>
               </button>
             ))}
             {advancedMatches.map((key) => (
