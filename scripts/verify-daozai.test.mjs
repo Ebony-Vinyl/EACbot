@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import path from "node:path";
-import test from "node:test";
+import { it as test, onTestFinished } from "vitest";
 import {
   assertState, createEvidenceManifest, createFixtureEnvironment, decodeNdjsonFrame,
   exitCodeForStatus, maximumFrameBytes, parseVerificationOptions, requireAbsolutePath,
@@ -20,6 +20,7 @@ const hello = { protocol: 1, type: "hello", id: "unit-hello", build: { name: "ea
 const build = { name: "eacbot-daozai", version: "0.0.0", revision: "synthetic-fixture", target: "x86_64-pc-windows-msvc" };
 
 function launchFake(context, mode, extra = []) {
+  void context;
   const environment = createFixtureEnvironment({}, fakeRuntime, "eacbot-daozai-verify-unit-test");
   const child = spawn(process.execPath, [fakePath, "--mode", mode, ...extra], {
     cwd: workspaceRoot, env: environment, shell: false, windowsHide: true, stdio: ["pipe", "pipe", "pipe"],
@@ -27,7 +28,7 @@ function launchFake(context, mode, extra = []) {
   const session = createProtocolSession(child);
   let diagnostics = "";
   child.stderr.on("data", (chunk) => { diagnostics = `${diagnostics}${chunk}`.slice(-65_536); });
-  context.after(async () => { await stopOwnedChild(child); session.dispose(); });
+  onTestFinished(async () => { await stopOwnedChild(child); session.dispose(); });
   return { child, session, diagnostics: () => diagnostics };
 }
 

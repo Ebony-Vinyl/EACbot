@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import path from "node:path";
 import { PassThrough } from "node:stream";
-import test from "node:test";
+import { it as test } from "vitest";
 import {
   createBuildCommands, createBuildEnvironment, createBuildPaths,
   minimumFreeBytes, parseOptions, profiles, resolveCargo, runCommand, selectBuildTarget,
