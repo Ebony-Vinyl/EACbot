@@ -9,6 +9,7 @@ import { defaultSshRunner } from "../environments/ssh.ts";
 import { resolveIdentityFileReference } from "../environments/identity-files.ts";
 import { FakeAdapterRegistry } from "../missions/fake-registry.ts";
 import { MissionRuntime } from "../missions/runtime.ts";
+import { IdentityService } from "../identity/service.ts";
 import {
   createProductionTerminalService,
   createUnconfiguredTerminalComposition,
@@ -18,6 +19,7 @@ import { AgentCatalog } from "./agents.ts";
 import { EnvironmentStorePort, InMemoryEnvironmentStore } from "./environments.ts";
 import { buildProductionComposition } from "./production.ts";
 import { startServer } from "./start.ts";
+import { workspaceOwnerMissionAccess } from "./missions.ts";
 import type { AgentKind } from "../../packages/agent-protocol/agents.ts";
 import type { AgentCatalogPort, EnvironmentPort } from "../http/ports.ts";
 import type { ChildLike, SpawnFn } from "../agents/transport/types.ts";
@@ -55,9 +57,12 @@ const catalog: AgentCatalogPort = production?.agents ?? agents!.catalog;
 const computers = openComputers(dataDir);
 const herdr = local ? new HerdrSessions(computers.terminals.service, local, dataDir) : undefined;
 const staticRoot = join(process.cwd(), "dist");
+const identity = new IdentityService();
 
 const server = await startServer({
   runtime,
+  identity,
+  ...workspaceOwnerMissionAccess(runtime, identity),
   herdr,
   ...(desktop ? { cors: { enabled: true, allowedOrigins: [process.env.EAC_CORE_DESKTOP_ORIGIN!] }, printPairingCode: () => {} } : {}),
   agents: catalog,
@@ -81,6 +86,7 @@ for (const skipped of production?.skipped ?? []) {
 
 const shutdown = async (): Promise<void> => {
   await server.shutdown();
+  herdr?.close();
   computers.terminals.close();
   if (production !== null) production.close();
   else (runtime as MissionRuntime).close();

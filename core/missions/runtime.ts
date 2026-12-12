@@ -1,4 +1,4 @@
-import type { AgentAdapter } from "../../packages/agent-protocol/adapter.ts";
+import type { AgentAdapter, NativeResponseDelivery } from "../../packages/agent-protocol/adapter.ts";
 import type { AgentKind } from "../../packages/agent-protocol/agents.ts";
 import type { CommandResult, MissionCommand } from "../../packages/agent-protocol/commands.ts";
 import { CommandError } from "../../packages/agent-protocol/commands.ts";
@@ -10,7 +10,7 @@ import { isTerminalRunStatus, type Run } from "../../packages/agent-protocol/run
 import { capabilitiesFor } from "./capabilities.ts";
 import { CommandRegistry } from "./command-registry.ts";
 import { executeCommand } from "./command-service.ts";
-import { openDatabase, type Database } from "./db.ts";
+import { inTransaction, openDatabase, type Database } from "./db.ts";
 import { EventLog } from "./event-log.ts";
 import { ingestAdapterEvent, type IngestResult, type MissionContext } from "./ingest.ts";
 import { RecordStore } from "./records.ts";
@@ -45,6 +45,15 @@ export interface RecoveryReport {
   readonly limboRuns: readonly LimboRun[];
 }
 
+/** A committed change identity. Consumers refetch the authority rather than deriving state from this hint. */
+export interface MissionChange {
+  readonly kind: "mission.updated" | "approval.updated";
+  readonly missionId: string;
+  readonly runId?: string;
+  readonly revision: number;
+  readonly eventId: string;
+}
+
 export class MissionRuntime {
   readonly store: MissionStore;
   readonly log: EventLog;
@@ -53,6 +62,7 @@ export class MissionRuntime {
   private readonly db: Database;
   private readonly options: MissionRuntimeOptions;
   private readonly context: MissionContext;
+  private readonly listeners = new Set<(change: MissionChange) => void>();
 
   constructor(options: MissionRuntimeOptions) {
     this.options = options;
@@ -81,7 +91,10 @@ export class MissionRuntime {
    * as a typed run failure instead of leaving the mission running forever. */
   async execute(command: MissionCommand): Promise<CommandResult> {
     const result = executeCommand(this.context, command);
-    if (result.replayed) return result;
+    if (result.replayed) return result.nativeDelivery?.status === "pending"
+      ? { ...result, nativeDelivery: { status: "indeterminate" }, error: { code: "result_unknown", retryable: false } }
+      : result;
+    this.publishLatest(result.missionId, result.runId);
 
     switch (command.type) {
       case "mission.create": {
@@ -98,6 +111,9 @@ export class MissionRuntime {
         if (result.runId) await this.dispatchSteer(result.runId, command.input, command.commandId);
         break;
       }
+      case "approval.resolve":
+      case "run.submit_input":
+        return this.dispatchResponse(command, result);
       case "run.interrupt": {
         if (result.runId) await this.dispatchInterrupt(result.runId, command.reason);
         break;
@@ -113,11 +129,23 @@ export class MissionRuntime {
       default:
         break;
     }
+    for (const missionId of result.affectedMissionIds ?? [result.missionId]) this.publishLatest(missionId);
     return result;
   }
 
   ingest(event: AdapterEvent): IngestResult {
-    return ingestAdapterEvent(this.context, event);
+    const result = ingestAdapterEvent(this.context, event);
+    if (result.applied > 0) {
+      this.publishLatest(event.missionId, event.runId);
+      const parentId = this.store.getMission(event.missionId)?.parentMissionId;
+      if (parentId) this.publishLatest(parentId);
+    }
+    return result;
+  }
+
+  subscribe(listener: (change: MissionChange) => void): () => void {
+    this.listeners.add(listener);
+    return () => void this.listeners.delete(listener);
   }
 
   /** Everything a restarted process can read back. Nothing here is replayed:
@@ -165,7 +193,87 @@ export class MissionRuntime {
   }
 
   close(): void {
+    this.listeners.clear();
     this.store.close();
+  }
+
+  private publishLatest(missionId: string, runId?: string): void {
+    const mission = this.store.getMission(missionId);
+    if (!mission) return;
+    const latest = this.db.prepare("SELECT event_id, type, run_id FROM mission_events WHERE mission_id = ? ORDER BY seq DESC LIMIT 1").get(missionId);
+    if (!latest) return;
+    const eventId = String(latest.event_id);
+    const eventRunId = runId ?? (typeof latest.run_id === "string" ? latest.run_id : undefined);
+    const change: MissionChange = {
+      kind: String(latest.type).includes("approval") ? "approval.updated" : "mission.updated",
+      missionId,
+      revision: mission.revision,
+      eventId,
+      ...(eventRunId !== undefined ? { runId: eventRunId } : {}),
+    };
+    for (const listener of this.listeners) {
+      try {
+        listener(change);
+      } catch (error) {
+        this.options.onError?.(error, "mission change listener");
+      }
+    }
+  }
+
+  private async dispatchResponse(command: Extract<MissionCommand, { type: "approval.resolve" | "run.submit_input" }>, accepted: CommandResult): Promise<CommandResult> {
+    const runId = accepted.runId!;
+    const requestId = accepted.requestId!;
+    const mission = this.store.requireMission(accepted.missionId);
+    let delivery: NativeResponseDelivery;
+    try {
+      const adapter = this.options.adapters(mission.agent);
+      delivery = command.type === "approval.resolve"
+        ? await adapter?.respondApproval?.(runId, requestId, { behavior: command.decision, ...(command.answer !== undefined ? { message: command.answer } : {}) }) ?? { status: "unavailable" }
+        : await adapter?.submitInput?.(runId, requestId, command.input) ?? { status: "unavailable" };
+    } catch (error) {
+      this.options.onError?.(error, `native response ${accepted.commandId}`);
+      delivery = { status: "indeterminate" };
+    }
+    const result: CommandResult = {
+      ...accepted,
+      nativeDelivery: delivery,
+      ...(delivery.status !== "delivered" ? { error: { code: delivery.status === "unavailable" ? "native_unavailable" : "result_unknown", retryable: false } as const } : {}),
+    };
+    try {
+      const committed = inTransaction(this.db, () => {
+        const now = this.context.now();
+        if (delivery.status === "delivered") {
+          if (accepted.approvalId !== undefined) {
+            const decision = command.type === "approval.resolve" ? command.decision : "answer";
+            this.records.resolveApproval(accepted.approvalId, decision === "allow" ? "allowed" : decision === "deny" ? "denied" : "answered", now, command.type === "approval.resolve" ? command.by : undefined);
+          }
+          const current = this.store.requireMission(accepted.missionId);
+          const pending = this.records.pendingInputFor(runId);
+          if (current.activeRunId === runId && current.status === "waiting_input" && pending?.requestId === requestId) {
+            this.store.applyAuthorityStatus(current.id, "running", now);
+            if (this.store.requireRun(runId).status === "waiting_input") this.store.updateRun(runId, { status: "running" });
+          } else {
+            this.store.bumpMission(current.id, now);
+          }
+        }
+        this.log.appendAuthorityEvent(accepted.missionId, command.type === "run.submit_input" && delivery.status === "delivered" ? "run.input_delivered" : "approval.response_delivery", {
+          commandId: command.commandId, requestId, delivery: delivery.status,
+          ...(accepted.approvalId !== undefined ? { approvalId: accepted.approvalId } : {}),
+        }, now, runId);
+        const saved = { ...result, missionRevision: this.store.requireMission(accepted.missionId).revision };
+        this.records.saveCommandResult(saved);
+        return saved;
+      });
+      this.publishLatest(accepted.missionId, runId);
+      return committed;
+    } catch (error) {
+      this.options.onError?.(error, `commit native response ${accepted.commandId}`);
+      return {
+        ...accepted,
+        nativeDelivery: { status: "indeterminate", ...(delivery.status === "delivered" ? { nativeReceived: true } : {}) },
+        error: { code: "result_unknown", retryable: false },
+      };
+    }
   }
 
   /** The only path that acts on a run a restart left in limbo. `start` and
@@ -306,6 +414,7 @@ export class MissionRuntime {
       error: { code: "native_start_failed", message },
     });
     this.log.appendAuthorityEvent(mission.id, "run.start_failed", { runId: run.id, message }, now, run.id);
+    this.publishLatest(mission.id, run.id);
     this.options.onError?.(error, `start ${mission.agent} for ${mission.id}`);
   }
 

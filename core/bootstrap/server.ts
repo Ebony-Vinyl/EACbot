@@ -38,7 +38,7 @@ export interface ComposedServer {
   readonly router: Router;
   /** Publishes a mission notification. The composition calls this after a
    * durable write; the HTTP layer only reads it. */
-  readonly publish: (input: { kind: NotificationKind; missionId?: string; runId?: string; revision?: number }) => void;
+  readonly publish: (input: { kind: NotificationKind; missionId?: string; runId?: string; revision?: number; eventId?: string }) => void;
   /** Closes the event stream, then the HTTP layer. Ordered so a client sees
    * `server.shutdown` before its connection drops. */
   shutdown(): Promise<void>;
@@ -56,6 +56,7 @@ export function composeServer(composition: ServerComposition): ComposedServer {
     ...(composition.replayLimit !== undefined ? { replayLimit: composition.replayLimit } : {}),
     onListenerError: (error) => onError(error, "event listener"),
   });
+  const unsubscribeMissions = composition.missions.subscribe?.((change) => void events.publish(change));
   const router = new Router();
 
   const deps: RouteDeps = {
@@ -95,6 +96,7 @@ export function composeServer(composition: ServerComposition): ComposedServer {
     router,
     publish: (input) => void events.publish(input),
     async shutdown() {
+      unsubscribeMissions?.();
       events.close();
       await layer.shutdown();
     },

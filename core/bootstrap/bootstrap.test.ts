@@ -64,7 +64,14 @@ describe("composition against the real mission runtime", () => {
     });
     expect(created.status).toBe(201);
     const result = (await created.json()) as { missionId: string };
-    expect(composed.events.cursor).toBe(1);
+    expect(composed.events.replay("0").notifications).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        kind: "mission.updated",
+        missionId: result.missionId,
+        revision: runtime.store.requireMission(result.missionId).revision,
+        eventId: runtime.log.events(result.missionId).at(-1)!.eventId,
+      }),
+    ]));
 
     const snapshot = await fetch(`${base}/api/v1/missions/${result.missionId}`, {
       headers: { authorization: `Bearer ${paired.token}` },

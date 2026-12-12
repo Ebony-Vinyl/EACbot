@@ -439,6 +439,7 @@ describe("missions delegate to the authority", () => {
   });
 
   it("resolves an approval with the path's approval id", async () => {
+    Object.assign(f.missions, { canRespond: () => true });
     const session = f.session();
     const response = await f.request("/api/v1/missions/m1/approvals/a1/resolve", {
       method: "POST",

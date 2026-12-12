@@ -67,6 +67,7 @@ describe("the fake adapter runtime", () => {
   it("holds a run at waiting_input until the input is submitted", async () => {
     const f = fixture();
     const adapter = f.adapters.adapter("hermes");
+    Object.assign(adapter, { submitInput: async () => ({ status: "delivered" as const }) });
     adapter.script({ waitingForInput: true });
     const missionId = await createMission(f);
     const runId = f.runtime.store.requireMission(missionId).activeRunId!;

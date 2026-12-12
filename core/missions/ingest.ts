@@ -125,12 +125,22 @@ function recordSideEffect(ctx: MissionContext, event: AdapterEvent): void {
       });
       break;
     case "run.approval_resolved":
-      ctx.records.resolveApproval(
-        event.approvalId,
-        event.decision === "allow" ? "allowed" : event.decision === "deny" ? "denied" : "expired",
-        event.at,
-        event.by,
-      );
+      {
+        const approval = ctx.records.getApproval(event.approvalId);
+        if (!approval || approval.missionId !== event.missionId || approval.runId !== event.runId) break;
+        ctx.records.resolveApproval(
+          event.approvalId,
+          event.decision === "allow" ? "allowed" : event.decision === "deny" ? "denied" : event.decision === "answer" ? "answered" : "expired",
+          event.at,
+          event.by,
+        );
+        const mission = ctx.store.requireMission(event.missionId);
+        const input = ctx.records.pendingInputFor(event.runId);
+        if (event.decision === "answer" && mission.activeRunId === event.runId && mission.status === "waiting_input" && input?.approvalId === event.approvalId) {
+          ctx.store.applyAuthorityStatus(mission.id, "running", event.at);
+          ctx.store.updateRun(event.runId, { status: "running" });
+        }
+      }
       break;
     case "run.artifact":
       ctx.records.addArtifact({

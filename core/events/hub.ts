@@ -25,6 +25,8 @@ export interface Notification {
   /** The mission revision the notification was emitted for. A client whose
    * snapshot shows an older revision knows it must refetch. */
   readonly revision?: number;
+  /** Stable source event identity, independent of this process's replay cursor. */
+  readonly eventId?: string;
   /** Why a `stream.resync` was sent: the client's cursor is older than what
    * this process still holds. */
   readonly reason?: string;
@@ -86,7 +88,7 @@ export class EventHub {
     return this.#closed;
   }
 
-  publish(input: { kind: NotificationKind; missionId?: string; runId?: string; revision?: number; reason?: string }): Notification {
+  publish(input: { kind: NotificationKind; missionId?: string; runId?: string; revision?: number; reason?: string; eventId?: string }): Notification {
     this.#cursor += 1;
     const notification: Notification = {
       cursor: this.#cursor,
@@ -95,6 +97,7 @@ export class EventHub {
       ...(input.missionId !== undefined ? { missionId: input.missionId } : {}),
       ...(input.runId !== undefined ? { runId: input.runId } : {}),
       ...(input.revision !== undefined ? { revision: input.revision } : {}),
+      ...(input.eventId !== undefined ? { eventId: input.eventId } : {}),
       ...(input.reason !== undefined ? { reason: input.reason } : {}),
     };
     this.#ring.push(notification);

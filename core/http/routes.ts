@@ -138,6 +138,13 @@ function registerMissions(deps: RouteDeps, router: Router): void {
     body: { missions: deps.missions.listMissions() },
   }));
 
+  router.get("/api/v1/missions/pending-approvals", DEVICE, (context) => {
+    if (!context.caller) throw new ApiError("unauthenticated", "a session is required", 401);
+    if (!deps.missions.pendingApprovals) throw new ApiError("forbidden", "pending approval access is unavailable", 403);
+    const approvals = deps.missions.pendingApprovals(context.caller);
+    return { status: 200, body: { approvals, totalCount: approvals.length } };
+  });
+
   router.get("/api/v1/missions/:missionId", READ, (context) => {
     const mission = deps.missions.getMission(context.params.missionId as string);
     if (!mission) throw notFound("no such mission");
@@ -185,12 +192,12 @@ function registerMissions(deps: RouteDeps, router: Router): void {
 
   router.post("/api/v1/missions/:missionId/input", DEVICE, async (context) => {
     const result = await runCommand(context, deps, "run.submit_input");
-    return { status: 200, body: result };
+    return { status: responseStatus(result), body: result };
   });
 
   router.post("/api/v1/missions/:missionId/approvals/:approvalId/resolve", DEVICE, async (context) => {
     const result = await runCommand(context, deps, "approval.resolve");
-    return { status: 200, body: result };
+    return { status: responseStatus(result), body: result };
   });
 
   router.post("/api/v1/missions/:missionId/reconcile", DEVICE, async (context) => {
@@ -208,14 +215,23 @@ async function runCommand(
   deps: RouteDeps,
   type: CommandType,
 ): Promise<CommandResult> {
-  const result = await deps.missions.execute(await missionCommand(context, type));
-  context.publish({
+  const command = await missionCommand(context, type);
+  if ((command.type === "approval.resolve" || command.type === "run.submit_input") &&
+      (!context.caller || deps.missions.canRespond?.(context.caller, command.missionId) !== true)) {
+    throw new ApiError("forbidden", "this workspace has not granted access to this native request", 403);
+  }
+  const result = await deps.missions.execute(command);
+  if (!deps.missions.subscribe) context.publish({
     kind: type === "approval.resolve" ? "approval.updated" : "mission.updated",
     missionId: result.missionId,
     ...(result.runId !== undefined ? { runId: result.runId } : {}),
     revision: result.missionRevision,
   });
   return result;
+}
+
+function responseStatus(result: CommandResult): number {
+  return result.nativeDelivery && result.nativeDelivery.status !== "delivered" ? 409 : 200;
 }
 
 function registerEnvironments(deps: RouteDeps, router: Router): void {
@@ -404,8 +420,8 @@ const COMMAND_FIELDS: Readonly<Record<CommandType, readonly string[]>> = {
   "run.steer": ["commandId", "expectedRevision", "input"],
   "run.interrupt": ["commandId", "expectedRevision", "reason"],
   "mission.resume": ["commandId", "expectedRevision"],
-  "run.submit_input": ["commandId", "expectedRevision", "input"],
-  "approval.resolve": ["commandId", "expectedRevision", "decision", "answer", "by"],
+  "run.submit_input": ["commandId", "expectedRevision", "input", "requestId", "runId"],
+  "approval.resolve": ["commandId", "expectedRevision", "decision", "answer", "requestId", "runId", "expectedApprovalRevision"],
   "mission.cancel": ["commandId", "expectedRevision", "reason", "cascade"],
   "run.reconcile": ["commandId", "expectedRevision", "runId", "action", "reason"],
 };
@@ -437,8 +453,9 @@ async function missionCommand(context: RequestContext, type: CommandType): Promi
       };
     }
     case "run.steer":
-    case "run.submit_input":
       return { type, ...base, missionId: requireMissionId(missionId), expectedRevision: expectedRevision as number, input: requireString(body, "input", { maxLength: 100_000 }) };
+    case "run.submit_input":
+      return { type, ...base, missionId: requireMissionId(missionId), expectedRevision: expectedRevision as number, input: requireString(body, "input", { maxLength: 100_000 }), ...optionalStringField(body, "requestId"), ...optionalStringField(body, "runId") };
     case "run.interrupt": {
       const reason = optionalString(body, "reason", { maxLength: 1_000 });
       return { type, ...base, missionId: requireMissionId(missionId), expectedRevision: expectedRevision as number, ...(reason !== undefined ? { reason } : {}) };
@@ -448,7 +465,7 @@ async function missionCommand(context: RequestContext, type: CommandType): Promi
     case "approval.resolve": {
       const decision = requireOneOf(body, "decision", ["allow", "deny", "answer"]);
       const answer = optionalString(body, "answer", { maxLength: 20_000 });
-      const by = optionalString(body, "by", { maxLength: 200 });
+      const expectedApprovalRevision = optionalInteger(body, "expectedApprovalRevision");
       return {
         type,
         ...base,
@@ -457,7 +474,10 @@ async function missionCommand(context: RequestContext, type: CommandType): Promi
         expectedRevision: expectedRevision as number,
         decision,
         ...(answer !== undefined ? { answer } : {}),
-        ...(by !== undefined ? { by } : {}),
+        ...(context.caller !== undefined ? { by: context.caller.sessionId } : {}),
+        ...optionalStringField(body, "requestId"),
+        ...optionalStringField(body, "runId"),
+        ...(expectedApprovalRevision !== undefined ? { expectedApprovalRevision } : {}),
       };
     }
     case "mission.cancel": {

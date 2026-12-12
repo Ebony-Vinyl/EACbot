@@ -5,7 +5,7 @@ import type {
   SessionCreateInput,
   SteerOutcome,
 } from "../agents/contracts.ts";
-import type { AgentAdapter as ProtocolAdapter, AdapterHandle, AdapterStartRequest, AdapterSink } from "../../packages/agent-protocol/adapter.ts";
+import type { AgentAdapter as ProtocolAdapter, AdapterHandle, AdapterStartRequest, AdapterSink, NativeApprovalDecision, NativeResponseDelivery } from "../../packages/agent-protocol/adapter.ts";
 import type { AgentDescriptor, AgentKind, ModelRef } from "../../packages/agent-protocol/agents.ts";
 import type { AdapterEvent } from "../../packages/agent-protocol/events.ts";
 import { capabilitiesFor } from "./capabilities.ts";
@@ -81,6 +81,7 @@ export interface BridgeOptions {
 interface LiveSession {
   readonly session: AgentSession;
   readonly pump: AbortController;
+  readonly requests: Map<string, "approval" | "question" | "unsupported">;
 }
 
 /** Adapts one core/agents adapter to the protocol's start/steer/interrupt/
@@ -163,6 +164,30 @@ export class CoreAgentBridge implements ProtocolAdapter {
     return this.sessions.get(runId)?.session;
   }
 
+  async respondApproval(runId: string, requestId: string, decision: NativeApprovalDecision): Promise<NativeResponseDelivery> {
+    const live = this.sessions.get(runId);
+    const session = this.sessionOf(runId);
+    const kind = live?.requests.get(requestId);
+    if (!session || !kind || kind === "unsupported") return { status: "unavailable" };
+    if ((kind === "question") !== (decision.behavior === "answer")) return { status: "unavailable" };
+    live!.requests.delete(requestId);
+    try {
+      const outcome = await session.respondApproval(requestId, decision);
+      if (outcome === "unavailable") {
+        live!.requests.set(requestId, kind);
+        return { status: "unavailable" };
+      }
+      const expected = decision.behavior === "allow" ? "allowed-once" : decision.behavior === "deny" ? "rejected" : "answered";
+      return { status: outcome === expected ? "delivered" : "indeterminate" };
+    } catch {
+      return { status: "indeterminate" };
+    }
+  }
+
+  async submitInput(runId: string, requestId: string, input: string): Promise<NativeResponseDelivery> {
+    return this.respondApproval(runId, requestId, { behavior: "answer", message: input });
+  }
+
   private async open(
     request: AdapterStartRequest,
     sink: AdapterSink,
@@ -179,7 +204,7 @@ export class CoreAgentBridge implements ProtocolAdapter {
       ...extra,
     });
     const pump = new AbortController();
-    this.sessions.set(request.runId, { session, pump });
+    this.sessions.set(request.runId, { session, pump, requests: new Map() });
     this.options.onSession?.(request.runId, session);
     void this.pump(request, session, sink, pump.signal);
     return { runId: request.runId, ...(session.nativeSessionId !== null ? { nativeSessionId: session.nativeSessionId } : {}) };
@@ -201,6 +226,8 @@ export class CoreAgentBridge implements ProtocolAdapter {
         code: "event_stream_failed",
         message: error instanceof Error ? error.message : String(error),
       }));
+    } finally {
+      if (this.sessions.get(request.runId)?.session === session) this.sessions.delete(request.runId);
     }
   }
 
@@ -229,6 +256,8 @@ export class CoreAgentBridge implements ProtocolAdapter {
           }),
         ];
       case "session.exited":
+        this.sessions.get(request.runId)?.requests.clear();
+        return [];
       case "turn.started":
         return [];
       case "text.delta":
@@ -250,32 +279,48 @@ export class CoreAgentBridge implements ProtocolAdapter {
           }),
         ];
       case "approval.requested":
+        this.sessions.get(request.runId)?.requests.set(event.requestId, event.choices && event.choices.some((choice) => !["allow", "allow_once", "allow-once", "deny", "reject"].includes(choice)) ? "unsupported" : "approval");
         return [
           this.next(request, {
             type: "run.approval_requested",
             at,
-            approvalId: event.requestId,
+            approvalId: `${request.runId}:${event.requestId}`,
+            requestId: event.requestId,
+            kind: this.sessions.get(request.runId)!.requests.get(event.requestId)!,
             action: event.title,
             detail: event.detail ?? "",
+            ...(event.choices !== undefined ? { choices: event.choices } : {}),
           }),
         ];
       case "question.requested":
+        this.sessions.get(request.runId)?.requests.set(event.requestId, event.questions.length === 1 && event.questions[0]?.multiple !== true ? "question" : "unsupported");
         return [
           this.next(request, {
             type: "run.approval_requested",
             at,
-            approvalId: event.requestId,
+            approvalId: `${request.runId}:${event.requestId}`,
+            requestId: event.requestId,
+            kind: this.sessions.get(request.runId)!.requests.get(event.requestId)!,
             action: event.title,
             detail: event.questions.map((question) => question.question).join("\n"),
+            questions: event.questions,
+          }),
+          this.next(request, {
+            type: "run.waiting_input",
+            at,
+            requestId: event.requestId,
+            approvalId: `${request.runId}:${event.requestId}`,
+            question: event.title,
           }),
         ];
       case "approval.resolved":
+        this.sessions.get(request.runId)?.requests.delete(event.requestId);
         return [
           this.next(request, {
             type: "run.approval_resolved",
             at,
-            approvalId: event.requestId,
-            decision: event.behavior === "allow" ? "allow" : event.behavior === "deny" ? "deny" : "expired",
+            approvalId: `${request.runId}:${event.requestId}`,
+            decision: event.behavior,
           }),
         ];
       case "usage.updated":
@@ -288,6 +333,7 @@ export class CoreAgentBridge implements ProtocolAdapter {
           }),
         ];
       case "turn.completed":
+        this.sessions.get(request.runId)?.requests.clear();
         return event.ok
           ? [this.next(request, { type: "run.completed", at, outcome: "succeeded" })]
           : [this.next(request, { type: "run.failed", at, code: event.stopReason, message: event.stopReason })];
