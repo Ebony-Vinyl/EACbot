@@ -1,12 +1,52 @@
 import type { MissionLogEntry } from "../../packages/agent-protocol/events.ts";
 import type { Mission, MissionTreeNode } from "../../packages/agent-protocol/mission.ts";
 import type { MissionRuntime } from "../missions/runtime.ts";
-import type { MissionPort } from "../http/ports.ts";
+import type { MissionPort, MissionReadPolicy } from "../http/ports.ts";
+import type { Caller } from "../http/context.ts";
+import type { IdentityService } from "../identity/service.ts";
+import { ApiError } from "../http/errors.ts";
+
+export interface MissionAccessPolicy {
+  readonly canReadMission: MissionReadPolicy;
+  readonly canAccessMissions?: (caller: Caller) => boolean;
+  readonly canRespond?: (caller: Caller, missionId: string) => boolean;
+}
+
+export function workspaceOwnerMissionAccess(
+  runtime: MissionRuntime,
+  identity: IdentityService,
+  now: () => number = Date.now,
+): MissionAccessPolicy {
+  const canAccessMissions = (caller: Caller): boolean => {
+    if (caller.scope !== "owner") return false;
+    const session = identity.listSessions().find((candidate) => candidate.id === caller.sessionId);
+    return session?.scope === "owner" && session.revokedAt === undefined && session.expiresAt > now();
+  };
+  const canReadMission: MissionReadPolicy = (caller, mission) => {
+    if (!canAccessMissions(caller)) return false;
+    const local = runtime.store.getMission(mission.id);
+    const root = local ? runtime.store.getMission(local.rootMissionId) : undefined;
+    return root !== undefined && root.id === root.rootMissionId && local?.rootMissionId === mission.rootMissionId;
+  };
+  return {
+    canAccessMissions,
+    canReadMission,
+    canRespond: (caller, missionId) => {
+      if (!canAccessMissions(caller)) return false;
+      const mission = runtime.store.getMission(missionId);
+      return mission === undefined || canReadMission(caller, mission);
+    },
+  };
+}
 
 /** Bridges the HTTP layer to `MissionRuntime`. Every read comes from the
  * runtime's own store and every write goes through `execute`, so a route can
  * never hold a mission copy that disagrees with the authority. */
-export function missionPort(runtime: MissionRuntime): MissionPort {
+export function missionPort(
+  runtime: MissionRuntime,
+  canReadMission?: MissionReadPolicy,
+  access: Omit<MissionAccessPolicy, "canReadMission"> = {},
+): MissionPort {
   return {
     execute: (command) => runtime.execute(command),
     getMission: (id: string): Mission | undefined => runtime.store.getMission(id),
@@ -14,5 +54,19 @@ export function missionPort(runtime: MissionRuntime): MissionPort {
     missionTree: (rootMissionId: string): MissionTreeNode | undefined => runtime.store.missionTree(rootMissionId),
     events: (missionId: string, options?: { sinceSeq?: number; limit?: number }): MissionLogEntry[] =>
       runtime.log.events(missionId, options ?? {}),
+    pendingApprovals: (caller) => {
+      if (!canReadMission || access.canAccessMissions?.(caller) === false) {
+        throw new ApiError("forbidden", "pending approval access has not been granted by this workspace", 403);
+      }
+      return runtime.records.pendingApprovals(runtime.contextValue.now()).filter((request) => {
+        const mission = runtime.store.getMission(request.missionId);
+        return mission !== undefined && canReadMission(caller, mission);
+      });
+    },
+    canRespond: access.canRespond ?? ((caller, missionId) => {
+      const mission = runtime.store.getMission(missionId);
+      return mission !== undefined && canReadMission?.(caller, mission) === true;
+    }),
+    subscribe: (listener) => runtime.subscribe(listener),
   };
 }

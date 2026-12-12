@@ -121,6 +121,7 @@ describe("commands are idempotent and revisioned", () => {
   it("turns a waiting-for-input mission back to running on submit", async () => {
     const f = fixture();
     const { missionId, runId, adapter } = await started(f);
+    Object.assign(adapter, { submitInput: async () => ({ status: "delivered" as const }) });
     adapter.script({ waitingForInput: true });
     adapter.emitRaw(runId, 2, "run.waiting_input", { question: "which branch?" });
     expect(f.runtime.store.requireMission(missionId).status).toBe("waiting_input");
@@ -153,6 +154,7 @@ describe("commands are idempotent and revisioned", () => {
   it("records an approval request and resolves it once", async () => {
     const f = fixture();
     const { missionId, runId, adapter } = await started(f);
+    Object.assign(adapter, { respondApproval: async () => ({ status: "delivered" as const }) });
     adapter.emitRaw(runId, 2, "run.approval_requested", {
       approvalId: "appr-1",
       action: "write file",

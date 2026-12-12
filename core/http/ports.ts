@@ -1,9 +1,14 @@
 import type { AgentDescriptor, AgentKind, ModelCatalogEntry } from "../../packages/agent-protocol/agents.ts";
 import type { CommandResult, MissionCommand } from "../../packages/agent-protocol/commands.ts";
 import type { MissionLogEntry } from "../../packages/agent-protocol/events.ts";
-import type { Mission, MissionTreeNode } from "../../packages/agent-protocol/mission.ts";
+import type { Mission, MissionTreeNode, PendingMissionApproval } from "../../packages/agent-protocol/mission.ts";
 import type { TerminalRef } from "../../packages/agent-protocol/terminal.ts";
 import type { EnvironmentStatus } from "../environments/types.ts";
+import type { Caller } from "./context.ts";
+import type { MissionChange } from "../missions/runtime.ts";
+
+/** The host's permission check for the current workspace and person. Missing policy grants no access. */
+export type MissionReadPolicy = (caller: Caller, mission: Mission) => boolean;
 
 /** What the HTTP layer needs from the mission authority. Every mutation goes
  * through `execute`, which is where command ids, revisions and durable
@@ -14,6 +19,9 @@ export interface MissionPort {
   listMissions(): Mission[];
   missionTree(rootMissionId: string): MissionTreeNode | undefined;
   events(missionId: string, options?: { sinceSeq?: number; limit?: number }): MissionLogEntry[];
+  pendingApprovals?(caller: Caller): readonly PendingMissionApproval[];
+  canRespond?(caller: Caller, missionId: string): boolean;
+  subscribe?(listener: (change: MissionChange) => void): () => void;
 }
 
 export interface AgentCatalogPort {

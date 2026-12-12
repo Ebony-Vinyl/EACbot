@@ -48,6 +48,8 @@ export interface SubmitInputCommand extends CommandEnvelope {
   readonly missionId: string;
   readonly expectedRevision: number;
   readonly input: string;
+  readonly requestId?: string;
+  readonly runId?: string;
 }
 
 export interface ResolveApprovalCommand extends CommandEnvelope {
@@ -58,6 +60,9 @@ export interface ResolveApprovalCommand extends CommandEnvelope {
   readonly decision: "allow" | "deny" | "answer";
   readonly answer?: string;
   readonly by?: string;
+  readonly requestId?: string;
+  readonly runId?: string;
+  readonly expectedApprovalRevision?: number;
 }
 
 export interface CancelMissionCommand extends CommandEnvelope {
@@ -116,6 +121,17 @@ export interface CommandResult {
   /** Runs that were live when the command applied, so the caller can stop the
    * native side after the durable state already says cancelled. */
   readonly affectedRunIds?: readonly string[];
+  /** Response commands reserve their original native request before dispatch. */
+  readonly durableAccepted?: true;
+  readonly requestId?: string;
+  readonly approvalId?: string;
+  readonly requestRevision?: number;
+  readonly nativeDelivery?: {
+    readonly status: "pending" | "delivered" | "unavailable" | "indeterminate";
+    /** Native acceptance survived a failed authority transaction. */
+    readonly nativeReceived?: true;
+  };
+  readonly error?: { readonly code: "native_unavailable" | "result_unknown"; readonly retryable: false };
 }
 
 export interface CommandRecord {
@@ -136,6 +152,7 @@ export const COMMAND_ERROR_CODES = [
   "command_conflict",
   "already_settled",
   "native_start_failed",
+  "response_pending",
 ] as const;
 
 export type CommandErrorCode = (typeof COMMAND_ERROR_CODES)[number];
@@ -169,6 +186,7 @@ function statusFor(code: CommandErrorCode): number {
     case "invalid_request":
       return 400;
     case "already_settled":
+    case "response_pending":
       return 409;
     case "native_start_failed":
       return 502;

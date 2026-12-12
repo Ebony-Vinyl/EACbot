@@ -76,18 +76,33 @@ export interface RunApprovalRequestedEvent extends AdapterEventEnvelope {
   readonly action: string;
   readonly detail: string;
   readonly expiresAt?: string;
+  readonly requestId?: string;
+  readonly kind?: "approval" | "question" | "unsupported";
+  readonly questions?: readonly MissionQuestion[];
+  readonly choices?: readonly string[];
+}
+
+/** Structured native question metadata. Answers remain in the native response command. */
+export interface MissionQuestion {
+  readonly question: string;
+  readonly header?: string;
+  readonly options: readonly { readonly label: string; readonly description?: string }[];
+  readonly multiple?: boolean;
+  readonly freeText?: boolean;
 }
 
 export interface RunApprovalResolvedEvent extends AdapterEventEnvelope {
   readonly type: "run.approval_resolved";
   readonly approvalId: string;
-  readonly decision: "allow" | "deny" | "expired";
+  readonly decision: "allow" | "deny" | "answer" | "expired";
   readonly by?: string;
 }
 
 export interface RunWaitingInputEvent extends AdapterEventEnvelope {
   readonly type: "run.waiting_input";
   readonly question: string;
+  readonly requestId?: string;
+  readonly approvalId?: string;
 }
 
 export interface RunInputReceivedEvent extends AdapterEventEnvelope {

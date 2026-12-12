@@ -1,7 +1,10 @@
 import { randomUUID } from "node:crypto";
 
 import type { Approval, ApprovalStatus, Artifact, ArtifactKind } from "../../packages/agent-protocol/artifact.ts";
-import type { MissionInboxItem } from "../../packages/agent-protocol/mission.ts";
+import type { MissionInboxItem, PendingMissionApproval } from "../../packages/agent-protocol/mission.ts";
+import type { CommandResult } from "../../packages/agent-protocol/commands.ts";
+import { CommandError } from "../../packages/agent-protocol/commands.ts";
+import type { RunApprovalRequestedEvent, RunWaitingInputEvent } from "../../packages/agent-protocol/events.ts";
 import type { TerminalKind, TerminalRef } from "../../packages/agent-protocol/terminal.ts";
 import type { Database } from "./db.ts";
 import { approvalFromRow, artifactFromRow, inboxFromRow, integer, terminalFromRow, text, type Row } from "./rows.ts";
@@ -42,9 +45,73 @@ export class RecordStore {
     return approval;
   }
 
-  approvalsFor(missionId: string): Approval[] {
+  approvalsFor(missionId: string): readonly Approval[] {
     const rows = this.db.prepare("SELECT * FROM approvals WHERE mission_id = ? ORDER BY requested_at, id").all(missionId) as Row[];
     return rows.map(approvalFromRow);
+  }
+
+  approvalRequest(id: string): PendingMissionApproval | undefined {
+    const approval = this.getApproval(id);
+    if (!approval) return undefined;
+    const mission = this.db.prepare("SELECT revision FROM missions WHERE id = ?").get(approval.missionId) as Row | undefined;
+    if (!mission) return undefined;
+    const event = this.db.prepare(
+      `SELECT payload_json FROM mission_events WHERE mission_id = ? AND run_id = ? AND type = 'run.approval_requested'
+       AND json_extract(payload_json, '$.approvalId') = ? ORDER BY seq DESC LIMIT 1`,
+    ).get(approval.missionId, approval.runId, id) as Row | undefined;
+    const request = event ? JSON.parse(text(event, "payload_json")) as RunApprovalRequestedEvent : undefined;
+    return {
+      missionId: approval.missionId,
+      approvalId: approval.id,
+      requestId: request?.requestId ?? approval.id,
+      runId: approval.runId,
+      revision: integer(mission, "revision"),
+      approvalRevision: approval.revision,
+      title: approval.action,
+      summary: approval.detail,
+      kind: request?.kind ?? "approval",
+      createdAt: approval.requestedAt,
+      ...(approval.expiresAt !== undefined ? { expiresAt: approval.expiresAt } : {}),
+      ...(request?.questions !== undefined ? { questions: request.questions } : {}),
+      ...(request?.choices !== undefined ? { choices: request.choices } : {}),
+    };
+  }
+
+  pendingApprovals(now: string, missionId?: string): readonly PendingMissionApproval[] {
+    const rows = this.db.prepare(
+      `SELECT a.id FROM approvals a JOIN missions m ON m.id = a.mission_id JOIN runs r ON r.id = a.run_id
+       WHERE a.status = 'pending' AND m.active_run_id = a.run_id
+       AND m.status NOT IN ('succeeded', 'failed', 'cancelled') AND r.status NOT IN ('completed', 'failed', 'cancelled')
+       AND (a.expires_at IS NULL OR julianday(a.expires_at) > julianday(?))
+       AND (? IS NULL OR a.mission_id = ?) ORDER BY a.requested_at, a.id`,
+    ).all(now, missionId ?? null, missionId ?? null) as Row[];
+    return rows.flatMap((row) => {
+      const request = this.approvalRequest(text(row, "id"));
+      return request ? [request] : [];
+    });
+  }
+
+  pendingInputFor(runId: string): { requestId: string; approvalId?: string } | undefined {
+    const row = this.db.prepare(
+      `SELECT event_id, type, payload_json FROM mission_events WHERE run_id = ?
+       AND type IN ('run.waiting_input', 'run.input_received', 'run.input_delivered') ORDER BY seq DESC LIMIT 1`,
+    ).get(runId) as Row | undefined;
+    if (!row || text(row, "type") !== "run.waiting_input") return undefined;
+    const event = JSON.parse(text(row, "payload_json")) as RunWaitingInputEvent;
+    return { requestId: event.requestId ?? text(row, "event_id"), ...(event.approvalId !== undefined ? { approvalId: event.approvalId } : {}) };
+  }
+
+  requireResponseAvailable(runId: string, requestId: string): void {
+    const row = this.db.prepare(
+      `SELECT command_id FROM commands WHERE json_extract(result_json, '$.runId') = ?
+       AND json_extract(result_json, '$.requestId') = ?
+       AND json_extract(result_json, '$.nativeDelivery.status') IN ('pending', 'delivered', 'indeterminate') LIMIT 1`,
+    ).get(runId, requestId) as Row | undefined;
+    if (row) throw new CommandError("response_pending", "this native request already has an accepted response; read its result before retrying");
+  }
+
+  saveCommandResult(result: CommandResult): void {
+    this.db.prepare("UPDATE commands SET result_json = ? WHERE command_id = ?").run(JSON.stringify({ ...result, replayed: false }), result.commandId);
   }
 
   resolveApproval(id: string, status: ApprovalStatus, resolvedAt: string, by?: string): Approval {
@@ -145,11 +212,8 @@ export class RecordStore {
     return this.requireTerminal(id);
   }
 
-  countPendingApprovals(missionId: string): number {
-    const row = this.db
-      .prepare("SELECT COUNT(*) AS n FROM approvals WHERE mission_id = ? AND status = 'pending'")
-      .get(missionId) as Row;
-    return integer(row, "n");
+  countPendingApprovals(missionId: string, now = new Date().toISOString()): number {
+    return this.pendingApprovals(now, missionId).length;
   }
 
   missionIdOfEvent(eventId: string): string | undefined {

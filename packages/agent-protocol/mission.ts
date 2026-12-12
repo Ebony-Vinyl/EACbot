@@ -1,6 +1,24 @@
 import type { AgentKind, ModelRef } from "./agents.ts";
 import type { EnvironmentRef } from "./environment.ts";
 import type { MissionStatus } from "./mission-status.ts";
+import type { MissionQuestion } from "./events.ts";
+
+/** An authoritative pending request, scoped by the server to the current caller. */
+export interface PendingMissionApproval {
+  readonly missionId: string;
+  readonly approvalId: string;
+  readonly requestId: string;
+  readonly runId: string;
+  readonly revision: number;
+  readonly approvalRevision: number;
+  readonly title: string;
+  readonly summary: string;
+  readonly kind: "approval" | "question" | "unsupported";
+  readonly expiresAt?: string;
+  readonly createdAt: string;
+  readonly questions?: readonly MissionQuestion[];
+  readonly choices?: readonly string[];
+}
 
 export interface MissionError {
   readonly code: string;

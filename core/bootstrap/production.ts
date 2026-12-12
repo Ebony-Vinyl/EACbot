@@ -308,6 +308,8 @@ function withDefaultModel(adapter: ProtocolAdapter, model: ModelRef | undefined)
     steer: (runId, input, commandId) => adapter.steer(runId, input, commandId),
     interrupt: (runId, reason) => adapter.interrupt(runId, reason),
     cancel: (runId, reason) => adapter.cancel(runId, reason),
+    ...(adapter.respondApproval ? { respondApproval: (runId: string, requestId: string, decision: Parameters<NonNullable<ProtocolAdapter["respondApproval"]>>[2]) => adapter.respondApproval!(runId, requestId, decision) } : {}),
+    ...(adapter.submitInput ? { submitInput: (runId: string, requestId: string, input: string) => adapter.submitInput!(runId, requestId, input) } : {}),
     ...(adapter.dispose ? { dispose: (): Promise<void> => adapter.dispose!() } : {}),
   };
 }

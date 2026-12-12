@@ -24,6 +24,16 @@ export interface AdapterSink {
   emit(event: AdapterEvent): void;
 }
 
+/** `delivered` confirms native acceptance; `indeterminate` must never be retried automatically. */
+export interface NativeResponseDelivery {
+  readonly status: "delivered" | "unavailable" | "indeterminate";
+}
+
+export interface NativeApprovalDecision {
+  readonly behavior: "allow" | "deny" | "answer";
+  readonly message?: string;
+}
+
 export interface AgentAdapter {
   readonly kind: AgentKind;
   describe(): AgentDescriptor;
@@ -32,6 +42,8 @@ export interface AgentAdapter {
   interrupt(runId: string, reason?: string): Promise<{ resumable: boolean }>;
   resume(request: AdapterStartRequest, sink: AdapterSink): Promise<AdapterHandle>;
   cancel(runId: string, reason?: string): Promise<void>;
+  respondApproval?(runId: string, requestId: string, decision: NativeApprovalDecision): Promise<NativeResponseDelivery>;
+  submitInput?(runId: string, requestId: string, input: string): Promise<NativeResponseDelivery>;
   dispose?(): Promise<void>;
 }
 

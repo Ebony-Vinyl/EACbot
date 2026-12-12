@@ -149,12 +149,31 @@ function submitInput(ctx: MissionContext, command: Extract<MissionCommand, { typ
   const mission = requireRevision(ctx, command.missionId, command.expectedRevision);
   if (mission.status !== "waiting_input") throw new CommandError("illegal_transition", "the mission is not waiting for input");
   const run = mission.activeRunId ? ctx.store.getRun(mission.activeRunId) : undefined;
-  if (!run) throw new CommandError("already_settled", "the mission has no live run");
-
-  ctx.log.appendAuthorityEvent(mission.id, "run.input_submitted", { input: command.input }, ctx.now(), run.id);
-  ctx.store.applyAuthorityStatus(mission.id, "running", ctx.now());
-  if (run.status === "waiting_input") ctx.store.updateRun(run.id, { status: "running" });
-  return commandResult(ctx, { commandId: command.commandId, type: command.type, missionId: mission.id, runId: run.id });
+  if (!run || isTerminalRunStatus(run.status)) throw new CommandError("already_settled", "the mission has no live run");
+  if (command.input.trim().length === 0) throw new CommandError("invalid_request", "input is required");
+  const request = ctx.records.pendingInputFor(run.id);
+  if (!request) throw new CommandError("not_found", "the run has no pending input request");
+  requireRequestIdentity(command, run.id, request.requestId);
+  if (request.approvalId !== undefined) {
+    const approval = ctx.records.requireApproval(request.approvalId);
+    if (approval.status !== "pending") throw new CommandError("already_settled", "the question is already answered");
+    const question = ctx.records.approvalRequest(approval.id);
+    if (question) requireAnswer(question, command.input);
+    if (approval.expiresAt !== undefined && Date.parse(approval.expiresAt) <= Date.parse(ctx.now())) {
+      throw new CommandError("already_settled", "the question has expired");
+    }
+  }
+  ctx.records.requireResponseAvailable(run.id, request.requestId);
+  ctx.log.appendAuthorityEvent(mission.id, "run.input_requested", { requestId: request.requestId, commandId: command.commandId }, ctx.now(), run.id);
+  ctx.store.bumpMission(mission.id, ctx.now());
+  return {
+    ...commandResult(ctx, { commandId: command.commandId, type: command.type, missionId: mission.id, runId: run.id }),
+    durableAccepted: true,
+    requestId: request.requestId,
+    requestRevision: command.expectedRevision,
+    ...(request.approvalId !== undefined ? { approvalId: request.approvalId } : {}),
+    nativeDelivery: { status: "pending" },
+  };
 }
 
 function resolveApproval(ctx: MissionContext, command: Extract<MissionCommand, { type: "approval.resolve" }>): CommandResult {
@@ -162,22 +181,65 @@ function resolveApproval(ctx: MissionContext, command: Extract<MissionCommand, {
   const approval = ctx.records.getApproval(command.approvalId);
   if (!approval || approval.missionId !== mission.id) throw new CommandError("not_found", "no such approval on this mission");
   if (approval.status !== "pending") throw new CommandError("already_settled", "the approval is already resolved");
-  requireCapability(ctx, mission.agent, "approval");
-
-  ctx.records.resolveApproval(approval.id, command.decision === "allow" ? "allowed" : command.decision === "deny" ? "denied" : "answered", ctx.now(), command.by);
+  if (approval.expiresAt !== undefined && Date.parse(approval.expiresAt) <= Date.parse(ctx.now())) {
+    throw new CommandError("already_settled", "the approval has expired");
+  }
+  const run = ctx.store.getRun(approval.runId);
+  if (!run || isTerminalRunStatus(run.status) || mission.activeRunId !== run.id || isTerminalMissionStatus(mission.status)) {
+    throw new CommandError("already_settled", "the approval no longer belongs to the active run");
+  }
+  const request = ctx.records.approvalRequest(approval.id)!;
+  requireRequestIdentity(command, run.id, request.requestId);
+  if (command.expectedApprovalRevision !== undefined && command.expectedApprovalRevision !== approval.revision) {
+    throw new CommandError("revision_conflict", "the approval moved on", mission.revision);
+  }
+  if (request.kind === "unsupported") throw new CommandError("capability_missing", "this native request requires its full interface");
+  if (request.kind === "question") {
+    if (command.decision !== "answer") throw new CommandError("invalid_request", "a question requires an answer");
+    requireAnswer(request, command.answer);
+  } else if (command.decision === "answer") {
+    throw new CommandError("invalid_request", "an approval requires allow or deny");
+  }
+  if (command.decision !== "answer" && command.answer !== undefined) throw new CommandError("invalid_request", "only an answer decision carries text");
+  requireCapability(ctx, mission.agent, request.kind === "question" ? "questions" : "approval");
+  ctx.records.requireResponseAvailable(run.id, request.requestId);
   ctx.log.appendAuthorityEvent(
     mission.id,
-    "approval.resolved",
+    "approval.response_requested",
     {
       approvalId: approval.id,
+      requestId: request.requestId,
+      requestRevision: approval.revision,
+      commandId: command.commandId,
       decision: command.decision,
-      ...(command.answer !== undefined ? { answer: command.answer } : {}),
     },
     ctx.now(),
     approval.runId,
   );
   ctx.store.bumpMission(mission.id, ctx.now());
-  return commandResult(ctx, { commandId: command.commandId, type: command.type, missionId: mission.id, runId: approval.runId });
+  return {
+    ...commandResult(ctx, { commandId: command.commandId, type: command.type, missionId: mission.id, runId: approval.runId }),
+    durableAccepted: true,
+    requestId: request.requestId,
+    approvalId: approval.id,
+    requestRevision: approval.revision,
+    nativeDelivery: { status: "pending" },
+  };
+}
+
+function requireRequestIdentity(command: { requestId?: string; runId?: string }, runId: string, requestId: string): void {
+  if ((command.runId !== undefined && command.runId !== runId) || (command.requestId !== undefined && command.requestId !== requestId)) {
+    throw new CommandError("invalid_request", "the response does not match the pending native request");
+  }
+}
+
+function requireAnswer(request: { kind: string; questions?: readonly { options: readonly { label: string }[]; freeText?: boolean }[] }, answer: string | undefined): void {
+  if (request.kind !== "question") throw new CommandError("capability_missing", "this request does not support text input");
+  if (answer === undefined || answer.trim().length === 0) throw new CommandError("invalid_request", "an answer is required");
+  const question = request.questions?.[0];
+  if (question && question.options.length > 0 && question.freeText !== true && !question.options.some((option) => option.label === answer)) {
+    throw new CommandError("invalid_request", "the answer must match a native option");
+  }
 }
 
 function cancelMission(ctx: MissionContext, command: Extract<MissionCommand, { type: "mission.cancel" }>): CommandResult {

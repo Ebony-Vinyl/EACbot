@@ -4,7 +4,7 @@ import { IdentityService, type IdentityOptions } from "../identity/service.ts";
 import type { PairingCodeView } from "../identity/pairing.ts";
 import type { ComposedServer, ServerComposition } from "./server.ts";
 import { composeServer } from "./server.ts";
-import { missionPort } from "./missions.ts";
+import { missionPort, workspaceOwnerMissionAccess, type MissionAccessPolicy } from "./missions.ts";
 import type { MissionRuntime } from "../missions/runtime.ts";
 
 export interface ListenOptions {
@@ -25,7 +25,7 @@ export interface StartedServer {
   shutdown(): Promise<void>;
 }
 
-export interface StartOptions extends Omit<ServerComposition, "identity" | "missions"> {
+export interface StartOptions extends Omit<ServerComposition, "identity" | "missions">, Partial<MissionAccessPolicy> {
   readonly runtime: MissionRuntime;
   readonly identity?: IdentityService;
   readonly identityOptions?: IdentityOptions;
@@ -45,7 +45,14 @@ export async function startServer(options: StartOptions): Promise<StartedServer>
       ...options.identityOptions,
       ...(options.now !== undefined ? { clock: { now: () => Date.parse(options.now!()) } } : {}),
     });
-  const server = composeServer({ ...options, missions: missionPort(options.runtime), identity });
+  const access = options.canReadMission === undefined
+    ? workspaceOwnerMissionAccess(
+        options.runtime,
+        identity,
+        options.now ? () => Date.parse(options.now!()) : options.identityOptions?.clock?.now.bind(options.identityOptions.clock),
+      )
+    : options;
+  const server = composeServer({ ...options, missions: missionPort(options.runtime, access.canReadMission, access), identity });
   const host = options.listen?.host ?? "127.0.0.1";
   const port = options.listen?.port ?? 0;
 
