@@ -526,6 +526,7 @@ export type AppSettingsSection =
   | "companion"
   | "remote"
   | "computer"
+  | "daozai"
   | "logins"
   | "usage"
   | "people" | "botAccess"
