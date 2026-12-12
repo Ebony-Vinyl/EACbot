@@ -78,9 +78,10 @@ export function createSharedComputerRoutes(deps: {
       if (power?.sleeping()) return answerAsleep(res, json);
       return json(res, 200, news);
     }
-    const route = /^\/api\/shared-computers\/([\w-]+)\/(poll|lease|result|disconnect)$/.exec(path);
+    const route = /^\/api\/shared-computers\/([\w-]+)\/(poll|lease|result|disconnect|native-event)$/.exec(path);
     if (!route) return json(res, 404, { error: "not found" });
     const [, id, action] = route;
+    if (action === "native-event") return json(res, 200, { ack: deps.computers.acceptNativeEvent(id, auth.session.id, secret, body?.event) });
     if (action === "poll") {
       const power = deps.power();
       if (power?.sleeping()) return answerAsleep(res, json);

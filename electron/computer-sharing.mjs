@@ -17,6 +17,7 @@ import { createComputerAsks } from "./computer-asks.mjs";
 import { LINK_ASLEEP, linkPath } from "./device-link-protocol.mjs";
 import { shareableDrive } from "./shared-drives.mjs";
 import nativeText from "./native-text.cjs";
+import { encodeFrame } from "./daozai-wire.mjs";
 
 const uuid = value => typeof value === "string" && /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(value);
 const DATA_VOLUME = "/System/Volumes/Data";
@@ -108,12 +109,20 @@ export async function validateSharedFolders(folders, { homeEdits = false } = {})
   return result;
 }
 
-const JOB_KEYS = new Set(["computer_id", "action", "folder_id", "path", "content", "encoding", "expected_sha256", "old_text", "new_text", "command", "timeout_seconds", "tool_name", "arguments", "server"]);
-const JOB_ACTIONS = new Set(["list_files", "read_file", "write_file", "edit_file", "append_file", "delete_file", "run_command", "computer_tools", "computer_call", ...LENT_MCP_ACTIONS]);
+const JOB_KEYS = new Set(["computer_id", "action", "folder_id", "path", "content", "encoding", "expected_sha256", "old_text", "new_text", "command", "timeout_seconds", "tool_name", "arguments", "server", "island"]);
+const JOB_ACTIONS = new Set(["list_files", "read_file", "write_file", "edit_file", "append_file", "delete_file", "run_command", "computer_tools", "computer_call", ...LENT_MCP_ACTIONS, "island"]);
 const optionalText = (value, max) => value === undefined || (typeof value === "string" && value.length <= max);
 /** Refuses malformed input only; the grant still decides whether the operation is allowed. */
 export function validSharedOperation(operation, computerId) {
+  if (operation?.action === "island") return operation.computer_id === computerId
+    && Object.keys(operation).every(key => ["computer_id", "action", "island"].includes(key))
+    && operation.island?.request?.type === "local.request" && encodeFrame(operation.island.request).ok
+    && operation.island.context && Object.keys(operation.island).every(key => ["request", "context"].includes(key))
+    && Object.keys(operation.island.context).every(key => ["environmentId", "desktopId", "person", "botId"].includes(key))
+    && uuid(operation.island.context.environmentId) && operation.island.context.desktopId === computerId
+    && typeof operation.island.context.person === "string" && typeof operation.island.context.botId === "string";
   return Boolean(operation) && typeof operation === "object" && !Array.isArray(operation) &&
+    operation.island === undefined &&
     Object.keys(operation).every(key => JOB_KEYS.has(key)) &&
     operation.computer_id === computerId && JOB_ACTIONS.has(operation.action) &&
     (operation.folder_id === undefined || uuid(operation.folder_id)) &&
@@ -214,7 +223,7 @@ const BROWSE_NOTE_MS = 10 * 60_000;
  * running commands once the person confirms it here. */
 export function createComputerSharing({ file, fetch: fetchImpl, environments, localEnvironments = () => [], cuaConnection, hostControl, screenLocked = () => false, idleSeconds = () => null, protectedPaths = [], enabled = async () => false, home = os.homedir(), activityFile, cloud = () => null, onChange = () => {}, reconnect = null, now = Date.now, power = createCloudPowerGate(),
   linkHeaders = () => ({}), WebSocket: linkSocket = globalThis.WebSocket, egress = {}, chrome = {}, myCloud = () => null, ownClouds = () => [], screen = () => false, askForScreen = () => {}, cloudPower = () => null,
-  prompt = async () => null, startScreen = async () => null, confirmTerminal = async () => false, log = () => {}, t = nativeText.englishText.t }) {
+  prompt = async () => null, startScreen = async () => null, confirmTerminal = async () => false, island = null, log = () => {}, t = nativeText.englishText.t }) {
   const protectedRoots = [path.dirname(file), ...protectedPaths.filter(entry => typeof entry === "string" && entry), ...personalSecretPaths(home)];
   const activity = createLendingActivity(activityFile ?? path.join(path.dirname(file), "lending-activity.jsonl"));
   const presence = createLentScreenPresence({ idleSeconds, now });
@@ -242,6 +251,70 @@ export function createComputerSharing({ file, fetch: fetchImpl, environments, lo
   let closed = false;
   let maintainerOff = false;
   let executing = null;
+  const islandBinding = env => {
+    try {
+      const binding = island?.binding(env);
+      if (screenLocked() || !binding || binding.environmentId !== records[env.id]?.environmentId || typeof binding.person !== "string"
+        || !Array.isArray(binding.grants) || !binding.grants.length || !Number.isSafeInteger(binding.generation) || !Number.isSafeInteger(binding.sequence)) return null;
+      return binding;
+    } catch { return null; }
+  };
+  const islandRegistration = env => {
+    const binding = records[env.id]?.island === true ? islandBinding(env) : null;
+    return binding ? { workspaceId: binding.workspaceId, generation: binding.generation, sequence: binding.sequence, grants: binding.grants } : undefined;
+  };
+  const islandAllowed = (env, grant, transport) => {
+    const binding = grant.island === true && records[env.id] === grant ? islandBinding(env) : null;
+    const { request, context } = transport;
+    return Boolean(binding && context.environmentId === binding.environmentId && context.desktopId === grant.id && context.person === binding.person
+      && request.workspaceId === binding.workspaceId && request.generation === binding.generation && request.sequence <= binding.sequence
+      && binding.grants.some(entry => entry.botId === context.botId && entry.operations?.includes(request.operation)));
+  };
+  const islandFailure = request => ({ protocol: 1, type: "local.result", id: randomUUID(), workspaceId: request.workspaceId,
+    generation: request.generation, sequence: request.sequence, requestId: request.requestId, operation: request.operation,
+    outcome: { status: "failed", error: { code: "desktop_unavailable", message: "Desktop island is unavailable or not granted." } } });
+  const islandUnknown = request => ({ ...islandFailure(request), outcome: { status: "unknown", error: { code: "result_unknown", message: "Desktop operation outcome is unknown; inspect state before retrying." } } });
+  const nativeEvents = new Map();
+  const islandEventAllowed = (binding, event) => {
+    const operation = event.event?.kind === "todo.completed" ? "todo.complete" : event.event?.kind === "focus.completed" ? "focus.start" : null;
+    const target = event.event?.target;
+    return binding && operation && binding.grants.some(entry => entry.operations?.includes(operation)
+      && (!target || (target.kind === "bot-thread" && target.botId === entry.botId)));
+  };
+  const eventFile = `${file}.island-events`;
+  try {
+    const saved = JSON.parse(fs.readFileSync(eventFile, "utf8"));
+    if (Array.isArray(saved)) for (const entry of saved.slice(0, 100)) if (typeof entry?.envId === "string" && entry.event?.type === "native.event" && encodeFrame(entry.event).ok
+      && Date.now() - Date.parse(entry.event.event.at) <= 24 * 60 * 60_000) nativeEvents.set(`${entry.envId}:${entry.event.event.eventId}`, entry);
+  } catch {}
+  const persistNativeEvents = () => {
+    try {
+      const temporary = `${eventFile}.tmp`;
+      fs.writeFileSync(temporary, JSON.stringify([...nativeEvents.values()]), { mode: 0o600 });
+      fs.renameSync(temporary, eventFile);
+    } catch {}
+  };
+  const flushNativeEvents = async (env, grant, signal) => {
+    const binding = islandBinding(env);
+    for (const [key, entry] of nativeEvents) {
+      if (entry.envId !== env.id) continue;
+      const event = entry.event;
+      if (grant.island !== true || Date.now() - Date.parse(event.event.at) > 24 * 60 * 60_000) { nativeEvents.delete(key); persistNativeEvents(); continue; }
+      if (!binding) continue;
+      if (event.workspaceId !== binding.workspaceId || event.generation !== binding.generation || !islandEventAllowed(binding, event)) { nativeEvents.delete(key); persistNativeEvents(); continue; }
+      const result = await request(env, `/api/shared-computers/${grant.id}/native-event`, { event }, signal, grant.secret);
+      if (result.ack?.eventId === event.event.eventId) { nativeEvents.delete(key); persistNativeEvents(); }
+    }
+  };
+  const releaseNativeEvents = island?.onNativeEvent?.((env, event) => {
+    if (closed || records[env.id]?.island !== true || event?.type !== "native.event" || !encodeFrame(event).ok
+      || !["focus.completed", "todo.completed"].includes(event.event?.kind) || typeof event.event?.eventId !== "string" || !Number.isFinite(Date.parse(event.event?.at))) return;
+    const binding = islandBinding(env);
+    if (!binding || event.workspaceId !== binding.workspaceId || event.generation !== binding.generation || event.sequence > binding.sequence
+      || !islandEventAllowed(binding, event) || Date.now() - Date.parse(event.event.at) < -60_000 || Date.now() - Date.parse(event.event.at) > 24 * 60 * 60_000) return;
+    const key = `${env.id}:${event.event.eventId}`;
+    if (!nativeEvents.has(key) && nativeEvents.size < 100) { nativeEvents.set(key, { envId: env.id, event }); persistNativeEvents(); }
+  });
   const changed = () => { if (!closed) try { onChange(summary()); } catch {} };
   const summary = () => {
     const browsing = [...inUse.keys()].find(id => linked.has(id));
@@ -457,6 +530,7 @@ export function createComputerSharing({ file, fetch: fetchImpl, environments, lo
           await request(env, "/api/shared-computers/connect", {
             id: grant.id, name: os.hostname().slice(0, 120), environmentId: grant.environmentId,
             folders: folders.map(({ id, name, write }) => ({ id, name, write })), terminal: grant.terminal, computer: grant.computer,
+            ...(islandRegistration(env) ? { island: islandRegistration(env) } : {}),
             // So My Cloud's bots say "your PC" on Windows and "your Mac" only on a Mac; only a server that takes it gets it.
             ...(supportsDetails.has(env.id) && LENT_PLATFORMS.has(process.platform) ? { platform: process.platform } : {}),
             ...(grant.cloud && supportsLink.has(env.id) ? { internet: lendsInternet(grant) } : {}),
@@ -473,6 +547,7 @@ export function createComputerSharing({ file, fetch: fetchImpl, environments, lo
           while (!signal.aborted) {
             await gate();
             awake();
+            await flushNativeEvents(env, grant, signal);
             const { job } = await call("poll", {}, sleepsHere(env) ? AbortSignal.any([signal, sleepGate(env).signal()]) : signal);
             await gate();
             if (!job) continue;
@@ -494,15 +569,27 @@ export function createComputerSharing({ file, fetch: fetchImpl, environments, lo
               leasing = true;
               try {
                 await gate();
+                if (job.operation.action === "island" && !islandAllowed(env, grant, job.operation.island)) jobAbort.abort();
                 if (!(await call("lease", { jobId: job.id })).active) jobAbort.abort();
                 if (!ended) await (renewal = control?.renew());
               } catch { jobAbort.abort(); }
               finally { leasing = false; renewal = null; }
             };
             const heartbeat = setInterval(() => void lease(), 1000);
-            let result;
+            let result, islandStarted = false;
             try {
               await lease(); jobSignal.throwIfAborted();
+              if (job.operation.action === "island") {
+                if (!islandAllowed(env, grant, job.operation.island)) result = islandFailure(job.operation.island.request);
+                else {
+                  islandStarted = true;
+                  const reply = await island.requestLocal(job.operation.island.request, { ...job.operation.island.context, signal: jobSignal });
+                  const original = job.operation.island.request;
+                  result = islandAllowed(env, grant, job.operation.island) && !jobSignal.aborted && reply?.type === "local.result" && encodeFrame(reply).ok
+                    && reply.workspaceId === original.workspaceId && reply.generation === original.generation && reply.operation === original.operation
+                    && reply.requestId === original.requestId ? reply : reply?.ok === false && reply.error?.code === "desktop_unavailable" ? islandFailure(original) : islandUnknown(original);
+                }
+              } else {
               // Listing the tools never touches the screen, so only a call takes this computer's screen lock.
               if (grant.computer && job.operation.action === "computer_call") {
                 if (screenLocked()) throw new Error(SCREEN_LOCKED);
@@ -522,7 +609,8 @@ export function createComputerSharing({ file, fetch: fetchImpl, environments, lo
                 }
                 return live.cua;
               }, () => (live.mcp ??= createLentMcp()));
-            } catch (error) { result = sharedComputerError(error); live.cua?.close(); live.cua = null; }
+              }
+            } catch (error) { result = job.operation.action === "island" ? (islandStarted ? islandUnknown : islandFailure)(job.operation.island.request) : sharedComputerError(error); live.cua?.close(); live.cua = null; }
             finally {
               clearInterval(heartbeat); ended = true;
               if (control) presence.acted(job.operation.tool_name, job.operation.arguments);
@@ -766,8 +854,8 @@ export function createComputerSharing({ file, fetch: fetchImpl, environments, lo
       if (!matches(info, fresh)) throw new Error("Server sign-in changed. Review computer access again.");
       const folders = await validateSharedFolders(input.folders);
       await requireEnabled();
-      const grant = { ...fresh, id: randomUUID(), secret: randomBytes(32).toString("hex"), enabled: true, folders, terminal: input.terminal === true, computer: input.computer === true };
-      if (!folders.length && !grant.terminal && !grant.computer) throw new Error("Choose at least one folder or capability to share");
+      const grant = { ...fresh, id: randomUUID(), secret: randomBytes(32).toString("hex"), enabled: true, folders, terminal: input.terminal === true, computer: input.computer === true, ...(input.island === true && island ? { island: true } : {}) };
+      if (!folders.length && !grant.terminal && !grant.computer && !grant.island) throw new Error("Choose at least one folder or capability to share");
       if (grantVersions.get(env.id) !== version) return state(env.id);
       disconnect(env, records[env.id]);
       store({ ...records, [env.id]: grant }); run(env, grant); changed(); return state(env.id);
@@ -876,6 +964,6 @@ export function createComputerSharing({ file, fetch: fetchImpl, environments, lo
       }
       void lendAutomatically();
     },
-    close() { closed = true; for (const id of running.keys()) stop(id); syncAsking(); asks.close(); },
+    close() { closed = true; releaseNativeEvents?.(); for (const id of running.keys()) stop(id); syncAsking(); asks.close(); },
   };
 }

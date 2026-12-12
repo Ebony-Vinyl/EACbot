@@ -9,6 +9,28 @@ export interface SharingState {
 }
 interface Workspace { id: string; name: string; origin: string }
 interface Identity { sessionId: string; environmentId: string }
+export interface IslandGrant { botId: string; operations: string[] }
+export interface IslandBinding {
+  environmentId: string;
+  person: string;
+  workspaceId: string;
+  generation: number;
+  sequence: number;
+  grants: IslandGrant[];
+}
+export interface IslandContext {
+  environmentId: string;
+  desktopId: string;
+  person: string;
+  botId: string;
+  signal: AbortSignal;
+}
+export interface IslandAdapter {
+  binding(env: Workspace): IslandBinding | null;
+  requestLocal(request: import("../shared/daozai.ts").DaozaiLocalRequest, context: IslandContext):
+    Promise<import("../shared/daozai.ts").DaozaiLocalResult | { ok: false; error: { code: string; message: string } }>;
+  onNativeEvent(listener: (env: Workspace, event: import("../shared/daozai.ts").DaozaiNativeEvent) => void): () => void;
+}
 export interface LendingActivityEntry {
   at: number;
   server: string;
@@ -135,6 +157,7 @@ export function createComputerSharing(options: {
   startScreen?: () => Promise<ScreenStatus | null>;
   /** Turns on running commands once the person confirms it on this computer; true when they did. */
   confirmTerminal?: () => Promise<boolean>;
+  island?: IslandAdapter | null;
   log?: (line: string) => void;
 }): {
   state(id: string): SharingState;
@@ -142,7 +165,7 @@ export function createComputerSharing(options: {
   identity(env: Workspace): Promise<Identity>;
   observe(env: Workspace): Promise<Identity | null>;
   decline(env: Workspace, identity: Identity): void;
-  save(env: Workspace, input: Pick<SharingState, "folders" | "terminal" | "computer">, identity: Identity): Promise<SharingState>;
+  save(env: Workspace, input: Pick<SharingState, "folders" | "terminal" | "computer"> & { island?: boolean }, identity: Identity): Promise<SharingState>;
   revoke(env: Workspace): SharingState;
   forget(env: Workspace): void;
   cloudState(env: Workspace | null | undefined): CloudLendingState;

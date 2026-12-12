@@ -1,14 +1,19 @@
-import { randomUUID, timingSafeEqual } from "node:crypto";
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { z } from "zod";
 import type { DeviceLinks, LinkedComputer } from "./device-links.ts";
 import { awayNotice, deviceWord, lendScreenSteps, LENT_PLATFORMS, type LentComputers, type LentPlatform } from "./lent-computers.ts";
 import type { LentCopies } from "./lent-copies.ts";
+import { islandGrantAllows, islandGrantSchema, islandTransportSchema, ISLAND_EVENT_RETENTION_MS, ISLAND_REQUEST_RETENTION_MS, type IslandTransport } from "../shared/island.ts";
+import { daozaiLocalResultSchema, daozaiNativeEventSchema, type DaozaiLocalRequest, type DaozaiLocalResult, type DaozaiNativeEvent } from "../shared/daozai.ts";
 export { LentComputers } from "./lent-computers.ts";
 
 const folder = z.object({ id: z.string().uuid(), name: z.string().min(1).max(120), write: z.boolean() }).strict();
 export const sharedComputerRegistration = z.object({
   id: z.string().uuid(), name: z.string().min(1).max(120), environmentId: z.string().uuid(),
   folders: z.array(folder).max(20), terminal: z.boolean(), computer: z.boolean(),
+  island: islandGrantSchema.optional(),
   /** Sent only to a server that advertises lendingDetails; older servers refuse unknown fields. */
   platform: z.enum(LENT_PLATFORMS).optional(),
   /** Its internet connection, for the bots' browsers; sent only to a server that advertises deviceLink. */
@@ -36,7 +41,8 @@ export const lentMcpServer = z.union([
 export type LentMcpServer = z.infer<typeof lentMcpServer>;
 export const sharedComputerOperation = z.object({
   computer_id: z.string().uuid(),
-  action: z.enum(["list_files", "read_file", "write_file", "edit_file", "append_file", "delete_file", "run_command", "computer_tools", "computer_call", "mcp_tools", "mcp_call"]),
+  action: z.enum(["list_files", "read_file", "write_file", "edit_file", "append_file", "delete_file", "run_command", "computer_tools", "computer_call", "mcp_tools", "mcp_call", "island"]),
+  island: islandTransportSchema.optional(),
   folder_id: z.string().uuid().optional(), path: z.string().max(2048).optional(),
   content: z.string().max(350_000).optional(), encoding: z.enum(["utf8", "base64"]).optional(),
   old_text: z.string().min(1).max(350_000).optional(), new_text: z.string().max(350_000).optional(),
@@ -55,7 +61,7 @@ const MCP_QUEUE_MS = 30_000;
 const isMcp = (operation: Pick<Operation, "action">): operation is Operation & { action: "mcp_tools" | "mcp_call" } => operation.action === "mcp_tools" || operation.action === "mcp_call";
 /** A command's deadline is its own limit on the desktop plus time for the result to come back. */
 const jobDeadlineMs = (registration: Registration, operation: Operation) =>
-  isMcp(operation) ? MCP_DEADLINE_MS[operation.action]
+  operation.action === "island" ? 15_000 : isMcp(operation) ? MCP_DEADLINE_MS[operation.action]
     : operation.action === "run_command" && registration.commandTimeouts ? (operation.timeout_seconds ?? COMMAND_SECONDS) * 1000 + 15_000 : 45_000;
 /** The registering session alone may poll, answer and disconnect; only that person's bot turns may see or use it. */
 export type SharedComputerOwner = { session: string; person: string };
@@ -93,8 +99,12 @@ export function responseGone(res: { once(event: "close", listener: () => void): 
 }
 
 /** The desktop's grant is the authority and checks every operation again; the server just never queues work outside what it lends. */
-export function sharedComputerScopeRefusal(registration: Registration, operation: Pick<Operation, "action" | "folder_id" | "server">, askTool: string | null = null): string | null {
+export function sharedComputerScopeRefusal(registration: Registration, operation: Pick<Operation, "action" | "folder_id" | "server" | "island">, askTool: string | null = null): string | null {
   switch (operation.action) {
+    case "island":
+      return operation.island && operation.island.context.environmentId === registration.environmentId
+        && operation.island.context.desktopId === registration.id
+        && islandGrantAllows(registration.island, operation.island.request, operation.island.context.botId) ? null : "Desktop island capability is not granted.";
     case "mcp_tools":
     case "mcp_call": {
       const device = deviceWord(registration.platform);
@@ -148,6 +158,11 @@ export function provenRequestPerson(
 export class SharedComputers {
   private computers = new Map<string, Computer>();
   private closed = false;
+  private islandRequests = new Map<string, { fingerprint: string; expires: number; result: Promise<DaozaiLocalResult> }>();
+  private islandReceipts = new Map<string, { fingerprint: string; expires: number; result: DaozaiLocalResult }>();
+  private islandEvents = new Map<string, { fingerprint: string; expires: number; event: DaozaiNativeEvent }>();
+  private islandStateFile: string | undefined;
+  nativeEvent: (event: DaozaiNativeEvent, owner: SharedComputerOwner, desktopId: string) => void = () => {};
   private sessionLive: (id: string) => boolean;
   private lent: LentComputers | undefined;
   private links: Pick<DeviceLinks, "drop"> | undefined;
@@ -157,8 +172,30 @@ export class SharedComputers {
   changed: () => void = () => {};
   /** On the person's own Cloud, the bots' tool that asks them to turn on what their computer doesn't give now. */
   askTool: string | null = null;
-  constructor(sessionLive: (id: string) => boolean, lent?: LentComputers, links?: Pick<DeviceLinks, "drop">, copies?: Pick<LentCopies, "away" | "answer">) {
+  constructor(sessionLive: (id: string) => boolean, lent?: LentComputers, links?: Pick<DeviceLinks, "drop">, copies?: Pick<LentCopies, "away" | "answer">, islandStateFile?: string) {
     this.sessionLive = sessionLive; this.lent = lent; this.links = links; this.copies = copies;
+    this.islandStateFile = islandStateFile;
+    if (islandStateFile) {
+      try {
+        const saved = JSON.parse(readFileSync(islandStateFile, "utf8"));
+        if (saved.version !== 1 || !Array.isArray(saved.receipts) || !Array.isArray(saved.events)) throw new Error("Invalid island receipt store");
+        for (const [key, receipt] of saved.receipts) if (typeof key === "string" && receipt.expires > Date.now()) {
+          const result = daozaiLocalResultSchema.parse(receipt.result);
+          this.islandReceipts.set(key, { fingerprint: receipt.fingerprint, expires: receipt.expires, result });
+          this.islandRequests.set(key, { fingerprint: receipt.fingerprint, expires: receipt.expires, result: Promise.resolve(result) });
+        }
+        for (const [key, event] of saved.events) if (typeof key === "string" && event.expires > Date.now()) this.islandEvents.set(key, { ...event, event: daozaiNativeEventSchema.parse(event.event) });
+      } catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
+    }
+  }
+  private persistIsland() {
+    if (!this.islandStateFile) return;
+    mkdirSync(dirname(this.islandStateFile), { recursive: true });
+    const temporary = `${this.islandStateFile}.tmp`;
+    const serialized = JSON.stringify({ version: 1, receipts: [...this.islandReceipts], events: [...this.islandEvents] });
+    if (Buffer.byteLength(serialized) > 8 * 1024 * 1024) throw failure("Desktop island receipt budget is full", 503);
+    writeFileSync(temporary, serialized, { mode: 0o600 });
+    renameSync(temporary, this.islandStateFile);
   }
   private static key(session: string, id: string) { return `${session}\n${id}`; }
   register(registration: Registration, owner: SharedComputerOwner, secret: string) {
@@ -207,7 +244,70 @@ export class SharedComputers {
   }
   list(principal: string | null) {
     if (!principal) return [];
-    return [...this.computers.values()].filter(entry => entry.owner.person === principal && this.online(entry)).map(({ registration: { platform, ...rest } }) => ({ ...rest, ...(platform ? { device: deviceWord(platform) } : {}) }));
+    return [...this.computers.values()].filter(entry => entry.owner.person === principal && this.online(entry)).map(({ registration: { platform, island: _island, ...rest } }) => ({ ...rest, ...(platform ? { device: deviceWord(platform) } : {}) }));
+  }
+  islandDesktops(principal: string | null, botId: string, environmentId: string) {
+    if (!principal) return [];
+    return [...this.computers.values()].filter(entry => entry.owner.person === principal && this.online(entry)
+      && entry.registration.environmentId === environmentId && entry.registration.island?.grants.some(grant => grant.botId === botId && grant.operations.length))
+      .map(entry => ({ desktopRef: entry.registration.id, name: entry.registration.name, ...entry.registration.island! }));
+  }
+  acceptNativeEvent(id: string, session: string, secret: string, input: unknown) {
+    const entry = this.authorize(id, session, secret);
+    const parsed = daozaiNativeEventSchema.safeParse(input);
+    if (!parsed.success) throw failure("Invalid native event", 400);
+    const event = parsed.data, grant = entry.registration.island;
+    const operation = event.event.kind === "todo.completed" ? "todo.complete" : "focus.start";
+    if (!grant || event.workspaceId !== grant.workspaceId || event.generation !== grant.generation || event.sequence > grant.sequence
+      || !grant.grants.some(entry => entry.operations.includes(operation) && (!event.event.target || (event.event.target.kind === "bot-thread" && event.event.target.botId === entry.botId))))
+      throw failure("Desktop island binding is unavailable", 403);
+    const age = Date.now() - Date.parse(event.event.at);
+    if (age < -60_000 || age > ISLAND_EVENT_RETENTION_MS) throw failure("Native event expired", 409);
+    for (const [key, held] of this.islandEvents) if (held.expires <= Date.now()) this.islandEvents.delete(key);
+    const key = JSON.stringify([entry.owner.person, entry.registration.environmentId, id, event.workspaceId, event.generation, event.event.eventId]);
+    const fingerprint = JSON.stringify(event.event), held = this.islandEvents.get(key);
+    if (held && held.fingerprint !== fingerprint) throw failure("Native event identity conflicts", 409);
+    if (!held) {
+      if (this.islandEvents.size >= 10_000) throw failure("Native event retention is full", 503);
+      this.islandEvents.set(key, { fingerprint, expires: Date.parse(event.event.at) + ISLAND_EVENT_RETENTION_MS, event });
+      try { this.persistIsland(); } catch (error) { this.islandEvents.delete(key); throw error; }
+      this.nativeEvent(event, { ...entry.owner }, id);
+    }
+    return { eventId: event.event.eventId, duplicate: Boolean(held), expiresAt: new Date(this.islandEvents.get(key)!.expires).toISOString() };
+  }
+  async requestIsland(desktopId: string, request: DaozaiLocalRequest, context: { person: string | null; botId: string; environmentId: string }, active: () => boolean): Promise<DaozaiLocalResult> {
+    const negative = (status: "failed" | "rejected" | "unknown", code: "desktop_unavailable" | "duplicate_action" | "result_unknown", message: string) => daozaiLocalResultSchema.parse({
+      protocol: 1, type: "local.result", id: randomUUID(), workspaceId: request.workspaceId, generation: request.generation,
+      sequence: request.sequence, requestId: request.requestId, operation: request.operation, outcome: { status, error: { code, message } },
+    });
+    const entry = [...this.computers.values()].find(candidate => candidate.registration.id === desktopId && candidate.owner.person === context.person);
+    if (!entry || !this.online(entry) || entry.registration.environmentId !== context.environmentId || !active()
+      || !islandGrantAllows(entry.registration.island, request, context.botId)) return negative("failed", "desktop_unavailable", "Desktop island is unavailable or not granted.");
+    for (const [key, held] of this.islandRequests) if (held.expires <= Date.now()) { this.islandRequests.delete(key); this.islandReceipts.delete(key); }
+    const key = JSON.stringify([context.person, context.environmentId, desktopId, context.botId, request.requestId]);
+    const { id: _id, sequence: _sequence, ...intent } = request;
+    const fingerprint = createHash("sha256").update(JSON.stringify(intent)).digest("hex"), held = this.islandRequests.get(key);
+    if (held) return held.fingerprint === fingerprint ? held.result : negative("rejected", "duplicate_action", "requestId already names a different intent or generation.");
+    if (this.islandRequests.size >= 10_000) return negative("failed", "desktop_unavailable", "Desktop request retention is full.");
+    const live = () => active() && this.computers.get(SharedComputers.key(entry.owner.session, desktopId)) === entry
+      && this.online(entry) && islandGrantAllows(entry.registration.island, request, context.botId);
+    const transport: IslandTransport = { request, context: { ...context, person: entry.owner.person, desktopId } };
+    const expires = Date.now() + ISLAND_REQUEST_RETENTION_MS;
+    const reservation = negative("unknown", "result_unknown", "Desktop action outcome is unknown; inspect state before retrying.");
+    this.islandReceipts.set(key, { fingerprint, expires, result: reservation });
+    try { this.persistIsland(); } catch { this.islandReceipts.delete(key); return negative("failed", "desktop_unavailable", "Desktop receipt store is unavailable."); }
+    const result = this.queue({ computer_id: desktopId, action: "island", island: transport }, entry.owner.person, live).then(input => {
+      const parsed = daozaiLocalResultSchema.safeParse(input);
+      if (!live() || !parsed.success || parsed.data.workspaceId !== request.workspaceId || parsed.data.generation !== request.generation
+        || parsed.data.operation !== request.operation || parsed.data.requestId !== request.requestId || parsed.data.sequence > entry.registration.island!.sequence)
+        return negative("unknown", "result_unknown", "Desktop result could not be verified; inspect state before retrying.");
+      return parsed.data;
+    }, () => reservation).then(result => {
+      this.islandReceipts.set(key, { fingerprint, expires, result });
+      try { this.persistIsland(); return result; } catch { this.islandReceipts.set(key, { fingerprint, expires, result: reservation }); return reservation; }
+    });
+    this.islandRequests.set(key, { fingerprint, expires, result });
+    return result;
   }
   /** What each of this person's online computers lends: its apps and screen, its terminal. */
   lendingNow(principal: string | null): { id: string; name: string; platform?: LentPlatform; computer: boolean; terminal: boolean }[] {
@@ -358,6 +458,10 @@ export class SharedComputers {
   }
   /** Another person's computer answers exactly like one that does not exist. */
   async request(operation: Operation, principal: string | null, active: () => boolean): Promise<unknown> {
+    if (operation.action === "island") throw failure("Island operations require the bot tool authority", 403);
+    return this.queue(operation, principal, active);
+  }
+  private async queue(operation: Operation, principal: string | null, active: () => boolean): Promise<unknown> {
     if (!principal) throw failure("This conversation cannot use a shared computer: only a conversation started by the person who shared it can.", 403);
     const lent = () => [...this.computers.values()].find(candidate => candidate.registration.id === operation.computer_id && candidate.owner.person === principal);
     for (const deadline = Date.now() + RECONNECT_WAIT_MS; ;) {
@@ -365,7 +469,7 @@ export class SharedComputers {
       if (known && this.online(known)) break;
       if (!known || Date.now() - known.seen > RECONNECTING_MS || Date.now() >= deadline || !active()) {
         // Away: its lent folders answer from their copy here, a write to one lent with editing waits for it.
-        const copy = active() ? this.copies?.answer(operation, principal, this.list(principal)) : null;
+        const copy = operation.action !== "island" && active() ? this.copies?.answer(operation, principal, this.list(principal)) : null;
         if (copy) return copy;
         const why = known && this.sessionLive(known.owner.session)
           ? lentButOffline(known.registration.name, known.seen, deviceWord(known.registration.platform))
