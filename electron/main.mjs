@@ -1,4 +1,8 @@
 import { createCoreService } from "./core-service.mjs";
+import { createDaozaiPrefs } from "./daozai-prefs.mjs";
+import { createDaozaiAuthority } from "./daozai-authority.mjs";
+import { createDaozaiProcess } from "./daozai-process.mjs";
+import { installDaozai } from "./daozai-main.mjs";
 import { commandPath } from "./shell-path.mjs";
 import { app, autoUpdater as nativeAutoUpdater, BrowserWindow, Tray, WebContentsView, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, nativeImage, Notification, powerMonitor, powerSaveBlocker, safeStorage, screen, session, shell, systemPreferences, utilityProcess, nativeTheme } from "electron";
 import { createRequire } from "node:module";
@@ -159,6 +163,8 @@ let pendingPackageInstallUrl = pendingOrganizationEntry ? null : packageUrlFromC
 let pendingChatLink = pendingOrganizationEntry ? null : chatLinkFromCommandLine(process.argv);
 let organizationEntryReady = false;
 let mainWindow = null;
+let daozai = null, daozaiAccountId = null;
+const daozaiIslandListeners = new Set();
 const serverUnavailableWindows = new WeakSet();
 let unreadCount = 0;
 let unreadOverlayIcon = null;
@@ -800,6 +806,7 @@ function ensureCloudAccount() {
     platform: process.platform, deviceName: os.hostname().slice(0, 100) || "My computer", appVersion: app.getVersion(), origin: cloudTarget(process.env).origin,
     openBrowser: url => shell.openExternal(url), awaitingWake: () => cloudPower.awaiting(),
     onState: state => {
+      if (daozaiAccountId !== (state.account?.id ?? null)) { daozai?.reset("signed-out"); daozaiAccountId = state.account?.id ?? null; }
       cloudSync.accountChanged(state.account?.id ?? null); rememberCloudHome(state);
       rememberedHome = rememberedCloudHome(rememberedHome, state);
       sendUpdaterState();
@@ -1435,6 +1442,11 @@ function sharingController() {
     onChange: summary => { lendingIndicator().update(summary); loginItem.follow(summary.lending.length > 0); },
     cuaConnection: () => cuaReady, screenLocked: () => powerMonitor.getSystemIdleState(1) === "locked", idleSeconds: () => powerMonitor.getSystemIdleState(1) === "unknown" ? null : powerMonitor.getSystemIdleTime(),
     hostControl: createHostScreenLease({ url: () => `http://127.0.0.1:${SERVER_PORT}/api/desktop/shared-computer-control`, headers: () => desktopServerHeaders({}, { packaged: app.isPackaged, token: desktopMutationToken }) }),
+    island: {
+      binding: env => daozai?.island.binding(env) ?? null,
+      requestLocal: (message, context) => daozai?.island.requestLocal(message, context) ?? null,
+      onNativeEvent: listener => { daozaiIslandListeners.add(listener); return () => daozaiIslandListeners.delete(listener); },
+    },
   });
   return computerSharing;
 }
@@ -1537,6 +1549,7 @@ function mainWindowTitle() { return workspaceWindowTitle(environmentsState, desk
 
 function persistEnvironments(next) {
   environmentsStore.write(next);
+  if (next.activeId !== environmentsState.activeId) daozai?.reset("switched");
   environmentsState = next;
   refreshApplicationMenu();
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setTitle(mainWindowTitle());
@@ -1552,6 +1565,7 @@ async function workspaceMenuAction(action) {
 }
 
 function navigateMainWindow(url, keepingRecovery = false) {
+  daozai?.reset("rebind");
   if (!keepingRecovery) homeWindow.cancel();
   if (!mainWindow || mainWindow.isDestroyed()) return Promise.resolve(false);
   return mainWindow.loadURL(url).then(() => true, () => false);
@@ -1578,6 +1592,7 @@ async function switchLocalEnvironmentTo(targetDir, targetId, quiet = false) {
     return { ok: false, error: "switch-failed" };
   };
   localSwitchInFlight = true;
+  daozai?.reset("switched");
   serverSupervisor.pause();
   try {
     const result = await switchLocalEnvironment({
@@ -2004,6 +2019,7 @@ function createWindow({ deferNavigation = false } = {}) {
     },
   });
   mainWindow = win; hiddenStart = false; chromeRail.attach(win);
+  daozai?.attachWindow(win);
   win.on("show", () => desktopTray?.windowShown(win));
   win.on("focus", () => { if (cloudAccount?.checkoutPending()) void cloudAccount.refresh().catch(() => {}); });
   win.on("close", (event) => {
@@ -3012,6 +3028,14 @@ app.whenReady().then(async () => {
   androidDevice.registerIpc(ipcMain);
   registerUpdaterIpc({ pageAllowed: updaterPageAllowed });
   desktopPrefs = nativeText.prefs;
+  daozai = installDaozai({ app, ipcMain, prefs: createDaozaiPrefs({ userData: app.getPath("userData") }),
+    authority: createDaozaiAuthority({ mainWindow: () => mainWindow, identity: () => ({
+      local: !desktopRemoteAccess && !activeRemote(environmentsState) && !localSwitchInFlight && homeWindow.current().kind === "computer",
+      origin: rendererOrigin(), key: JSON.stringify([environmentsState.activeId, activeOrigin(), homeWindow.profile(), cleanWorkspace.profile(), daozaiAccountId]),
+    }) }),
+    processManager: createDaozaiProcess({ userData: app.getPath("userData"), packaged: app.isPackaged, resourcesPath: process.resourcesPath, version: app.getVersion() }),
+    mainWindow: () => mainWindow, islandEnvironments: () => environmentsState.environments });
+  daozai.island.onNativeEvent((env, event) => { for (const listener of daozaiIslandListeners) listener(env, event); });
   updatesConsent = registerDesktopPrefs({ ipcMain, cloudAccount: () => cloudAccount, prefs: desktopPrefs, localConfig: jsonFile(path.join(desktopDataDir(), "config.json")).read, cloudOffered: () => cloudAccountRestored().then(cloudOffersReady),
     frame: { made: () => windowFrameMade, restarts: process.platform === "win32", changed: () => void broadcastDesktopCapabilities() },
     languageChanged: (language, sender) => {
@@ -3201,6 +3225,7 @@ app.on("before-quit", (e) => {
     new Promise((resolve) => setTimeout(resolve, CUA_STOP_TIMEOUT_MS).unref()),
   ]);
   const cleanup = Promise.all([
+    daozai?.close(),
     ownedHelperCleanup,
     stoppingServer.then((stopped) => {
       if (!stopped) slog("server child did not stop before desktop exit; retaining the data-directory lease");

@@ -1,0 +1,4 @@
+[
+  { "protocol": 1, "type": "action.request", "id": "frame-duplicate-1", "workspaceId": "workspace-fixture", "generation": 3, "sequence": 21, "actionId": "action-duplicate", "target": { "kind": "bot-thread", "botId": "bot-research", "threadId": "thread-research" }, "operation": "quick-ask", "mode": "new", "text": "第一个意图", "preconditions": {} },
+  { "protocol": 1, "type": "action.request", "id": "frame-duplicate-2", "workspaceId": "workspace-fixture", "generation": 3, "sequence": 21, "actionId": "action-duplicate", "target": { "kind": "bot-thread", "botId": "bot-research", "threadId": "thread-research" }, "operation": "quick-ask", "mode": "new", "text": "不同意图不能复用 actionId", "preconditions": {} }
+]

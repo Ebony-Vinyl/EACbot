@@ -48,6 +48,26 @@ ipcRenderer.on("app:open-settings", (_event, section) => {
 // The full bridge goes only to the local server's UI; a remote page gets the safe subset, and main enforces the same rule.
 const localOrigin = process.argv.find((arg) => arg.startsWith("--omb-local-origin="))?.slice("--omb-local-origin=".length) ?? null;
 const isLocalPage = !localOrigin || location.origin === localOrigin;
+const daozaiPage = !desktopRemoteClient && Boolean(localOrigin) && location.origin === localOrigin
+  && process.isMainFrame === true && !["/rail", "/home", "/desktop-viewer", "/viewer"].some(route => location.pathname === route || location.pathname.startsWith(`${route}/`));
+let daozaiBinding = null;
+const daozaiListeners = new Set();
+const daozaiBind = async () => {
+  const binding = await ipcRenderer.invoke("daozai:workspace:bind");
+  if (binding && typeof binding.workspaceId === "string" && Number.isSafeInteger(binding.generation)) {
+    daozaiBinding = binding;
+    if (daozaiListeners.size) await ipcRenderer.invoke("daozai:workspace:on-action", binding.generation, true);
+  }
+  return binding;
+};
+const daozaiSubscribe = (channel, callback, scoped = false) => {
+  const listener = (_event, value) => {
+    if (scoped && (!daozaiBinding || value?.workspaceId !== daozaiBinding.workspaceId || value?.generation !== daozaiBinding.generation)) return;
+    callback(value);
+  };
+  ipcRenderer.on(channel, listener);
+  return () => ipcRenderer.removeListener(channel, listener);
+};
 
 // The window's own rail of places stands at its left edge (electron/chrome-rail.mjs): main says how wide, and every page
 // beside it, whatever server it comes from, moves over by that much, at any zoom (a zoom change resizes the page). The
@@ -142,6 +162,33 @@ function invokeWithPlainError(channel, ...args) {
 }
 
 const bridge = {
+  ...(daozaiPage ? {
+    daozaiDesktop: {
+      status: () => ipcRenderer.invoke("daozai:desktop:status"),
+      getPrefs: () => ipcRenderer.invoke("daozai:desktop:get-prefs"),
+      setPrefs: patch => ipcRenderer.invoke("daozai:desktop:set-prefs", patch),
+      start: () => ipcRenderer.invoke("daozai:desktop:start"),
+      stop: () => ipcRenderer.invoke("daozai:desktop:stop"),
+      onStatus: callback => daozaiSubscribe("daozai:desktop:status-changed", callback),
+    },
+    daozaiWorkspace: {
+      bind: daozaiBind,
+      publish: message => ipcRenderer.invoke("daozai:workspace:publish", message),
+      onAction: callback => {
+        daozaiListeners.add(callback);
+        const release = daozaiSubscribe("daozai:workspace:action", callback, true);
+        if (daozaiBinding) void ipcRenderer.invoke("daozai:workspace:on-action", daozaiBinding.generation, true).catch(() => {});
+        return () => {
+          release(); daozaiListeners.delete(callback);
+          if (!daozaiListeners.size && daozaiBinding) void ipcRenderer.invoke("daozai:workspace:on-action", daozaiBinding.generation, false).catch(() => {});
+        };
+      },
+      actionResult: message => ipcRenderer.invoke("daozai:workspace:action-result", message),
+      localRequest: message => ipcRenderer.invoke("daozai:workspace:local-request", message),
+      localResult: message => ipcRenderer.invoke("daozai:workspace:local-result", message),
+      onStatus: callback => daozaiSubscribe("daozai:workspace:status-changed", callback, true),
+    },
+  } : {}),
   ...(!desktopRemoteClient ? { taskCore: { connect: () => ipcRenderer.invoke("task-core:connect") } } : {}),
   platform: process.platform,
   /** This app's version, and whether this page is this app's own (served by this computer, not a server from the Server menu). */

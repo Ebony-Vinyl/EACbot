@@ -1,5 +1,54 @@
 // The narrow bridge the Electron preload exposes. Absent in the browser.
 
+export interface DaozaiPrefs {
+  enabled: boolean;
+  startHidden: boolean;
+  dock: "top" | "bottom" | "left" | "right";
+  shape: "notch" | "pill";
+  skin: "classic" | "cream" | "glass_light" | "glass" | "fluid" | "star_rain" | "glass_lens" | "deep_sea";
+  showWork: boolean;
+  showNeedsYou: boolean;
+  hideContent: boolean;
+  reduceMotion: boolean;
+  allowLocalTools: boolean;
+  allowNotifications: boolean;
+  allowFileHandoff: boolean;
+  pageOrder: string[];
+  islandBotIds: string[];
+}
+
+export interface DaozaiStatus {
+  state: "stopped" | "stopping" | "failed-to-stop" | "missing" | "unsupported" | "starting" | "ready" | "offline" | "error" | "incompatible";
+  ready: boolean;
+  restartAttempts: number;
+  pendingFrames: number;
+  pendingBytes: number;
+  stderrBytes: number;
+  capabilities: import("../../shared/daozai").DaozaiCapability[];
+  workspaceId?: string;
+  generation?: number;
+  request?: { actionId: string; status: "processing" | import("../../shared/daozai").DaozaiActionResult["status"] };
+}
+
+export interface DaozaiDesktopBridge {
+  status(): Promise<DaozaiStatus>;
+  getPrefs(): Promise<DaozaiPrefs>;
+  setPrefs(patch: Partial<DaozaiPrefs>): Promise<{ ok: true; prefs: DaozaiPrefs } | { ok: false; error: import("../../shared/daozai").DaozaiError }>;
+  start(): Promise<DaozaiStatus | { ok: false; error: import("../../shared/daozai").DaozaiError }>;
+  stop(): Promise<DaozaiStatus | { ok: false; error: import("../../shared/daozai").DaozaiError }>;
+  onStatus(callback: (status: DaozaiStatus) => void): () => void;
+}
+
+export interface DaozaiWorkspaceBridge {
+  bind(): Promise<{ workspaceId: string; generation: number }>;
+  publish(message: Extract<import("../../shared/daozai").DaozaiMessage, { type: "workspace.snapshot" }>): Promise<import("../../shared/daozai").DaozaiCheck>;
+  onAction(callback: (request: import("../../shared/daozai").DaozaiActionRequest) => void): () => void;
+  actionResult(message: import("../../shared/daozai").DaozaiActionResult): Promise<import("../../shared/daozai").DaozaiCheck>;
+  localRequest(message: import("../../shared/daozai").DaozaiLocalRequest): Promise<import("../../shared/daozai").DaozaiLocalResult | { ok: false; error: import("../../shared/daozai").DaozaiError }>;
+  localResult(message: import("../../shared/daozai").DaozaiLocalResult): Promise<import("../../shared/daozai").DaozaiCheck>;
+  onStatus(callback: (status: DaozaiStatus) => void): () => void;
+}
+
 declare global {
   type CompanyBackupEntry = Omit<import("../../electron/company-backups.mjs").CompanyBackupMetadata, "status"> & { status: "creating" | "uploading" | "completing" | "ready" | "cleanup" };
   interface CompanyBackupScheduleState {
@@ -116,6 +165,8 @@ const __APP_VERSION__: string;
 
   interface Window {
     ogb?: {
+      daozaiDesktop?: DaozaiDesktopBridge;
+      daozaiWorkspace?: DaozaiWorkspaceBridge;
       /** Private desktop-owned core connection; credentials remain in memory. */
       taskCore?: { connect(): Promise<{ baseUrl: string; token: string; session: import("../next/foundation/http").AuthSession }> };
       platform: NodeJS.Platform;
