@@ -1,3 +1,4 @@
+import type { MissionFrame } from "../../packages/contracts/events.ts";
 import type { ServerResponse } from "node:http";
 
 import type { Notification } from "../events/hub.ts";
@@ -39,6 +40,10 @@ export class SseStream {
 
   get closed(): boolean {
     return this.#closed;
+  }
+
+  history(frame: MissionFrame): void {
+    if (!this.#closed) this.#res.write(`event: mission.history\ndata: ${JSON.stringify(frame)}\n\n`);
   }
 
   send(notification: Notification): void {

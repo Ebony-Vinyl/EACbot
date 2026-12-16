@@ -1,3 +1,5 @@
+import { resumeMission } from "./mission-resume.ts";
+import type { MissionPort } from "./ports.ts";
 import type { EventHub, Notification } from "../events/hub.ts";
 import type { RequestContext, RouteResult } from "./context.ts";
 import { ApiError } from "./errors.ts";
@@ -6,6 +8,7 @@ import { SseStream } from "./sse.ts";
 
 export interface EventsRouteOptions {
   readonly events: EventHub;
+  readonly missions?: MissionPort;
   readonly now: () => string;
   readonly heartbeatMs?: number;
   readonly retryMs?: number;
@@ -23,6 +26,8 @@ export function registerEventsRoute(router: Router, options: EventsRouteOptions)
 
 function openEventsStream(context: RequestContext, options: EventsRouteOptions): RouteResult {
   if (!context.caller) throw new ApiError("unauthenticated", "a session is required", 401);
+  const missionId = context.query.get("mission");
+  const missions = options.missions;
   const requested = lastEventId(context);
   const replay = options.events.replay(requested);
   const sse = new SseStream(context.res, {
@@ -35,8 +40,11 @@ function openEventsStream(context: RequestContext, options: EventsRouteOptions):
   if (replay.resync) sse.resync(replay.cursor, "cursor_too_old");
   else for (const notification of replay.notifications) sse.send(notification);
 
+  const history = missionId && missions?.getMission(missionId) ? streamHistory(missions, missionId, context.query, sse) : undefined;
+  if (history) context.res.on("close", history.close);
   const subscription = options.events.subscribe((notification: Notification) => {
     sse.send(notification);
+    if (notification.missionId === missionId) history?.schedule();
     if (notification.kind === "server.shutdown") sse.close();
   });
   context.res.on("close", () => subscription.close());
@@ -50,4 +58,28 @@ function lastEventId(context: RequestContext): string | undefined {
   if (fromHeader !== undefined && fromHeader.length > 0) return fromHeader;
   const fromQuery = context.query.get("lastEventId");
   return fromQuery !== null && fromQuery.length > 0 ? fromQuery : undefined;
+}
+
+function streamHistory(port: MissionPort, id: string, query: URLSearchParams, sse: SseStream) {
+  const start = Number(query.get("since"));
+  let since = Number.isSafeInteger(start) && start > 0 ? start : 0;
+  let anchor = query.get("anchor");
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  function flush() {
+    timer = undefined;
+    if (sse.closed) return;
+    try {
+      const page = resumeMission(port, id, since, anchor);
+      sse.history({ missionId: id, since, anchor, page });
+      since = page.nextSeq;
+      anchor = page.events.at(-1)?.eventId ?? (page.mode === "snapshot" ? null : anchor);
+    } catch {
+      sse.close();
+    }
+  }
+  flush();
+  return {
+    schedule() { timer ??= setTimeout(flush, 16); },
+    close() { clearTimeout(timer); },
+  };
 }

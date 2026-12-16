@@ -73,7 +73,7 @@ export function composeServer(composition: ServerComposition): ComposedServer {
   };
   registerRoutes(deps);
   if (composition.herdr) registerHerdrRoutes(router, composition.herdr);
-  registerEventsRoute(router, { events, now });
+  registerEventsRoute(router, { events, now, missions: composition.missions });
   registerTerminalStreamRoute(router, { terminals: composition.terminals, handler: composition.terminalStreams });
 
   const layer = createHttpLayer({
