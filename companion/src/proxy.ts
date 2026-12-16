@@ -4,6 +4,7 @@
 import { request as httpRequest, type IncomingMessage, type ServerResponse } from "node:http";
 import type { Duplex } from "node:stream";
 
+import { forwardDevice, isCorePath } from "./core-forward.ts";
 import { bearerToken } from "./devices.ts";
 import type { E2EDescriptor } from "./e2e/descriptor.ts";
 import { e2eContextOf } from "./e2e/origin.ts";
@@ -305,6 +306,11 @@ export function createProxyHandler(options: ProxyOptions) {
       return sendJson(res, 403, { error: "forbidden: cross-origin request" });
     }
 
+    if (isCorePath(path) || isCorePath(target.pathname)) {
+      if (e2eContextOf(req.socket)?.peer.kind !== "device") return sendJson(res,403,{error:"encrypted device session required"});
+      void forwardDevice(req,res,target,options.devicePort).catch(() => sendJson(res,502,{error:"core unavailable"}));
+      return;
+    }
     const token = bearerToken(req.headers.authorization);
     const device = options.authenticate(token);
     const e2e = e2eContextOf(req.socket);
@@ -688,6 +694,10 @@ export function createProxyHandler(options: ProxyOptions) {
   };
 
   handle.upgrade = (req: IncomingMessage, socket: Duplex, head: Buffer, listener: ProxyListener = "lan"): void => {
+    if (isCorePath(requestTarget(req.url)?.pathname ?? "")) {
+      socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
+      return;
+    }
     if (req.headers.origin) {
       socket.destroy();
       return;
