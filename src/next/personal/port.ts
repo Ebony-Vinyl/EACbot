@@ -97,6 +97,7 @@ export interface MissionEnvironment {
 }
 
 export interface CreateMissionInput {
+  readonly workspaceId?: string;
   readonly commandId: string;
   readonly title: string;
   readonly prompt: string;
