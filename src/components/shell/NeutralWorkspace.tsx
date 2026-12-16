@@ -1,3 +1,4 @@
+import { openWorkbenchTab } from "@/lib/daozai/navigation";
 import { useState, type ReactNode } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
@@ -29,7 +30,7 @@ const destinations: readonly { label: LocaleKey; items: readonly Destination[] }
     { view: "usage", label: "settings.section.usage", icon: IconChartLine, action: { type: "toggleAppSettings", open: true, section: "usage" }, rail: true, admin: true, localOnly: true },
   ] },
   { label: "neutral.resources", items: [
-    { view: "hermes", label: "sidebar.nav.hermes", icon: IconRobot, action: { type: "showNewPage", page: "hermes" } },
+    { view: "missions", label: "workspaceTabs.missions", icon: IconRobot, action: { type: "showNewPage", page: "workbench" } },
     { view: "computers", label: "sidebar.nav.computers", icon: CloudComputerIcon, action: { type: "showNewPage", page: "computers" }, rail: true },
     { view: "files", label: "neutral.files", icon: IconFolder, action: { type: "showFiles" }, rail: true },
     { view: "platforms", label: "neutral.platforms", icon: IconRoute, action: { type: "showPlatforms" } },
@@ -74,7 +75,10 @@ function DestinationButton({ item, current, onPick, rail = false }: {
     <button type="button" className={rail ? "workspace-icon-button" : "workspace-drawer-item"}
       data-workspace-page={item.view} aria-current={item.view === current ? "page" : undefined}
       data-parent-active={(item.view === "platforms" && current === "platform") || (item.view === "chat" && current === "web-panel") ? "" : undefined}
-      aria-label={rail ? label : undefined} title={rail ? label : undefined} onClick={() => onPick(item.action)}>
+      aria-label={rail ? label : undefined} title={rail ? label : undefined} onClick={() => {
+        if (item.view === "workbench" || item.view === "missions") openWorkbenchTab(item.view === "missions");
+        onPick(item.action);
+      }}>
       <item.icon size={18} stroke={1.65} aria-hidden="true" />
       {!rail && <span>{label}</span>}
     </button>

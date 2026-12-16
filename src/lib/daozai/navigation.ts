@@ -4,13 +4,18 @@ import type { Action } from "@/state/store";
 import { openInbox } from "@/state/inbox";
 import type { DaozaiTarget } from "../../../shared/daozai";
 
-export type DaozaiNavigation = { kind: "mission"; missionId: string | null; creating: boolean; nonce: number } | { kind: "herdr"; sessionId: string; terminal: boolean; nonce: number } | null;
+export type DaozaiNavigation = { kind:"workbench"; nonce:number } | { kind: "mission"; missionId: string | null; creating: boolean; nonce: number } | { kind: "herdr"; sessionId: string; terminal: boolean; nonce: number } | null;
 let current: DaozaiNavigation = null;
 const listeners = new Set<() => void>();
 const publish = (value: DaozaiNavigation) => { current = value; for (const listener of listeners) listener(); };
 export const currentDaozaiNavigation = () => current;
 export const subscribeDaozaiNavigation = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
 export const useDaozaiNavigation = () => useSyncExternalStore(subscribeDaozaiNavigation, currentDaozaiNavigation, currentDaozaiNavigation);
+export function openWorkbenchTab(tasks: boolean) {
+  if (tasks) selectMission(null);
+  else publish({kind:"workbench",nonce:(current?.nonce ?? 0)+1});
+}
+
 export function selectMission(missionId: string | null, creating = false): void {
   publish({ kind: "mission", missionId, creating, nonce: (current?.nonce ?? 0) + 1 });
 }
@@ -27,7 +32,7 @@ export function openDaozaiTarget(target: DaozaiTarget, dispatch: Dispatch<Action
       return;
     case "mission":
       selectMission(target.missionId);
-      dispatch({ type: "showNewPage", page: "hermes" });
+      dispatch({ type: "showNewPage", page: "workbench" });
       return;
     case "herdr":
       publish({ kind: "herdr", sessionId: target.sessionId, terminal: true, nonce: (current?.nonce ?? 0) + 1 });
