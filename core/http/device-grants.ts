@@ -1,4 +1,4 @@
-import { deviceRoute } from "../../companion/src/device-routes.ts";
+import { deviceRoute } from "../../packages/contracts/device-routes.ts";
 import type { IdentityService, DeviceGrant } from "../identity/service.ts";
 import type { MissionPort } from "./ports.ts";
 import type { Caller, Route } from "./context.ts";
