@@ -252,8 +252,8 @@ macOS 和 Windows 的 Release 任务在上传前复制本机架构的桌面产�
 | PR | 内容 |
 | --- | --- |
 | 1.1 | `packages/agent-protocol` 升格为 `packages/contracts`，线上类型只在这里定义 |
-| 1.2 | 旧服务端启动并代理 `core`，`/api` 与 `/api/v1` 同源 |
-| 1.3 | 登录一次即可访问两边，去掉桌面端的第二套配对 |
+| 1.2 | 旧服务端启动并代理 `core`，`/api` 与 `/api/v1` 同源。仅放行受信任的本机主人和个人自托管管理员。拒绝 client、service、受限共享身份、团队身份和伴侣设备，返回 403 和 `core_owner_required` |
+| 1.3 | 登录一次即可访问两边，去掉桌面主人的第二套配对。安卓等设备继续使用独立 core 的原有配对、令牌与直连地址，按资源授权留到阶段 5 |
 | 1.4 | 从 `src/next/foundation` 抽出 `packages/client-runtime`，统一重连与缓存 |
 | 1.5 | 订阅流支持按会话续传增量文本，保留断点游标 |
 
