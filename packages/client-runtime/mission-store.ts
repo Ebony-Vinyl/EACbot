@@ -1,8 +1,8 @@
 import { useSyncExternalStore } from "react";
 import type { Mission, MissionTreeNode, PendingMissionApproval } from "../contracts/mission";
 import type { MissionLogEntry } from "../contracts/events";
-import { apiClient, authSnapshot, subscribeAuth, type ApiClient } from "./http";
-import { connectLiveEvents } from "./live";
+import { apiClient, type ApiClient } from "./http";
+import { subscribeLiveEvents } from "./supervisor";
 import type { Notification } from "./notifications";
 
 export type MissionDomainState = "loading" | "ready" | "empty" | "forbidden" | "unsupported" | "error" | "stale";
@@ -86,22 +86,25 @@ export const useMissionStore = () => useSyncExternalStore(missionStore.subscribe
 export function retainMissionStore(): () => void {
   missionUsers += 1;
   if (missionUsers === 1) {
-    let sessionId: string | null | undefined = null;
-    let stream: { close(): void } | undefined;
-    const update = () => {
-      const auth = authSnapshot();
-      const next = auth.status === "paired" ? auth.session?.id : undefined;
-      if (next !== sessionId) { stream?.close(); stream = undefined; missionStore.reset(); sessionId = next; }
-      if (!next) { stream?.close(); stream = undefined; missionStore.stale(); return; }
-      if (!stream) {
+    missionRelease = subscribeLiveEvents({
+      onSession(active) {
+        missionStore.reset();
+        if (active) void missionStore.refresh();
+        else missionStore.stale();
+      },
+      onEvent(event) {
+        void missionStore.notify(event);
+        for (const listener of notificationListeners) listener(event);
+      },
+      onResync() {
         void missionStore.refresh();
-        stream = connectLiveEvents({ onEvent: event => { void missionStore.notify(event); for (const listener of notificationListeners) listener(event); }, onResync: () => { void missionStore.refresh(); for (const listener of notificationListeners) listener({ kind: "stream.resync" }); }, onStatus: status => { if (status !== "open") missionStore.stale(); else void missionStore.refresh(); } });
-      }
-    };
-    const releaseAuth = subscribeAuth(update);
-    document.addEventListener("visibilitychange", update);
-    update();
-    missionRelease = () => { releaseAuth(); document.removeEventListener("visibilitychange", update); stream?.close(); };
+        for (const listener of notificationListeners) listener({ kind: "stream.resync" });
+      },
+      onStatus(status) {
+        if (status !== "open") missionStore.stale();
+        else void missionStore.refresh();
+      },
+    });
   }
   let released = false;
   return () => { if (released) return; released = true; if (--missionUsers === 0) missionRelease?.(); };

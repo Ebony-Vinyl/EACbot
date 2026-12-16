@@ -44,6 +44,7 @@ export interface LiveEventsOptions extends LiveEventsHandlers {
 }
 
 export interface LiveEventsHandle {
+  readonly wake: () => void;
   readonly close: () => void;
   /** The cursor the client last saw, so a caller can persist it. */
   readonly lastEventId: () => string | null;
@@ -108,17 +109,19 @@ export function connectLiveEvents(options: LiveEventsOptions): LiveEventsHandle 
       const created = makeSource(streamUrl(ticket)) as unknown as EventSourceLike;
       source = created;
       created.addEventListener("open", () => {
+        if (closed || source !== created) return;
         attempt = 0;
         status("open");
       });
       created.addEventListener("error", () => {
-        if (closed) return;
+        if (closed || source !== created) return;
         status("retrying");
         created.close();
         if (source === created) source = null;
         scheduleRetry();
       });
       created.addEventListener("message", (event: MessageEvent) => {
+        if (closed || source !== created) return;
         const id = typeof event.lastEventId === "string" && event.lastEventId.length > 0 ? event.lastEventId : null;
         if (id !== null) lastEventId = id;
         const parsed = parseNotification(event.data);
@@ -155,6 +158,12 @@ export function connectLiveEvents(options: LiveEventsOptions): LiveEventsHandle 
       }
       source?.close();
       source = null;
+    },
+    wake: () => {
+      if (closed || timer === null) return;
+      cancel(timer);
+      timer = null;
+      open();
     },
     lastEventId: () => lastEventId,
   };

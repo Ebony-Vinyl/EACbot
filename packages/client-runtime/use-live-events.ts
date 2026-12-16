@@ -1,11 +1,7 @@
-/** A React binding over `connectLiveEvents`: one stream for the workbench,
- * torn down with the component, that reports a version counter the caller can
- * use to refetch a snapshot. A `stream.resync` bumps the same counter, because
- * the only safe answer to a gap is a fresh read. */
-
 import { useEffect, useRef, useState } from "react";
 import type { Notification } from "./notifications.ts";
-import { connectLiveEvents, type LiveEventStatus } from "./live.ts";
+import { subscribeLiveEvents } from "./supervisor";
+import type { LiveEventStatus } from "./live.ts";
 
 export interface LiveEventsState {
   readonly status: LiveEventStatus;
@@ -34,7 +30,8 @@ export function useLiveEvents(options: UseLiveEventsOptions = {}): LiveEventsSta
       setState((previous) => (previous.status === "closed" ? previous : { ...previous, status: "closed" }));
       return;
     }
-    const handle = connectLiveEvents({
+    const release = subscribeLiveEvents({
+      onSession: () => setState(IDLE),
       onEvent: (notification) => {
         handlers.current.onEvent?.(notification);
         setState((previous) => ({
@@ -56,7 +53,7 @@ export function useLiveEvents(options: UseLiveEventsOptions = {}): LiveEventsSta
       onStatus: (status) => setState((previous) => ({ ...previous, status })),
     });
     return () => {
-      handle.close();
+      release();
       setState(IDLE);
     };
   }, [enabled]);

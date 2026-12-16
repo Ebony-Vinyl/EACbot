@@ -1,0 +1,66 @@
+import { authSnapshot, subscribeAuth } from "./http";
+import { connectLiveEvents, type LiveEventsHandlers, type LiveEventsHandle, type LiveEventStatus } from "./live";
+
+type Subscriber = LiveEventsHandlers & { onSession?: (active: boolean) => void };
+const subscribers = new Set<Subscriber>();
+let connection: LiveEventsHandle | undefined;
+let status: LiveEventStatus = "closed";
+let unsubscribe: (() => void) | undefined;
+
+function publish(send: (listener: Subscriber) => void) {
+  const current = [...subscribers];
+  for (const listener of current) {
+    if (subscribers.has(listener)) send(listener);
+  }
+}
+
+function setStatus(next: LiveEventStatus) {
+  status = next;
+  publish(listener => listener.onStatus?.(next));
+}
+
+function restart() {
+  connection?.close();
+  connection = undefined;
+  const active = authSnapshot().status === "paired";
+  publish(listener => listener.onSession?.(active));
+  if (!active || subscribers.size === 0) return;
+  connection = connectLiveEvents({
+    onEvent: event => publish(listener => listener.onEvent(event)),
+    onResync: reason => publish(listener => listener.onResync(reason)),
+    onShutdown: reason => publish(listener => listener.onShutdown?.(reason)),
+    onStatus: setStatus,
+  });
+}
+
+function wake() {
+  connection?.wake();
+}
+
+function foreground() {
+  if (document.visibilityState === "visible") wake();
+}
+
+export function subscribeLiveEvents(handlers: Subscriber) {
+  const listener = { ...handlers };
+  subscribers.add(listener);
+  if (subscribers.size === 1) {
+    unsubscribe = subscribeAuth(restart);
+    globalThis.addEventListener?.("online", wake);
+    globalThis.document?.addEventListener("visibilitychange", foreground);
+    restart();
+  } else {
+    listener.onSession?.(authSnapshot().status === "paired");
+    listener.onStatus?.(status);
+  }
+  return () => {
+    if (!subscribers.delete(listener) || subscribers.size) return;
+    unsubscribe?.();
+    unsubscribe = undefined;
+    globalThis.removeEventListener?.("online", wake);
+    globalThis.document?.removeEventListener("visibilitychange", foreground);
+    connection?.close();
+    connection = undefined;
+    status = "closed";
+  };
+}
