@@ -5,6 +5,7 @@ import { saveTeamProfile } from "@/lib/own-profile";
 import { IMAGE_MAX_BYTES, imageAttachmentFromFile, isImageFile } from "@/lib/composer-attachments";
 import type { LocaleKey } from "@/locales";
 import { botAvatarUrlFromStoredPath } from "../../shared/bot-avatar";
+import { MemberArchive } from "./MemberArchive";
 import { AboutMeSettings } from "./AboutMeSettings";
 import { profileInitials } from "./SidebarProfileMenu";
 import { User } from "lucide-react";
@@ -194,6 +195,7 @@ export function ProfileFields() {
         placeholder={t("common.emailPlaceholder")}
         className={inputClass}
       />
+      {team && <MemberArchive />}
       <AboutMeSettings />
     </div>
   );
