@@ -130,7 +130,7 @@ class RevisionHandlingTest {
                 """{"commandId":"c-2","type":"approval.resolve","missionId":"m-1","appliedAt":"t","missionRevision":5,"replayed":false}""",
             ),
         )
-        api().execute(MissionCommands.resolveApproval("m-1", "a-1", 4, "answer", "c-2", answer = "use the archive"))
+        api().execute(MissionCommands.resolveApproval("m-1", "a-1", 4, "answer", "c-2", answer = "use the archive", requestKind = "question"))
         val body = server.takeRequest().body.readUtf8()
         assertTrue(body.contains("\"decision\":\"answer\""))
         assertTrue(body.contains("\"answer\":\"use the archive\""))

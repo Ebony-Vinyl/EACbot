@@ -61,9 +61,14 @@ class MissionCommandsTest {
         MissionCommands.resolveApproval("m-1", "a-1", 2, "answer", "c-1", answer = "  ")
     }
 
+    @Test(expected = IllegalArgumentException::class)
+    fun `tools do not accept answer text`() {
+        MissionCommands.resolveApproval("m-1", "a-1", 2, "answer", "c-1", answer = "no")
+    }
+
     @Test
     fun `an answer decision sends the answer text`() {
-        val request = MissionCommands.resolveApproval("m-1", "a-1", 2, "answer", "c-1", answer = "use the archive")
+        val request = MissionCommands.resolveApproval("m-1", "a-1", 2, "answer", "c-1", answer = "use the archive", requestKind = "question")
         assertTrue(request.body.toString().contains("\"answer\":\"use the archive\""))
     }
 
