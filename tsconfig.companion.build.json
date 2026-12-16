@@ -3,7 +3,7 @@
   "compilerOptions": {
     "noEmit": false,
     "outDir": "dist-companion",
-    "rootDir": "companion/src",
+    "rootDir": ".",
     "rewriteRelativeImportExtensions": true,
     "declaration": false,
     "sourceMap": false

@@ -1,5 +1,5 @@
 import { request, type IncomingMessage, type ServerResponse } from "node:http";
-import { devicePath } from "./device-routes.ts";
+import { devicePath } from "../../packages/contracts/device-routes.ts";
 
 export function isCorePath(path: string) {
   return path === "/api/v1" || path.startsWith("/api/v1/");
