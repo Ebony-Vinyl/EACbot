@@ -6,12 +6,12 @@
  * mutation: the route publishes a notification so clients refetch, and the new
  * terminal's id is separate from every native session id.
  *
- * The request lives here rather than in `foundation/api.ts` because this build
+ * The request lives here rather than in `client-runtime/api.ts` because this build
  * may not change the foundation module; it goes through the foundation's own
  * client, so the bearer, the base URL and the error envelope stay in one place.
  */
 
-import { apiClient } from "../foundation/api.ts";
+import { apiClient } from "../../../packages/client-runtime/api.ts";
 import type { TerminalRef } from "../../../packages/contracts/terminal.ts";
 
 /** The tools the route accepts. A tool outside this set is refused by the
@@ -48,7 +48,7 @@ export function startTerminalBody(request: StartTerminalRequest): Record<string,
   };
 }
 
-/** The client shape this module calls. `foundation/api.ts` does not re-export
+/** The client shape this module calls. `client-runtime/api.ts` does not re-export
  * its client type, so the one method used here is named locally. */
 export interface TerminalApiClient {
   request<T>(path: string, options?: { readonly method?: "POST"; readonly body?: unknown }): Promise<T>;

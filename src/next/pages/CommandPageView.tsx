@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { t } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 
-import { useAuth } from "../foundation/api.ts";
+import { useAuth } from "../../../packages/client-runtime/api.ts";
 import { PersonalAgentPage } from "../personal/PersonalAgentPage.tsx";
 import { MissionCenter } from "../personal/MissionCenter.tsx";
 import { useStore } from "@/state/store";

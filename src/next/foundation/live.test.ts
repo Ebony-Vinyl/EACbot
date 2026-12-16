@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from "vitest";
 
-import { connectLiveEvents, parseNotification } from "./live.ts";
-import { isNotification } from "./notifications.ts";
-import { ApiError, createApiClient, parseStoredSession, saveSession, authSnapshot, clearSession } from "./http.ts";
+import { connectLiveEvents, parseNotification } from "../../../packages/client-runtime/live.ts";
+import { isNotification } from "../../../packages/client-runtime/notifications.ts";
+import { ApiError, createApiClient, parseStoredSession, saveSession, authSnapshot, clearSession } from "../../../packages/client-runtime/http.ts";
 
 /** A stand-in for the browser's `EventSource`: the test decides when the
  * connection opens, errors and delivers a message, so a reconnect is observed
@@ -231,4 +231,64 @@ describe("the auth store", () => {
     unsubscribe();
     expect(listener).not.toHaveBeenCalled();
   });
+});
+
+describe("shared runtime", () => {
+  it("shares one retry and retires old sources and cursors on credential rotation", async () => {
+    const { subscribeLiveEvents } = await import("../../../packages/client-runtime/supervisor");
+    const session = { id: "fixture", label: "Fixture", scope: "device" as const, expiresAt: "2099-01-01T00:00:00Z" };
+    saveSession("first", session);
+    FakeSource.instances = [];
+    vi.stubGlobal("EventSource", FakeSource);
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ ticket: "fixture" })));
+    const one = vi.fn();
+    const two = vi.fn();
+    const release = subscribeLiveEvents({ onEvent: one, onResync: vi.fn() });
+    const detach = subscribeLiveEvents({ onEvent: two, onResync: vi.fn() });
+    try {
+      await settled();
+      expect(FakeSource.instances).toHaveLength(1);
+      const first = FakeSource.instances[0]!;
+      const event = { lastEventId: "9", data: JSON.stringify({ kind: "mission.updated", cursor: 9, at: new Date().toISOString() }) };
+      first.emit("message", event);
+      first.emit("error");
+      window.dispatchEvent(new Event("online"));
+      document.dispatchEvent(new Event("visibilitychange"));
+      await settled();
+      expect(FakeSource.instances).toHaveLength(2);
+      expect(FakeSource.instances[1]!.url).toContain("lastEventId=9");
+      release();
+      expect(FakeSource.instances[1]!.closed).toBe(false);
+      FakeSource.instances[1]!.emit("error");
+      document.dispatchEvent(new Event("visibilitychange"));
+      await settled();
+      expect(FakeSource.instances).toHaveLength(3);
+      expect(FakeSource.instances[2]!.url).toContain("lastEventId=9");
+      saveSession("second", session);
+      await settled();
+      expect(FakeSource.instances[2]!.closed).toBe(true);
+      expect(FakeSource.instances[3]!.url).not.toContain("lastEventId");
+      first.emit("message", event);
+      FakeSource.instances[1]!.emit("message", event);
+      expect(one).toHaveBeenCalledTimes(1);
+      expect(two).toHaveBeenCalledTimes(1);
+      clearSession();
+      expect(FakeSource.instances[3]!.closed).toBe(true);
+    } finally {
+      release();
+      detach();
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+it("ignores a late 401 from the previous credential", async () => {
+  const session = { id: "fixture", label: "Device", scope: "device" as const, expiresAt: "2099-01-01T00:00:00Z" };
+  saveSession("first", session);
+  const client = createApiClient({ fetchImpl: async () => new Response(null, { status: 401 }) });
+  const old = client.request("/events/ticket", { method: "POST", body: {} });
+  saveSession("second", session);
+  await expect(old).rejects.toMatchObject({ status: 401 });
+  expect(authSnapshot().token).toBe("second");
+  clearSession();
 });

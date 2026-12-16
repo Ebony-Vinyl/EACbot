@@ -24,7 +24,7 @@ import {
   steerMission,
   useLiveEvents,
   type MissionHistoryResponse,
-} from "../foundation/api.ts";
+} from "../../../packages/client-runtime/api.ts";
 
 import { initialLease } from "./control-lease.ts";
 import { EMPTY_LOG, mergeEntries, refetchFrom, replaceEntries, type LogView } from "./event-log.ts";

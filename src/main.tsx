@@ -1,4 +1,4 @@
-import { adoptAppSession } from "./next/foundation/http";
+import { adoptAppSession } from "./next/foundation/app-session";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import {

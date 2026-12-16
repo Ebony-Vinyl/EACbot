@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createMissionStore, missionDraft, setMissionDraft } from "@/next/foundation/mission-store";
+import { createMissionStore, missionDraft, setMissionDraft } from "../../../packages/client-runtime/mission-store";
 import type { Mission, PendingMissionApproval } from "../../../packages/contracts/mission";
 import type { DaozaiActionRequest } from "../../../shared/daozai";
 import { handleMissionAction, missionCommandOutcome, projectMissionPending, projectMissionWork } from "./mission-adapter";

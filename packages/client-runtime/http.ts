@@ -6,7 +6,6 @@
  * `core/identity/scopes.ts` (`PermissionScope`), which are not part of
  * `packages/contracts`. */
 
-import type { SessionState } from "../../lib/session.ts";
 import { useSyncExternalStore } from "react";
 
 export const API_BASE = "/api/v1";
@@ -76,14 +75,9 @@ const ANONYMOUS: AuthSnapshot = { status: "anonymous", token: null, session: nul
 const sessionListeners = new Set<() => void>();
 let snapshot: AuthSnapshot | undefined;
 
-export function adoptAppSession(state: SessionState): void {
-  if ((state.kind !== "loopback" && state.kind !== "session") || state.coreAccess === undefined) return;
-  const local = state.kind === "loopback";
-  snapshot = state.coreAccess && (local ? state.trust !== "service" : state.scopes.includes("admin") && !state.team && !state.cloudGuest)
-    ? { status: "paired", sameOrigin: true, token: null, error: null, session: {
-      id: local ? "loopback" : state.id, label: local ? "Desktop" : state.label, scope: "owner",
-      expiresAt: local ? null : new Date(state.expiresAt).toISOString(),
-    } }
+export function setAppSession(session: AuthSession | null): void {
+  snapshot = session
+    ? { status: "paired", sameOrigin: true, token: null, error: null, session }
     : { ...ANONYMOUS, sameOrigin: true, error: "任务服务仅限本机主人或个人自托管管理员使用。" };
   notify();
 }
@@ -136,6 +130,7 @@ function read(): AuthSnapshot {
 }
 
 function notify(): void {
+  batch.clear();
   for (const listener of sessionListeners) listener();
 }
 
@@ -271,7 +266,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         snapshot = { ...ANONYMOUS, sameOrigin: true, error: "任务服务访问受限，请重新登录或检查权限。" };
         notify();
       }
-      if (response.status === 401 && bearer !== null && requestOptions.keepSessionOnUnauthorized !== true) clearSession();
+      if (response.status === 401 && session === snapshot && bearer !== null && requestOptions.keepSessionOnUnauthorized !== true) clearSession();
       throw new ApiError(
         envelope?.error.code ?? `http_${response.status}`,
         envelope?.error.message ?? `the server answered ${response.status}`,
@@ -293,7 +288,25 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
   return { baseUrl, request };
 }
 
-const defaultClient = createApiClient();
+const transport = createApiClient();
+const batch = new Map<string, Promise<unknown>>();
+const defaultClient: ApiClient = {
+  baseUrl: transport.baseUrl,
+  request<T>(path: string, options?: RequestOptions): Promise<T> {
+    if (options || (path !== "/missions" && path !== "/missions/pending-approvals")) {
+      if (options?.method && options.method !== "GET") batch.clear();
+      return transport.request<T>(path, options);
+    }
+    const existing = batch.get(path);
+    if (existing) return existing as Promise<T>;
+    const read = transport.request<T>(path);
+    batch.set(path, read);
+    queueMicrotask(() => {
+      if (batch.get(path) === read) batch.delete(path);
+    });
+    return read;
+  },
+};
 
 /** The process-wide client. It reads the bearer at call time, so pairing or
  * signing out takes effect without rebuilding it. */

@@ -3,7 +3,7 @@ import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { TerminalControl } from "../foundation/api.ts";
+import type { TerminalControl } from "../../../packages/client-runtime/api.ts";
 import { TerminalSurface } from "./TerminalSurface.tsx";
 import type { ConnectionState, TerminalConnection, TerminalEvent } from "./terminal-transport.ts";
 

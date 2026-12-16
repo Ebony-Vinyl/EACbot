@@ -4,7 +4,7 @@ import { t } from "@/lib/i18n";
  *
  * A component gets `open`, `resize`, `send`, `close` and `onData`, and never
  * touches a socket, a ticket or a frame: the protocol lives in
- * `foundation/api.ts`. This layer adds what the UI needs on top of it:
+ * `client-runtime/api.ts`. This layer adds what the UI needs on top of it:
  *
  * - **Read-only is enforced here as well as in the chrome.** A watcher's
  *   `send` and `resize` return false without reaching the transport, so a
@@ -17,7 +17,7 @@ import { t } from "@/lib/i18n";
  *   stream. Input is never replayed.
  */
 
-import { connectTerminal as connectWithFoundation, type TerminalControl } from "../foundation/api.ts";
+import { connectTerminal as connectWithFoundation, type TerminalControl } from "../../../packages/client-runtime/api.ts";
 
 export type LeaseRole = "control" | "observe";
 

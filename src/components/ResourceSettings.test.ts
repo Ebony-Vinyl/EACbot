@@ -3,7 +3,7 @@ import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 
-vi.mock("@/next/foundation/api", () => ({ useAuth: () => ({ status: "paired" }) }));
+vi.mock("../../packages/client-runtime/api", () => ({ useAuth: () => ({ status: "paired" }) }));
 vi.mock("@/next/pages/PairingGate", () => ({ PairingGate: () => null }));
 vi.mock("@/next/settings/AgentSettings", () => ({ AgentSettings: () => h("p", null, "agent-panel") }));
 vi.mock("@/next/settings/CloudComputerSettings", () => ({ CloudComputerSettings: ({ revealConnections }: { revealConnections?: boolean }) => h("p", { "data-connections-open": revealConnections }, "computer-panel") }));

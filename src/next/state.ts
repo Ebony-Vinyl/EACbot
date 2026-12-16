@@ -7,9 +7,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AgentDescriptor } from "../../packages/contracts/agents.ts";
 import type { Mission } from "../../packages/contracts/mission.ts";
-import { apiClient, getAgents, getMissions, useAuth } from "./foundation/api.ts";
-import { authSnapshot, isApiError, type ApiError } from "./foundation/http.ts";
-import { useLiveEvents, type LiveEventsState } from "./foundation/use-live-events.ts";
+import { apiClient, getAgents, getMissions, useAuth } from "../../packages/client-runtime/api.ts";
+import { authSnapshot, isApiError, type ApiError } from "../../packages/client-runtime/http.ts";
+import { useLiveEvents, type LiveEventsState } from "../../packages/client-runtime/use-live-events.ts";
 
 /** A computer as `GET /api/v1/environments` reports it: the environment layer's
  * own record (`core/environments/types.ts`), which is a different shape from

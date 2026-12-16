@@ -2,7 +2,7 @@ import { lazy, Suspense, useState, type ReactNode } from "react";
 import { Bot, Files, Monitor, Terminal, Workflow } from "lucide-react";
 import type { PlatformId } from "../../shared/plugins/accounts";
 import { t } from "@/lib/i18n";
-import { useAuth } from "@/next/foundation/api";
+import { useAuth } from "../../packages/client-runtime/api";
 import { PairingGate } from "@/next/pages/PairingGate";
 
 const Agents = lazy(async () => ({ default: (await import("@/next/settings/AgentSettings")).AgentSettings }));

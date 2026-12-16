@@ -3,7 +3,7 @@
  * and which operations a status allows.
  *
  * Nothing here builds a request. `api.ts` sends commands through
- * `foundation/api.ts`, which owns command ids and revisions; this module only
+ * `client-runtime/api.ts`, which owns command ids and revisions; this module only
  * decides what to show and what to offer.
  */
 import type { Mission, MissionTreeNode } from "../../../packages/contracts/mission.ts";

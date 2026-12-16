@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
 
-import { connectTerminal, INITIAL_TERMINAL_CREDIT, parseTerminalControl } from "./live.ts";
-import { createApiClient, saveSession } from "./http.ts";
+import { connectTerminal, INITIAL_TERMINAL_CREDIT, parseTerminalControl } from "../../../packages/client-runtime/live.ts";
+import { createApiClient, saveSession } from "../../../packages/client-runtime/http.ts";
 
 /** The terminal contract, driven from both sides: a fake ticket route, a fake
  * socket, and the frames a real server sends. Nothing opens a port. */

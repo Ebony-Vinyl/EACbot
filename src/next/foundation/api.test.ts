@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { pathFor } from "./api.ts";
+import { pathFor } from "../../../packages/client-runtime/api.ts";
 import type { MissionCommand } from "../../../packages/contracts/commands.ts";
 
 describe("mission command paths", () => {

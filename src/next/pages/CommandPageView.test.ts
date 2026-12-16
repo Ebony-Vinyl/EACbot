@@ -4,7 +4,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { AuthSnapshot } from "../foundation/http.ts";
+import type { AuthSnapshot } from "../../../packages/client-runtime/http.ts";
 
 /** The command-centre pages fill the shell's main pane, so what matters here is
  * that the shell can mount each one and that an unpaired device gets the one
@@ -16,7 +16,7 @@ vi.mock("@/state/store", () => ({ useStore: () => ({ dispatch: vi.fn() }) }));
 
 const auth = vi.hoisted(() => ({ value: { status: "anonymous", token: null, session: null, error: null } as AuthSnapshot }));
 
-vi.mock("../foundation/api.ts", () => ({ useAuth: () => auth.value }));
+vi.mock("../../../packages/client-runtime/api.ts", () => ({ useAuth: () => auth.value }));
 vi.mock("../personal/PersonalAgentPage.tsx", () => ({
   PersonalAgentPage: () => h("div", { "data-testid": "page-hermes-stub" }),
 }));
