@@ -3,6 +3,7 @@ import { MobileConversationStrip } from "@/components/shell/MobileConversationSt
 import { ConversationSidebar } from "@/components/shell/ConversationSidebar";
 import { readSkin, skinColorScheme, subscribeSkin } from "@/lib/skins";
 import { TaskCenter } from "@/features/tasks/TaskCenter";
+import { remoteMachine } from "../packages/client-runtime/http";
 import { CommandPageView } from "@/next/pages/CommandPageView";
 import { NEW_PAGES, type NewPage } from "@/state/store";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -543,5 +544,8 @@ function Application() {
 export default function App() {
   const ended = useSessionEnded();
   if (ended) return <PairPage initialCode={null} reason={t("pair.sessionEnded")} />;
+  if (remoteMachine) return <DesktopCapabilitiesProvider><StoreProvider><ThreadRefsProvider>
+    <CommandPageView page="workbench" onBackToChat={() => location.assign(location.pathname)} />
+  </ThreadRefsProvider></StoreProvider></DesktopCapabilitiesProvider>;
   return <WorkspaceBackupRecovery><Application /></WorkspaceBackupRecovery>;
 }

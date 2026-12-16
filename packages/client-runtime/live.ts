@@ -356,6 +356,9 @@ export function connectTerminal(options: TerminalConnectionOptions): TerminalCon
     if (closed) return;
 
     const url = new URL(ticket.path, originOf(client.baseUrl));
+    if (client.baseUrl.startsWith("/api/v1/remote/")) {
+      url.pathname = client.baseUrl + "/terminals/" + encodeURIComponent(options.terminalId) + "/stream";
+    }
     url.searchParams.set("ticket", ticket.ticket);
 
     const created = makeSocket(url.toString());

@@ -13,6 +13,9 @@ import { commandResult, wakeParentIfReady } from "./ingest.ts";
 /** Executes one command exactly once. The durable record is written in the same
  * transaction as the state change, so a crash either keeps both or neither. */
 export function executeCommand(ctx: MissionContext, command: MissionCommand): CommandResult {
+  const environment = command.type === "mission.create" ? command.environment : ctx.store.getMission(command.missionId)?.environment;
+  if (environment && (environment.kind !== "local" || environment.id !== "local"))
+    throw new CommandError("invalid_request", "请先切换到远端 core，本机不能执行 SSH 任务");
   const hash = requestHash(command.type, command);
   const replay = ctx.registry.lookup(command.commandId, hash);
   if (replay) return replay;

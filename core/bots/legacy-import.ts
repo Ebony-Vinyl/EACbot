@@ -128,8 +128,8 @@ export function registerLegacy(router: Router, bots: BotHomes) {
           const id = old ? String(old.id) : randomUUID();
           if (e.kind === "bot") {
             map.set(e.owner, id);
-            folder(folder(bots.dataRoot, "bot-homes"), id);
             if (!old) {
+              folder(folder(bots.dataRoot, "bot-homes"), id);
               db.prepare(
                 "INSERT INTO bot_souls(id,soul,soulHash) VALUES(?,?,?)",
               ).run(id, String(e.value.soul), String(e.value.soulHash));
@@ -173,9 +173,7 @@ export function registerLegacy(router: Router, bots: BotHomes) {
           );
         }
         for (const { e, old } of rows) {
-          if (!e.bytes) continue;
-          if (old && JSON.parse(String(old.payload)).digest !== e.value.digest)
-            continue;
+          if (old || !e.bytes) continue;
           const owner = map.get(e.owner);
           if (!owner) invalid("文件归属无效");
           copy(e, e.key, owner);

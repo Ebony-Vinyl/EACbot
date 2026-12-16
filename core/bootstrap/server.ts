@@ -24,7 +24,10 @@ import { registerEventsRoute } from "../http/events-route.ts";
 import { registerTerminalStreamRoute } from "../http/terminal-stream.ts";
 import type { AgentCatalogPort, EnvironmentPort, MissionPort, TerminalPort, TerminalStreamHandler } from "../http/ports.ts";
 
-export const SERVER_VERSION = "0.2.0-core.1";
+import { machines } from "../http/machines.ts";
+import { EnvironmentStorePort } from "./environments.ts";
+
+export const SERVER_VERSION = "0.2.1-core.2";
 
 export interface ServerComposition {
   readonly snapshots?: Snapshots;
@@ -40,6 +43,7 @@ export interface ServerComposition {
   readonly terminals: TerminalPort;
   readonly terminalStreams: TerminalStreamHandler;
   readonly now?: () => string;
+  readonly allowRemote?: boolean;
   readonly version?: string;
   readonly cors?: { readonly enabled: boolean; readonly allowedOrigins?: readonly string[] };
   /** A built workbench directory to serve beside `/api`. Omitted in tests and
@@ -107,7 +111,11 @@ export function composeServer(composition: ServerComposition): ComposedServer {
 
   if(composition.workerRuntime && composition.bots)registerGroups(router,composition.workerRuntime,composition.bots);
   const stopAutomations = composition.workerRuntime && composition.bots ? registerAutomations(router,composition.workerRuntime,composition.bots) : undefined;
+  const remote = composition.allowRemote && composition.bots && composition.environments instanceof EnvironmentStorePort
+    ? machines(router, composition.bots.dataRoot, composition.environments, composition.version ?? SERVER_VERSION)
+    : undefined;
   const layer = createHttpLayer({
+    remote,
     identity: composition.identity,
     events,
     router,

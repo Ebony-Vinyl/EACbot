@@ -559,6 +559,7 @@ export class MissionRuntime {
   }
 
   private adapterFor(mission: Mission) {
+    if (mission.environment.kind !== "local" || mission.environment.id !== "local") return undefined;
     const id = mission.agentInstanceId;
     if (id === undefined) return this.options.adapters(mission.agent);
     const adapter = this.options.instanceAdapter?.(mission.agent, id);

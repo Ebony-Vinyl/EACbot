@@ -1,3 +1,4 @@
+import { MachinePicker } from "./MachinePicker";
 import { t } from "@/lib/i18n";
 import { useEffect, useState } from "react";
 import { useStore } from "@/state/store";
@@ -33,6 +34,7 @@ export function WorkspaceTabs() {
   }
   return <>
     <nav aria-label={t("workspaceTabs.views")} className="flex flex-wrap gap-1 border-b border-edge p-2">
+      <MachinePicker />
       {tabs.map(label => <button key={label} type="button" aria-pressed={tab === label}
         className="rounded-lg px-3 py-1.5 text-sm text-ink hover:bg-raised aria-pressed:bg-raised"
         onClick={() => open(label)}>{t(label)}</button>)}

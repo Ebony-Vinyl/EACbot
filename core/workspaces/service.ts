@@ -62,6 +62,7 @@ export class Workspaces {
   }
 
   async register(path: string, environment: string, folder = false) {
+    if (environment !== "local") throw new Error("请先连接目标机器的 core，再登记工作区");
     const root = await realpath(path);
     checkWorkspace(root);
     if (!(await stat(root)).isDirectory()) throw new Error("无效目录");
@@ -101,7 +102,7 @@ export class Workspaces {
 
   private async create(job: Job, projectId: string, name: string, base?: string) {
     const project = this.db.prepare(`SELECT root_path FROM projects p JOIN workspaces w ON p.id=w.project_id
-      WHERE p.id=? AND w.kind='main'`).get(projectId);
+      WHERE p.id=? AND p.environment_id='local' AND w.kind='main'`).get(projectId);
     if (!project || !name || name.startsWith("-")) throw new Error("无效项目或分支名称");
     const root = await mainCheckout(String(project.root_path));
     checkWorkspace(root);

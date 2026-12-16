@@ -23,7 +23,7 @@ export function allowed(auth: Principal, shared: boolean, req: IncomingMessage):
 interface Upgrade { socket: Socket; head: Buffer; release(): void }
 
 export async function proxyCore(req: IncomingMessage, res: ServerResponse, url: URL,
-  upgrade: Upgrade | undefined, connect: () => Promise<Connection>) {
+  upgrade: Upgrade | undefined, connect: () => Promise<Connection>, tunnel?: import("node:http").Agent) {
   if (url.pathname.startsWith("/api/v1/pairing/")) {
     res.writeHead(403, { "Content-Type": "application/json" }).end(JSON.stringify(refusal));
     return;
@@ -36,6 +36,7 @@ export async function proxyCore(req: IncomingMessage, res: ServerResponse, url: 
   if (res.destroyed || upgrade?.socket.destroyed) return;
   const target = new URL(connection.baseUrl);
   const headers: Record<string,string> = { authorization: "Bearer " + connection.token };
+  if (tunnel) headers["x-eac-workbench"] = "remote";
   for (const key of ["content-type", "accept", "last-event-id", "sec-websocket-key", "sec-websocket-version", "sec-websocket-protocol"]) {
     const value = req.headers[key];
     if (typeof value === "string") headers[key] = value;
@@ -43,7 +44,7 @@ export async function proxyCore(req: IncomingMessage, res: ServerResponse, url: 
   if (upgrade) Object.assign(headers, { connection: "Upgrade", upgrade: "websocket" });
   await new Promise<void>(resolve => {
     const upstream = request({ hostname: target.hostname, port: target.port, method: req.method,
-      path: url.pathname + url.search, headers, agent: false });
+      path: url.pathname + url.search, headers, agent: tunnel ?? false });
     const fail = () => {
       if (!res.headersSent && !res.destroyed) res.writeHead(502).end();
       else res.destroy();

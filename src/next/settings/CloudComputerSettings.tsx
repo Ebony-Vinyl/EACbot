@@ -13,6 +13,7 @@
 import { useRef, useState, type ReactNode } from "react";
 
 import { RemoteHostInventory } from "./RemoteHostInventory";
+import { createApiClient } from "../../../packages/client-runtime/http";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -211,7 +212,9 @@ function AddComputerForm({ onCancel, onAdded }: { readonly onCancel: () => void;
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
 
-  const set = (field: DraftField) => (value: string) => setDraft((previous) => ({ ...previous, [field]: value }));
+  const [pins, setPins] = useState<{ target: string; values: string[] }>();
+  const target = JSON.stringify([draft.host, draft.port]);
+  const set = (field: DraftField) => (value: string) => setDraft((previous) => ({ ...previous, ...(["host","port"].includes(field) ? { fingerprint: "" } : {}), [field]: value }));
 
   const submit = async (): Promise<void> => {
     const found = validateDraft(draft);
@@ -260,6 +263,14 @@ function AddComputerForm({ onCancel, onAdded }: { readonly onCancel: () => void;
           />
         </FieldRow>
         <div className="sm:col-span-2">
+          <Button type="button" disabled={saving || !draft.host || !parsePort(draft.port)} onClick={async () => {
+            setFailure(null);
+            try {
+              const result = await createApiClient().request<{ fingerprints: string[] }>("/machines/fingerprint", { method: "POST", body: { host: draft.host, port: parsePort(draft.port) } });
+              setPins({ target, values: result.fingerprints });
+            } catch (error) { setFailure(actionFailureMessage(error)); }
+          }}>读取主机指纹（不发送凭据）</Button>
+          {pins?.target === target && pins.values.map(pin => <button className="block break-all text-left" key={pin} type="button" onClick={() => set("fingerprint")(pin)}>已独立核对，选择 {pin}</button>)}
           <FieldRow id="computer-fingerprint" label="主机指纹" error={errors.fingerprint} required>
             <Input
               id="computer-fingerprint"

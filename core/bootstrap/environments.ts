@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 
 import type { EnvironmentRef } from "../../packages/contracts/environment.ts";
 import { assertEnvironmentRef } from "../../packages/contracts/guards.ts";
-import { verifyEnvironment, type IdentityResolver } from "../environments/connect.ts";
+import { targetOf, verifyEnvironment, type IdentityResolver } from "../environments/connect.ts";
 import { UnknownEnvironmentError } from "../environments/errors.ts";
 import { firstContact } from "../environments/first-contact.ts";
 import type { SshRunner } from "../environments/ssh.ts";
@@ -141,6 +141,12 @@ export class EnvironmentStorePort implements EnvironmentPort {
   readonly #readKnownHosts: (path: string) => string | null;
   readonly #writeKnownHosts: (path: string, text: string) => void;
   readonly #tests = new Map<string, EnvironmentTest>();
+
+  remote(id: string) {
+    const record = this.#store.get(id);
+    if (!record || record.kind === "local") throw new UnknownEnvironmentError(id);
+    return targetOf(record, this.#identity);
+  }
 
   constructor(options: EnvironmentStorePortOptions) {
     this.#store = options.store;

@@ -172,3 +172,13 @@ unless the caller passes those in: `spawn`, `fetch` and `hostEnv` are options,
 so a test composes the same graph against a temporary directory and scripted
 children. Starting the HTTP server is a separate call (`startServer`), and the
 terminal ports stay inert until a terminal transport is composed.
+
+### SSH 工作台的远端部署
+
+在自己的主机上安装同一版本的 EACbot 及依赖，自行安装和登录 Agent。先在独立数据目录中准备有效的 `core.json`。在 EACbot 根目录运行以下命令，替换数据目录示例，并用自己的服务管理器保持进程常驻。不要把端口暴露到公网。
+
+```sh
+EAC_CORE_DATA_DIR=/path/to/core-data EAC_CORE_HOST=127.0.0.1 EAC_CORE_PORT=8789 node --experimental-strip-types core/bootstrap/main.ts
+```
+
+在电脑设置中添加 SSH 主机，通过独立渠道核对主机指纹后再保存。在工作台点“本机 · 切换机器”，核对机器 ID，输入远端控制台显示的配对码。SSH 需要允许到 127.0.0.1:8789 的转发。远端 core 重启或会话失效后重新配对。地址变化时重新登记同一主机并配对。主机密钥或机器 ID 有变化时停止连接，先确认原因。返回本机不会终止远端任务。
