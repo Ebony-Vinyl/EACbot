@@ -176,6 +176,19 @@ describe("Codex adapter", () => {
     await session.close();
   });
 
+  it("answers only the requested question id and rejects approval decisions for it", async () => {
+    const fake = fakeSpawn(child => scriptHandshake(child));
+    const session = await adapter(fake).create({ sessionId: "question", prompt: "fixture" });
+    const child = fake.children[0]!;
+    child.send({ jsonrpc: "2.0", id: 90, method: "item/tool/requestUserInput",
+      params: { questions: [{ id: "branch", question: "Branch?" }] } });
+    await collectUntil(session.events(), event => event.type === "question.requested");
+    expect(await session.respondApproval("codex-90", { behavior: "allow" })).toBe("invalid_request");
+    expect(child.lines.some(line => line.id === 90)).toBe(false);
+    expect(await session.respondApproval("codex-90", { behavior: "answer", message: "main" })).toBe("answered");
+    expect(child.lines.find(line => line.id === 90)?.result).toEqual({ answers: { branch: { answers: ["main"] } } });
+  });
+
   it("answers a command approval with the app-server's own decision shape", async () => {
     const fake = fakeSpawn((child) => scriptHandshake(child));
     const session = await adapter(fake).create({ sessionId: "conv-9", prompt: "hi" });
@@ -187,6 +200,7 @@ describe("Codex adapter", () => {
     const events = await collectUntil(session.events(), (event) => event.type === "approval.requested");
     expect(events).toContainEqual(expect.objectContaining({ type: "approval.requested", requestId: "codex-99" }));
 
+    expect(await session.respondApproval("codex-99", { behavior: "answer", message: "no" })).toBe("invalid_request");
     expect(await session.respondApproval("codex-99", { behavior: "allow" })).toBe("allowed-once");
     const reply = child.lines.find((line) => line.id === 99 && line.result) as { result: { decision: string } };
     expect(reply.result).toEqual({ decision: "accept" });

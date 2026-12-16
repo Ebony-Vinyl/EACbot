@@ -71,7 +71,7 @@ class JsonlRpcSession implements AgentSession {
   private nativeId: string | null = null;
   private settled = false;
   private steerSeq = 0;
-  private readonly approvals = new Map<string, (decision: ApprovalDecision) => void>();
+  private readonly approvals = new Map<string, (decision: ApprovalDecision) => boolean>();
   private tracker: TurnTracker | null = null;
   private readonly descriptor: AgentDescriptor;
   private readonly options: JsonlAgentOptions;
@@ -305,6 +305,8 @@ class JsonlRpcSession implements AgentSession {
     const isQuestion = request.method === "select" || request.method === "input";
     const choices = request.options;
     this.approvals.set(request.id, (decision) => {
+      if (decision.behavior !== "deny" && decision.behavior !== (isQuestion ? "answer" : "allow")) return false;
+      this.approvals.delete(request.id);
       if (decision.behavior === "deny") {
         this.write({ type: "extension_ui_response", id: request.id, cancelled: true });
       } else if (isQuestion) {
@@ -315,6 +317,7 @@ class JsonlRpcSession implements AgentSession {
       this.queue.push(this.emit(this.sessionId, this.turnId, {
         type: "approval.resolved", requestId: request.id, behavior: decision.behavior,
       }));
+      return true;
     });
     this.queue.push(this.emit(this.sessionId, this.turnId, isQuestion
       ? {
@@ -378,9 +381,8 @@ class JsonlRpcSession implements AgentSession {
 
   async respondApproval(requestId: string, decision: ApprovalDecision): Promise<ApprovalOutcome> {
     const answer = this.approvals.get(requestId);
-    if (!answer) return "unavailable";
-    this.approvals.delete(requestId);
-    answer(decision);
+    if (!answer || this.settled) return "unavailable";
+    if (!answer(decision)) return "invalid_request";
     return decision.behavior === "allow" ? "allowed-once" : decision.behavior === "answer" ? "answered" : "rejected";
   }
 

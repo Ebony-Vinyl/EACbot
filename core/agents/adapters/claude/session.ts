@@ -146,6 +146,7 @@ class ClaudeSession implements AgentSession {
     }
     const control = controlRequest(frame);
     if (control) {
+      if (this.settled || this.approvals.has(control.requestId)) return;
       this.approvals.set(control.requestId, control);
       this.queue.push(this.emit(this.sessionId, this.turnId, control.kind === "question"
         ? {
@@ -158,6 +159,7 @@ class ClaudeSession implements AgentSession {
             type: "approval.requested",
             requestId: control.requestId,
             title: control.title,
+            ...(control.kind === "unsupported" ? { unsupported: true } : {}),
             ...(control.detail ? { detail: control.detail } : {}),
           }));
       return;
@@ -223,12 +225,15 @@ class ClaudeSession implements AgentSession {
 
   async respondApproval(requestId: string, decision: ApprovalDecision): Promise<ApprovalOutcome> {
     const request = this.approvals.get(requestId);
-    if (!request) return "unavailable";
+    if (this.settled || !request || request.kind === "unsupported") return "unavailable";
+    if (request.kind === "question"
+      ? decision.behavior !== "answer" || !decision.message?.trim()
+      : decision.behavior !== "allow" && decision.behavior !== "deny") return "invalid_request";
     this.approvals.delete(requestId);
-    const response = decision.behavior === "allow"
-      ? { behavior: "allow", ...(decision.always ? { always: true } : {}) }
-      : decision.behavior === "answer"
-        ? { behavior: "allow", answer: decision.message ?? "" }
+    const response = decision.behavior === "answer"
+      ? { action: "accept", content: { [request.field!]: decision.message } }
+      : decision.behavior === "allow"
+        ? { behavior: "allow", updatedInput: request.input ?? {} }
         : { behavior: "deny", message: decision.message ?? "Denied by the person" };
     this.write(controlResponse(requestId, response));
     this.queue.push(this.emit(this.sessionId, this.turnId, {

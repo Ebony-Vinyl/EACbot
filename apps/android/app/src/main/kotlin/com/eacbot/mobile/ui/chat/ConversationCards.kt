@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
@@ -185,9 +184,6 @@ fun ApprovalCard(
 ) {
     val colors = LocalEacbotColors.current
     var answer by remember(item.approvalId) { mutableStateOf("") }
-    var answering by remember(item.approvalId) { mutableStateOf(false) }
-    val reduced = LocalReducedMotion.current
-
     Column(
         modifier
             .fillMaxWidth()
@@ -208,26 +204,13 @@ fun ApprovalCard(
             Text("到期时间：$it", style = MaterialTheme.typography.bodySmall, color = colors.inkMuted)
         }
         if (item.isPending) {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                SecondaryButton("拒绝", { onResolve("deny", null) }, Modifier.weight(1f), enabled = !busy)
-                PrimaryButton("允许", { onResolve("allow", null) }, Modifier.weight(1f), enabled = !busy)
-            }
-            Text(
-                if (answering) "收起回答" else "改为回答",
-                style = MaterialTheme.typography.labelLarge,
-                color = colors.accent,
-                modifier = Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .clip(CircleShape)
-                    .clickable(enabled = !busy, role = Role.Button) { answering = !answering }
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-            )
-            AnimatedVisibility(
-                visible = answering,
-                enter = if (reduced) EnterTransition.None else expandVertically(),
-                exit = if (reduced) ExitTransition.None else shrinkVertically(),
-            ) {
-                AnswerBox(answer, { answer = it }, busy) { onResolve("answer", answer.trim()) }
+            when (item.requestKind) {
+                "approval" -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SecondaryButton("拒绝", { onResolve("deny", null) }, Modifier.weight(1f), enabled = !busy)
+                    PrimaryButton("允许", { onResolve("allow", null) }, Modifier.weight(1f), enabled = !busy)
+                }
+                "question" -> AnswerBox(answer, { answer = it }, busy) { onResolve("answer", answer.trim()) }
+                else -> Text("不支持此请求，请在原生界面处理。")
             }
         } else {
             Text(

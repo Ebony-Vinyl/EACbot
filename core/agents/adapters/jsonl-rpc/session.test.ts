@@ -188,6 +188,7 @@ describe("Pi and Oh My Pi JSONL RPC", () => {
     const events = await collectUntil(session.events(), (event) => event.type === "approval.requested");
     expect(events).toContainEqual(expect.objectContaining({ type: "approval.requested", requestId: "ask-1" }));
 
+    expect(await session.respondApproval("ask-1", { behavior: "answer", message: "no" })).toBe("invalid_request");
     expect(await session.respondApproval("ask-1", { behavior: "allow" })).toBe("allowed-once");
     expect(child.framesOfType("extension_ui_response")[0]).toMatchObject({ id: "ask-1", confirmed: true });
     expect(await session.respondApproval("ask-1", { behavior: "allow" })).toBe("unavailable");

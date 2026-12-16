@@ -19,6 +19,15 @@ describe("mission adapter", () => {
     expect(projectMissionWork(store.get())[0]?.execution).toEqual({ runId: "run-a", revision: 3 });
   });
 
+  it("never forwards an answer through a tool decision", async () => {
+    const { missionActions } = await import("@/next/personal/actions");
+    const snapshot = { ...createMissionStore().get(), state: "ready" as const, missions: [mission], pending: [{ ...pending, kind: "approval" as const }], pendingState: "ready" as const };
+    const action = { target: { kind: "mission", missionId: mission.id }, operation: "resolve", decision: "answer", answer: "no",
+      approvalId: pending.approvalId, actionId: "bad-kind", preconditions: { expectedRevision: mission.revision } } as DaozaiActionRequest;
+    expect((await handleMissionAction(action, snapshot)).error?.code).toBe("precondition_mismatch");
+    expect(missionActions.resolve).not.toHaveBeenCalled();
+  });
+
   it("rejects another run and keeps native unavailable or indeterminate delivery explicit", async () => {
     const snapshot = { ...createMissionStore().get(), state: "ready" as const, missions: [mission], pending: [pending], pendingState: "ready" as const };
     const action = { target: { kind: "mission", missionId: mission.id, runId: "run-old" }, operation: "stop", actionId: "a", preconditions: { expectedExecution: { runId: "run-old", revision: 3 } } } as DaozaiActionRequest;

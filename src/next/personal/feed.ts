@@ -48,6 +48,7 @@ export interface ToolFeedItem {
 }
 
 export interface ApprovalFeedItem {
+  readonly requestKind?: "approval" | "question" | "unsupported";
   readonly kind: "approval";
   readonly id: string;
   readonly at: string;
@@ -192,6 +193,8 @@ export function buildFeed(entries: readonly MissionLogEntry[], options: FeedOpti
         if (approvalId === undefined) break;
         push({
           kind: "approval",
+          requestKind: payload.kind === "question" ? "question"
+            : payload.kind === undefined || payload.kind === "approval" ? "approval" : "unsupported",
           id: entry.eventId,
           at: entry.at,
           approvalId,

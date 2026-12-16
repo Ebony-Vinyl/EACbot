@@ -45,6 +45,7 @@ sealed interface ConversationItem {
         val decision: String?,
         val decidedBy: String?,
         val runId: String?,
+        val requestKind: String = "approval",
     ) : ConversationItem {
         val isPending: Boolean get() = decision == null
     }
@@ -231,6 +232,7 @@ object ConversationFolder {
                 items += ConversationItem.ApprovalCard(
                     seq = entry.seq,
                     approvalId = approvalId,
+                    requestKind = payload.stringOrNull("kind") ?: "approval",
                     action = payload.stringOrNull("action") ?: "",
                     detail = payload.stringOrNull("detail") ?: "",
                     expiresAt = payload.stringOrNull("expiresAt"),

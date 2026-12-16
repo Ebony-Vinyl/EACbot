@@ -216,7 +216,7 @@ const streamPricedTurn = () => {
 const streamPermissionTurn = () => {
   send({ type: "agent_start" });
   send({ type: "turn_start" });
-  send({ type: "extension_ui_request", id: "ask-1", method: "select", title: "Run bash: echo hi?", options: ["Allow once", "Deny"] });
+  send({ type: "extension_ui_request", id: "ask-1", method: "confirm", title: "Run bash: echo hi?" });
 };
 
 const streamQuestionSelectTurn = () => {

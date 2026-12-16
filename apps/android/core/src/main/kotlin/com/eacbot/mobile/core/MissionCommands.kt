@@ -101,11 +101,16 @@ object MissionCommands {
         commandId: String,
         answer: String? = null,
         by: String? = null,
+        requestKind: String = "approval",
     ): MissionCommandRequest {
         require(decision == "allow" || decision == "deny" || decision == "answer") {
             "decision must be allow, deny or answer"
         }
-        require(decision != "answer" || !answer.isNullOrBlank()) { "an answer decision needs the answer text" }
+        require(when (requestKind) {
+            "question" -> decision == "answer" && !answer.isNullOrBlank()
+            "approval" -> decision != "answer" && answer == null
+            else -> false
+        }) { "decision does not match the pending request" }
         return MissionCommandRequest(
             path = "${base(missionId)}/approvals/${encode(approvalId)}/resolve",
             body = buildJsonObject {

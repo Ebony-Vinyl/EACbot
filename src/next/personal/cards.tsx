@@ -34,9 +34,9 @@ export interface ApprovalCardProps {
 
 export function ApprovalCard({ approval, onDecide, isBusy = false }: ApprovalCardProps): ReactNode {
   const [answer, setAnswer] = useState("");
-  const [showingAnswer, setShowingAnswer] = useState(false);
+  const question = approval.requestKind === "question";
   const pending = approval.status === "pending";
-  const canAnswer = pending && onDecide !== undefined;
+  const canAnswer = pending && onDecide !== undefined && approval.requestKind !== "unsupported";
   const trimmed = answer.trim();
 
   return (
@@ -71,7 +71,8 @@ export function ApprovalCard({ approval, onDecide, isBusy = false }: ApprovalCar
 
       {approval.answer !== undefined && <p className="text-[11px] text-ink">回答：{approval.answer}</p>}
 
-      {canAnswer && showingAnswer && (
+      {pending && approval.requestKind === "unsupported" && <p>不支持此请求，请在原生界面处理。</p>}
+      {canAnswer && question && (
         <label className="flex flex-col gap-1">
           <span className="text-[10px] uppercase tracking-wide text-ink-secondary">回答这个审批</span>
           <textarea
@@ -86,13 +87,10 @@ export function ApprovalCard({ approval, onDecide, isBusy = false }: ApprovalCar
 
       {canAnswer && (
         <div className="flex flex-wrap items-center gap-1.5">
-          {showingAnswer ? (
+          {question ? (
             <>
               <Button variant="primary" size="sm" disabled={trimmed.length === 0 || isBusy} onClick={() => onDecide("answer", trimmed)}>
                 发送回答
-              </Button>
-              <Button variant="ghost" size="sm" onClick={() => setShowingAnswer(false)}>
-                取消回答
               </Button>
             </>
           ) : (
@@ -102,9 +100,6 @@ export function ApprovalCard({ approval, onDecide, isBusy = false }: ApprovalCar
               </Button>
               <Button variant="danger" size="sm" disabled={isBusy} onClick={() => onDecide("deny")}>
                 拒绝
-              </Button>
-              <Button variant="secondary" size="sm" disabled={isBusy} onClick={() => setShowingAnswer(true)}>
-                改为回答
               </Button>
             </>
           )}

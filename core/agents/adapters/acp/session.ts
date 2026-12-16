@@ -213,7 +213,8 @@ class AcpSession implements AgentSession {
 
   async respondApproval(requestId: string, decision: ApprovalDecision): Promise<ApprovalOutcome> {
     const rpcId = this.approvals.get(requestId);
-    if (rpcId === undefined || !this.rpc) return "unavailable";
+    if (this.settled || rpcId === undefined || !this.rpc) return "unavailable";
+    if (decision.behavior !== "allow" && decision.behavior !== "deny") return "invalid_request";
     this.approvals.delete(requestId);
     this.rpc.respond(rpcId, {
       outcome: decision.behavior === "allow" ? { outcome: "selected", optionId: "allow_once" } : { outcome: "cancelled" },
