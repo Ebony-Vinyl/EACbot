@@ -24,6 +24,7 @@ directories:
 
 # electron-builder makes copied directories group-writable by default. The
 # Linux CUA trust boundary requires root-owned package ancestors to be 0755.
+beforePack: ./scripts/compile-daozai-validators.mjs
 afterPack: ./scripts/after-pack.mjs
 
 # The app is three self-contained pieces, none needing node_modules at
@@ -33,6 +34,8 @@ afterPack: ./scripts/after-pack.mjs
 # ELECTRON_RUN_AS_NODE (the agentcal-hq pattern).
 files:
   - electron/**
+  - "!electron/daozai-validators.mjs"
+  - shared/daozai.schema.json
   - "!electron/**/*.test.*"
   - "!electron/resources/speech-helper"
   - "!electron/resources/speech-helper.swift"
@@ -48,6 +51,9 @@ files:
   - src/locales/*.json
   - "!src/locales/source-hashes.json"
   - package.json
+  - from: dist-native/daozai/${arch}
+    to: electron
+    filter: [daozai-validators.mjs]
 
 asar: true
 

@@ -1,15 +1,5 @@
-import fs from "node:fs";
 import { TextDecoder } from "node:util";
-import Ajv from "ajv";
-import addFormats from "ajv-formats";
-
-const schema = JSON.parse(fs.readFileSync(new URL("../shared/daozai.schema.json", import.meta.url), "utf8"));
-const ajv = new Ajv({ strict: true, ownProperties: true });
-addFormats(ajv);
-ajv.addSchema(schema, "daozai");
-const messageValidator = ajv.getSchema("daozai");
-const snapshotValidator = ajv.getSchema("daozai#/$defs/snapshot");
-if (typeof messageValidator !== "function" || typeof snapshotValidator !== "function") throw new Error("Desktop bridge schema unavailable.");
+import { messageValidator, snapshotValidator } from "./daozai-validators.mjs";
 
 export const FRAME_BYTES = 262144;
 export const MESSAGE_TYPES = new Set([
