@@ -90,7 +90,7 @@ export type AgentEvent = AgentEventBase &
     | { type: "tool.started"; itemId: string; title: string; summary?: string }
     | { type: "tool.output"; itemId: string; text: string }
     | { type: "tool.completed"; itemId: string; ok: boolean; output?: string }
-    | { type: "approval.requested"; requestId: string; title: string; detail?: string; choices?: string[] }
+    | { type: "approval.requested"; unsupported?: boolean; requestId: string; title: string; detail?: string; choices?: string[] }
     | { type: "question.requested"; requestId: string; title: string; questions: AgentQuestion[] }
     | { type: "approval.resolved"; requestId: string; behavior: "allow" | "deny" | "answer" }
     | { type: "usage.updated"; input: number; output: number; cachedInput?: number }
@@ -130,7 +130,7 @@ export interface AgentQuestion {
  * read, so no caller has to infer it from this value. */
 export type SteerOutcome = "steered" | "refused" | "indeterminate";
 
-export type ApprovalOutcome = "allowed-once" | "rejected" | "answered" | "unavailable";
+export type ApprovalOutcome = "invalid_request" | "allowed-once" | "rejected" | "answered" | "unavailable";
 
 export interface ApprovalDecision {
   behavior: "allow" | "deny" | "answer";

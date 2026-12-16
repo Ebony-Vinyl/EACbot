@@ -52,9 +52,9 @@ describe("Claude stream-json codec", () => {
 
   it("recognises a control request and names its kind", () => {
     expect(controlRequest({ type: "control_request", request_id: "r1", request: { subtype: "can_use_tool", tool_name: "Bash" } }))
-      .toMatchObject({ requestId: "r1", kind: "question", title: "Bash" });
+      .toMatchObject({ requestId: "r1", kind: "permission", title: "Bash" });
     expect(controlRequest({ type: "control_request", request_id: "r2", request: { subtype: "elicitation", mcp_server_name: "notes" } }))
-      .toMatchObject({ requestId: "r2", kind: "permission", title: "notes" });
+      .toMatchObject({ requestId: "r2", kind: "question", title: "notes" });
     expect(controlRequest({ type: "control_request", request: {} })).toBeNull();
   });
 });
@@ -120,9 +120,11 @@ describe("Claude adapter", () => {
       request_id: "perm-1",
       request: { subtype: "can_use_tool", tool_name: "Bash", prompt: "run rm -rf?" },
     });
-    const events = await collectUntil(session.events(), (event) => event.type === "question.requested");
-    expect(events).toContainEqual(expect.objectContaining({ type: "question.requested", requestId: "perm-1" }));
+    const events = await collectUntil(session.events(), (event) => event.type === "approval.requested");
+    expect(events).toContainEqual(expect.objectContaining({ type: "approval.requested", requestId: "perm-1" }));
 
+    expect(await session.respondApproval("perm-1", { behavior: "answer", message: "no" })).toBe("invalid_request");
+    expect(child.framesOfType("control_response")).toHaveLength(0);
     expect(await session.respondApproval("perm-1", { behavior: "allow" })).toBe("allowed-once");
     const response = child.framesOfType("control_response")[0] as { response: { request_id: string; response: { behavior: string } } };
     expect(response.response.request_id).toBe("perm-1");
@@ -134,11 +136,50 @@ describe("Claude adapter", () => {
     const fake = fakeSpawn();
     const session = await adapter(fake).create({ sessionId: "conv-6", prompt: "hi" });
     const child = fake.children[0]!;
-    child.send({ type: "control_request", request_id: "perm-2", request: { subtype: "elicitation", mcp_server_name: "notes" } });
+    child.send({ type: "control_request", request_id: "perm-2", request: { subtype: "can_use_tool", tool_name: "Bash" } });
     await collectUntil(session.events(), (event) => event.type === "approval.requested");
     expect(await session.respondApproval("perm-2", { behavior: "deny", message: "no" })).toBe("rejected");
     const response = child.framesOfType("control_response")[0] as { response: { response: { behavior: string; message: string } } };
     expect(response.response.response).toMatchObject({ behavior: "deny", message: "no" });
+  });
+
+  it("answers a single field elicitation without granting a tool", async () => {
+    const fake = fakeSpawn();
+    const session = await adapter(fake).create({ sessionId: "question", prompt: "fixture" });
+    const child = fake.children[0]!;
+    child.send({ type: "control_request", request_id: "q", request: { subtype: "elicitation", message: "Name",
+      requested_schema: { type: "object", properties: { name: { type: "string" } } } } });
+    await collectUntil(session.events(), event => event.type === "question.requested");
+    expect(await session.respondApproval("q", { behavior: "allow" })).toBe("invalid_request");
+    expect(child.framesOfType("control_response")).toHaveLength(0);
+    expect(await session.respondApproval("q", { behavior: "answer", message: "test" })).toBe("answered");
+    expect(await session.respondApproval("q", { behavior: "answer", message: "again" })).toBe("unavailable");
+    expect(child.framesOfType("control_response")).toEqual([expect.objectContaining({
+      response: { request_id: "q", subtype: "success", response: { action: "accept", content: { name: "test" } } },
+    })]);
+  });
+
+  it("does not offer free text or consent for unsupported forms", async () => {
+    const fake = fakeSpawn();
+    const session = await adapter(fake).create({ sessionId: "form", prompt: "fixture" });
+    const child = fake.children[0]!;
+    child.send({ type: "control_request", request_id: "form", request: { subtype: "elicitation",
+      requested_schema: { properties: { a: { type: "string" }, b: { type: "string" } } } } });
+    const events = await collectUntil(session.events(), event => event.type === "approval.requested");
+    expect(events.at(-1)).toMatchObject({ unsupported: true });
+    expect(await session.respondApproval("form", { behavior: "answer", message: "text" })).toBe("unavailable");
+    expect(child.framesOfType("control_response")).toHaveLength(0);
+  });
+
+  it("does not send a late decision after completion", async () => {
+    const fake = fakeSpawn();
+    const session = await adapter(fake).create({ sessionId: "late", prompt: "fixture" });
+    const child = fake.children[0]!;
+    child.send({ type: "control_request", request_id: "old", request: { subtype: "permission" } });
+    child.send({ type: "result", subtype: "success" });
+    await collectUntil(session.events(), event => event.type === "turn.completed");
+    expect(await session.respondApproval("old", { behavior: "allow" })).toBe("unavailable");
+    expect(child.framesOfType("control_response")).toHaveLength(0);
   });
 
   it("reports a result marked as an error as a failed turn", async () => {

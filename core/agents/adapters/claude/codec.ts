@@ -106,7 +106,9 @@ export function resultUsage(result: ClaudeResultFrame): { input: number; output:
  * `control_response`. */
 export interface ClaudeControlRequest {
   requestId: string;
-  kind: "permission" | "question";
+  kind: "permission" | "question" | "unsupported";
+  field?: string;
+  input?: Record<string, unknown>;
   title: string;
   detail?: string;
 }
@@ -116,15 +118,25 @@ export function controlRequest(frame: Record<string, unknown>): ClaudeControlReq
   const requestId = typeof frame.request_id === "string" ? frame.request_id : "";
   if (!requestId) return null;
   const request = (frame.request ?? {}) as {
+    requested_schema?: { properties?: Record<string, { type?: string }> }; input?: Record<string, unknown>; mode?: string;
     subtype?: string; tool_name?: string; mcp_server_name?: string; message?: string; prompt?: string;
   };
   const subtype = request.subtype ?? "";
   const title = request.mcp_server_name ?? request.tool_name ?? subtype ?? "control request";
   if (subtype === "elicitation" || subtype === "can_use_tool" || subtype === "permission") {
     const detail = request.message ?? request.prompt;
+    const fields = Object.entries(request.requested_schema?.properties ?? {});
+    if (subtype === "elicitation") {
+      const field = fields[0];
+      const supported = request.mode !== "url" && (!request.requested_schema ||
+        (fields.length === 1 && field?.[1]?.type === "string" && Object.keys(field[1]).every(key => ["title", "description", "type"].includes(key))));
+      return { requestId, title, kind: supported ? "question" : "unsupported",
+        field: field?.[0] ?? "answer", ...(typeof detail === "string" ? { detail } : {}) };
+    }
     return {
       requestId,
-      kind: subtype === "can_use_tool" ? "question" : "permission",
+      kind: request.tool_name === "AskUserQuestion" ? "unsupported" : "permission",
+      ...(request.input ? { input: request.input } : {}),
       title,
       ...(typeof detail === "string" ? { detail } : {}),
     };

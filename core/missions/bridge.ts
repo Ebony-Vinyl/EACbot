@@ -158,7 +158,7 @@ export class CoreAgentBridge implements ProtocolAdapter {
     live!.requests.delete(requestId);
     try {
       const outcome = await session.respondApproval(requestId, decision);
-      if (outcome === "unavailable") {
+      if (outcome === "unavailable" || outcome === "invalid_request") {
         live!.requests.set(requestId, kind);
         return { status: "unavailable" };
       }
@@ -265,7 +265,7 @@ export class CoreAgentBridge implements ProtocolAdapter {
           }),
         ];
       case "approval.requested":
-        this.sessions.get(request.runId)?.requests.set(event.requestId, event.choices && event.choices.some((choice) => !["allow", "allow_once", "allow-once", "deny", "reject"].includes(choice)) ? "unsupported" : "approval");
+        this.sessions.get(request.runId)?.requests.set(event.requestId, event.unsupported || event.choices && event.choices.some((choice) => !["allow", "allow_once", "allow-once", "deny", "reject"].includes(choice)) ? "unsupported" : "approval");
         return [
           this.next(request, {
             type: "run.approval_requested",
