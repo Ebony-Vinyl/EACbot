@@ -1,3 +1,4 @@
+import { ReviewContext } from "./WorkspaceDetails";
 import { useContext, useEffect, useState } from "react";
 import { Circle, CircleAlert, CircleCheck, CircleHelp, CirclePause, CircleX, Clock, Play } from "lucide-react";
 import { StoreContext } from "@/state/store";
@@ -86,6 +87,12 @@ export function AdeSidebar({
   const tasks = sortMissions(missions).filter((m) =>
     ["waiting_input", "interrupted", "failed"].includes(m.status),
   );
+  const reviews = useContext(ReviewContext);
+  const candidates = [...(reviews?.results ?? [])].flatMap(([workspace, result]) => {
+    const mission = missions.find(m => m.workspaceId === workspace);
+    return mission ? result.pulls.filter(p => p.requested).map(p => ({ ...p, mission, repo: result.repo })) : [];
+  });
+  const requested = [...new Map(candidates.map(p => [p.repo + "#" + p.number, p])).values()];
   const attention = app
     ? crossBotAttentionThreads(app.state.bots, app.state.pendingQueued, undefined, app.state.groups).filter(
         (entry) => entry.task.activity === "waiting-on-you",
@@ -111,8 +118,11 @@ export function AdeSidebar({
         </button>
       </div>
       <details open>
-        <summary>需要我 · {tasks.length + attention.length}</summary>
+        <summary>需要我 · {tasks.length + attention.length + requested.length}</summary>
         {tasks.map(item)}
+        {requested.map(p => <button key={p.repo + "#" + p.number} type="button" onClick={() => onOpenMission(p.mission.id)}>
+          <CircleHelp size={15} />待我审查 · {p.repo} #{p.number} {p.title}
+        </button>)}
         {attention.map((entry) => (
           <button
             type="button"

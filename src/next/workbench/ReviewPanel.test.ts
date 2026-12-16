@@ -44,3 +44,41 @@ it("hides non-Git review and ignores a late branch patch after switching to turn
     host.remove();
   }
 });
+
+it("loads GitHub only on request and removes a resolved review from attention",async()=>{
+  const {ReviewProvider}=await import("./WorkspaceDetails");
+  const {AdeSidebar}=await import("./AdeSidebar");
+  const host=document.createElement("div");
+  const root=createRoot(host);
+  const local={branch:"topic",head:"abc",changes:[{name:"a.ts",status:" M"}],total:1,commits:[{sha:"abc",subject:"example"}]};
+  const pull={number:4,title:"Review this",requested:true,sha:"other",checks:[{name:"test",state:"PENDING"}]};
+  const mission={id:"m",title:"task",status:"succeeded",workspaceId:"w",environment:{id:"env",label:"local"}} as const;
+  const open=vi.fn();
+  request.mockReset().mockImplementation(async(path:string)=>{
+    if(path==="/workspaces")return {workspaces:[]};
+    if(path.endsWith("/review"))return {git:true,branches:[]};
+    return local;
+  });
+  const query=()=>act(async()=>[...host.querySelectorAll("button")].find(b=>b.textContent==="查询 GitHub")!.click());
+  try {
+    await act(async()=>root.render(h(ReviewProvider,{enabled:true,children:[
+      h(AdeSidebar,{key:"side",missions:[mission as unknown as import("../../../packages/contracts/mission").Mission],onOpenMission:open}),
+      h(ReviewPanel,{key:"detail",workspace:"w",runs:[]}),
+    ]})));
+    expect(host.textContent).toContain("需要我 · 0");
+    expect(host.textContent).toContain("a.ts");
+    expect(host.textContent).toContain("example");
+    expect(request.mock.calls.every(([path])=>!path.includes("remote"))).toBe(true);
+    request.mockResolvedValueOnce({...local,repo:"fixture/project",pulls:[pull]});
+    await query();
+    expect(host.textContent).toContain("需要我 · 1");
+    expect(host.textContent).toContain("与本地提交不同");
+    expect(host.textContent).toContain("PENDING");
+    await act(async()=>[...host.querySelectorAll("button")].find(b=>b.textContent?.includes("待我审查"))!.click());
+    expect(open).toHaveBeenCalledWith("m");
+    request.mockResolvedValueOnce({...local,repo:"fixture/project",pulls:[]});
+    await query();
+    expect(host.textContent).toContain("需要我 · 0");
+    expect(host.textContent).not.toContain("PENDING");
+  }finally{await act(()=>root.unmount())}
+});
