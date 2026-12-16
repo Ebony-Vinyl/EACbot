@@ -80,7 +80,7 @@ describe("the store's page list and the page component", () => {
     container = document.createElement("div");
     document.body.append(container);
     root = createRoot(container);
-    act(() => root!.render(h(CommandPageView, { page, onBackToChat: vi.fn() })));
+    act(() => root!.render(h(StoreProvider, null, h(CommandPageView, { page, onBackToChat: vi.fn() }))));
     expect(container.querySelector(`[data-testid="${stub}"]`)).not.toBeNull();
   });
 
