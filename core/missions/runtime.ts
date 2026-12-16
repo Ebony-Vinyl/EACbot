@@ -547,8 +547,10 @@ export class MissionRuntime {
   private routing(mission: Mission) {
     const id = mission.workspaceId;
     const bot = botContext(this.db, mission.id);
+    const worker = !!this.db.prepare("SELECT 1 FROM worker_dispatches WHERE worker=?").get(mission.id);
     return {
       ...(mission.agentInstanceId ? { agentInstanceId: mission.agentInstanceId } : {}),
+      worker,
       ...(bot ? { policy: bot.policy } : id && id !== "default:" + mission.environment.id
         ? { policy: workspacePolicy(this.db, id, mission.environment, mission.agent) } : {}),
     };

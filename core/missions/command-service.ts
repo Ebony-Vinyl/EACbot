@@ -108,6 +108,13 @@ function createMission(ctx: MissionContext, command: Extract<MissionCommand, { t
     command.commandId,
   );
   bindBot(ctx.db, command, mission.id);
+  if (command.workspaceId) {
+    const job = ctx.db.prepare("SELECT id,phase FROM worker_dispatches WHERE workspace=?").get(command.workspaceId);
+    if (job) {
+      if (job.phase !== "starting" || command.commandId !== "worker-"+job.id) throw new CommandError("invalid_request","派发工作区不可复用");
+      ctx.db.prepare("UPDATE worker_dispatches SET worker=?,phase='running' WHERE id=?").run(mission.id,job.id!);
+    }
+  }
   return commandResult(ctx, { commandId: command.commandId, type: command.type, missionId: mission.id });
 }
 
@@ -149,12 +156,15 @@ function resumeMission(ctx: MissionContext, command: Extract<MissionCommand, { t
   if (!previous) throw new CommandError("invalid_request", "the mission has no run to resume");
   const crashed = !!ctx.db.prepare("SELECT 1 FROM interrupted_on_restart WHERE run_id=?").get(previous.id);
   const recovery = crashed || !!ctx.db.prepare("SELECT 1 FROM recovery_checks WHERE run_id=?").get(previous.id);
-  const check = recovery && !settled;
-  if (mission.status === "succeeded" && !recovery) {
+  const wake = mission.status === "succeeded" && !recovery && command.normalPermissions === false &&
+    !!ctx.db.prepare("UPDATE worker_dispatches SET wake='sent' WHERE origin=? AND source_run=? AND wake='pending' AND 'wake-'||id=? AND report=?")
+      .run(mission.id,previous.id,command.commandId,command.message ?? "").changes;
+  const check = wake || (recovery && !settled);
+  if (mission.status === "succeeded" && !recovery && !wake) {
     throw new CommandError("illegal_transition","no completed recovery check");
   }
   const modeMismatch = command.normalPermissions !== undefined && command.normalPermissions !== !check;
-  if (!command.restart && (modeMismatch || (settled && (!command.normalPermissions || !command.message?.trim())))) {
+  if (!command.restart && (modeMismatch || (settled && !wake && (!command.normalPermissions || !command.message?.trim())))) {
     throw new CommandError("invalid_request","confirm the current permission mode and provide a new message");
   }
   if (!command.restart && ((!settled && previous.status !== "interrupted") || previous.controlPending || !ctx.resumeSupported?.(mission) || command.message?.trim() === mission.prompt.trim())) {

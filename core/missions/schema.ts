@@ -139,6 +139,11 @@ export const SCHEMA_STATEMENTS: readonly string[] = [
     kind TEXT NOT NULL CHECK(kind IN ('main','worktree','folder')), directory TEXT, created_at TEXT NOT NULL,
     UNIQUE(project_id, directory)
   )`,
+  `CREATE TABLE IF NOT EXISTS worker_dispatches (
+    id TEXT PRIMARY KEY, bot TEXT NOT NULL, origin TEXT NOT NULL, source_run TEXT NOT NULL, cursor INTEGER NOT NULL,
+    instance TEXT NOT NULL, project TEXT NOT NULL, branch TEXT NOT NULL, task TEXT NOT NULL, needs_pr INTEGER NOT NULL,
+    phase TEXT NOT NULL, workspace TEXT UNIQUE, worker TEXT UNIQUE, report TEXT, pr TEXT, wake TEXT
+  )`,
   `CREATE TABLE IF NOT EXISTS threads (
     id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL REFERENCES workspaces(id),
     mission_id TEXT UNIQUE REFERENCES missions(id), agent_instance_id TEXT, title TEXT NOT NULL, created_at TEXT NOT NULL
