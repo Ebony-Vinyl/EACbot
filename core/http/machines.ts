@@ -27,6 +27,7 @@ interface Binding {
   id: string;
   environment: string;
   fingerprint: string;
+  corePort?: number;
   sessionId?: string;
   token: string;
   expiresAt: string;
@@ -75,7 +76,8 @@ export function machines(
     status: 200,
     body: {
       machines: bindings().map(
-        ({ id, environment, fingerprint, expiresAt }) => ({
+        ({ id, environment, fingerprint, expiresAt, corePort = 8789 }) => ({
+          corePort,
           id,
           environment,
           fingerprint,
@@ -100,6 +102,7 @@ export function machines(
     channel: ReturnType<typeof tunnel>,
     environment: string,
     fingerprint: string,
+    corePort: number,
     expected?: string,
   ) {
     const peer = await channel.exchange("/api/v1/machine");
@@ -115,7 +118,7 @@ export function machines(
       if (
         (b.environment === environment ||
           b.id === peer.id ||
-          b.fingerprint === fingerprint) &&
+          (b.fingerprint === fingerprint && (b.corePort ?? 8789) === corePort)) &&
         (b.id !== peer.id || b.fingerprint !== fingerprint)
       )
         throw changed();
@@ -127,9 +130,11 @@ export function machines(
     const target = port.remote(environment);
     const fingerprint = target.hostKeyFingerprint;
     if (body.fingerprint !== fingerprint) throw changed();
-    const channel = tunnel(target);
+    const corePort = body.corePort === undefined ? 8789 : requireInteger(body, "corePort", {min:1});
+    if (corePort > 65535) throw new ApiError("invalid_request","core 端口须在 1 到 65535 之间",400);
+    const channel = tunnel(target,corePort);
     try {
-      const peer = await check(channel, environment, fingerprint);
+      const peer = await check(channel, environment, fingerprint,corePort);
       const old = bindings().find((b) => b.id === peer.id);
       if (body.code !== undefined) {
         if (body.id !== peer.id) throw changed();
@@ -152,6 +157,7 @@ export function machines(
             environment,
             id: peer.id,
             fingerprint,
+            corePort,
             sessionId: requireString(session,"id",{maxLength:128}),
             token: result.token,
             expiresAt: session.expiresAt,
@@ -169,7 +175,7 @@ export function machines(
             body.code !== undefined ||
             !!(
               old?.sessionId &&
-              old.environment === environment &&
+              old.environment === environment && (old.corePort ?? 8789) === corePort &&
               Date.parse(old.expiresAt) > Date.now()
             ),
         },
@@ -199,13 +205,15 @@ export function machines(
       throw changed();
     const target = port.remote(binding.environment);
     if (target.hostKeyFingerprint !== binding.fingerprint) throw changed();
-    const channel = tunnel(target);
+    const corePort = binding.corePort ?? 8789;
+    const channel = tunnel(target,corePort);
     let upgraded = false;
     try {
       const peer = await check(
         channel,
         binding.environment,
         binding.fingerprint,
+        corePort,
         binding.id,
       );
       if (!binding.sessionId) throw changed();
@@ -249,7 +257,7 @@ export function machines(
             }
           : undefined,
         async () => ({
-          baseUrl: "http://127.0.0.1:8789",
+          baseUrl: "http://127.0.0.1:" + corePort,
           token: binding.token,
           session: { scope: "owner", expiresAt: binding.expiresAt },
         }),

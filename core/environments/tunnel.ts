@@ -9,11 +9,12 @@ import { preflightHostKey, type RemoteTarget } from "./ssh.ts";
 export const unavailable = () =>
   new ApiError(
     "remote_unavailable",
-    "请核对 SSH 主机指纹，并在远端配置 core.json，常驻启动同版本 core（127.0.0.1:8789）。",
+    "请核对 SSH 主机指纹，并在远端配置 core.json，常驻启动同版本 core（回环地址，核对 core 端口）。",
     503,
   );
 
-export function tunnel(target: RemoteTarget) {
+export function tunnel(target: RemoteTarget, corePort = 8789) {
+  if (!Number.isInteger(corePort) || corePort < 1 || corePort > 65535) throw unavailable();
   preflightHostKey(target, {
     knownHostsText: readFileSync(target.knownHostsFile, "utf8"),
   });
@@ -35,7 +36,7 @@ export function tunnel(target: RemoteTarget) {
     "BatchMode=yes",
     ...plan.args.slice(0, -2),
     "-W",
-    "127.0.0.1:8789",
+    "127.0.0.1:" + corePort,
     target.host,
   ];
   const child = spawn(plan.command, args, {
@@ -98,7 +99,7 @@ export function tunnel(target: RemoteTarget) {
       const req = request(
         {
           host: "127.0.0.1",
-          port: 8789,
+          port: corePort,
           agent,
           path,
           method: body ? "POST" : "GET",
