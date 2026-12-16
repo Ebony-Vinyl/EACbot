@@ -1,3 +1,4 @@
+import { ThreadPages, MESSAGE_PAGE_SIZE, sidebarSnapshot } from "../../packages/client-runtime/threads";
 import { createPeripheralRefresh, loadSnapshotBoundary, shellStream, type PeripheralPart } from "../../packages/client-runtime/shell";
 export { loadSnapshotBoundary, type PeripheralSnapshotLoad } from "../../packages/client-runtime/shell";
 import { cloudAsleep, onCloudPower } from "../lib/cloud-power";
@@ -1918,7 +1919,7 @@ export { initialState };
 export { api, ApiError, liveCallFromFrame, nextLiveCallLookup };
 
 /** Messages per snapshot thread and per scrollback page: the server's own page maximum. */
-export const MESSAGE_PAGE_SIZE = 200;
+export { MESSAGE_PAGE_SIZE };
 
 
 type TrustedApprovalBridge = {
@@ -2122,10 +2123,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return () => { stopFlushing(); botPatchQueue.dispose(); };
   }, [botPatchQueue]);
 
+  const pages = useMemo(() => new ThreadPages<Message>(), []);
   const dispatch = useMemo(() => {
     const navigation = new Map<string, number>();
     const roomAnswer = roomAnswers(() => stateRef.current, rawDispatch);
-    const olderPagesInFlight = new Set<string>();
     const newTaskOnce = createNewTaskOnce();
     let creatingBot = false;
     const showError = (e: unknown) => { if (isBotLimitRefusal(e)) return; if (isNoAiRefusal(e)) wrapped({ type: "notice", notice: { kind: "note", botName: null, text: e.message } }); else rawDispatch({ type: "error", message: e instanceof Error ? e.message : String(e) }); };
@@ -2285,31 +2286,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       ) rawDispatch(action);
       switch (action.type) {
         case "loadOlderMessages": {
-          // The guard, not the reducer flag: stateRef still holds the pre-dispatch state.
-          if (olderPagesInFlight.has(action.threadId)) break;
-          olderPagesInFlight.add(action.threadId);
+          const { threadId } = action;
           const current = stateRef.current;
-          const owner = [...current.bots, ...current.groups].find((candidate) => candidate.threadId === action.threadId);
-          const before = owner?.messages[0]?.id;
-          const generation = current.transcriptGeneration[action.threadId] ?? 0;
-          if (!before) {
-            olderPagesInFlight.delete(action.threadId);
-            rawDispatch({ type: "olderMessages", threadId: action.threadId, generation, messages: [], hasMore: false });
-            break;
-          }
-          api<{ messages: Message[]; hasMore?: boolean }>(
-            `/api/threads/${action.threadId}/messages?limit=${MESSAGE_PAGE_SIZE}&before=${encodeURIComponent(before)}`,
-          )
-            .finally(() => olderPagesInFlight.delete(action.threadId))
-            .then((page) => rawDispatch({
-              type: "olderMessages",
-              threadId: action.threadId,
-              generation,
-              messages: page.messages ?? [],
-              hasMore: Boolean(page.hasMore),
-            }))
-            .catch((error) => {
-              rawDispatch({ type: "olderMessages", threadId: action.threadId, generation, messages: [], hasMore: true });
+          const owner = [...current.bots, ...current.groups].find(candidate => candidate.threadId === threadId);
+          const generation = current.transcriptGeneration[threadId] ?? 0;
+          void pages.older(threadId, generation, owner?.messages[0]?.id, url => api(url),
+            page => rawDispatch({ type:"olderMessages", threadId, generation, messages:page.messages ?? [], hasMore:!!page.hasMore }),
+            error => {
+              rawDispatch({ type:"olderMessages", threadId, generation, messages:[], hasMore:true });
               showError(error);
             });
           break;
@@ -2894,6 +2878,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return wrapped;
   }, [botPatchQueue]);
 
+  useEffect(() => {
+    if (!state.hydrated || state.activeView !== "chat") return;
+    const owner = [...state.bots, ...state.groups].find(candidate => candidate.id === state.selectedId);
+    if (owner?.threadId && pages.needsPage(owner)) dispatch({ type: "loadOlderMessages", threadId: owner.threadId });
+  }, [pages, state.hydrated, state.activeView, state.selectedId, state.bots, state.groups, dispatch]);
+
   const launched = useRef(false);
   useEffect(() => {
     if (!state.hydrated || launched.current) return;
@@ -2965,8 +2955,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         })
         .catch(() => {});
       const chat = () =>
-        api(`/api/bots?messages=${MESSAGE_PAGE_SIZE}`).then((answer) => snapshotArrays(answer, "bots")).then(({ bots, groups, sections, computerControl, botQueuedMessages }) => {
+        api(sidebarSnapshot).then((answer) => snapshotArrays(answer, "bots")).then(({ bots, groups, sections, computerControl, botQueuedMessages }) => {
           if (!alive) return;
+          pages.reset([...bots, ...(groups ?? [])]);
           rawDispatch({
             type: "hydrate",
             bots,
@@ -3166,6 +3157,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     });
     return () => {
       alive = false;
+      pages.reset([]);
       stream.close();
       dispose();
       stopLive();
