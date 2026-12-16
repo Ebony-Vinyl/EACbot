@@ -1,3 +1,4 @@
+import { Workers } from "./Workers";
 import { useState, useEffect } from "react";
 import { apiClient } from "../../../packages/client-runtime/api";
 import {
@@ -162,6 +163,7 @@ function Profile({ missions, open, bot }: Props & { bot: Bot }) {
         {bot.name} · {bot.agent}
       </h3>
       {error && <p role="alert">{error}</p>}
+      <Workers bot={bot.id} missions={missions} open={open} />
       {threads.map((m) => (
         <button type="button" key={m.id} onClick={() => open(m.id)}>
           {m === main ? "主会话" : m.title} · {missionLabel(m.status)}

@@ -484,6 +484,8 @@ Hermes 不再单列一页，改为一个预置 Bot。
 
 ## 10. 风险
 
+worker 与 EACbot 使用同一个系统用户。对外写入和推送需要主人通过 CLI 审批或交付确认，应用不自动批准。Claude 的本机 allow 规则（如 Bash(git push:*)）或 Codex 完全访问配置可能使推送未经询问即执行。命令限制、禁用网络和过滤指定环境变量只是额外防护，无法隔离本机凭据。本轮不做系统级隔离。
+
 原生 CLI 与 EACbot 使用同一系统用户。应用发起的会话检查真实工作目录，无指定目录时按任务分配专用空白目录。Codex workspace-write 和 Claude 默认审批配合目录检查能降低误写和注入风险。完全访问、跳过审批或批准 shell 命令后，Agent 仍可能写入包括 eac.db 在内的任意用户可写路径。手动终端及 Herdr 保持原行为。
 
 阶段 6 后续核对真实 CLI 版本支持的路径拒绝规则，支持时将数据目录加入拒绝名单。
@@ -765,3 +767,12 @@ Hermes 不再单列一页，改为一个预置 Bot。
 - [ ] 检查适配器回显与 turn_items，确保不会把人格全文显示成用户发言。量化连续续接重复人格导致的记录增长。阶段 6 用真实 CLI 核实系统通道（含 Claude 的 --append-system-prompt），支持时改用该通道。
 - 技能只按引用从可信技能库加载。bot-homes/<id>/skills 可由 Agent 写入，内容须经主人显式确认后才能进入可信库，禁止直接加载。
 - 阶段 6 回退文档须注明，旧版不识别 Bot 绑定，降级期间不要续接 Bot 任务。
+
+- [ ] 4.5 从 /api/v1/agents 选择本机可用实例，排除 Hermes 和 OpenCode。BotHome 的分组、提示、按钮和无障碍文案接入中英文词条。
+- [ ] 事项和单条关联均支持按版本删除，过期版本拒绝操作，跨 Bot 不可修改。已删除或属于其他 Bot 的 Mission 关联仅按文本展示。
+- [ ] 4.5 根据未回答的审批和提问计算“等你”，接入全局“需要我”，不采信 Agent 自报状态。任一端回答后各端同步移除，写进 4.5 PR 描述。
+
+- [ ] 4.4 首版由主人在已成功的 Claude、Codex Bot 会话点“派 worker”，选择已登记的本机 Git 项目，核对自动生成的分支、同一实例、任务及 native-default。仅主人确认后创建独立工作树与会话。尚未获批的初始化脚本跳过。后续再接仅可向所属会话提交提议的 MCP，不暴露 create_mission。
+- [ ] 拒绝提议不建工作树或 Mission。验证 guest、QQ、只读恢复、有未决控制时不能确认，确认时再次校验。核对工作树保护、忽略文件清单、.worktreeinclude 和审批卡完整命令，只允许单次批准或拒绝。
+- [ ] 真实版本逐家核实 Claude --strict-mcp-config 与 --disallowedTools、Codex sandbox_workspace_write.network_access=false。检查 worker 启动和续接均无 GH_TOKEN、GITHUB_TOKEN、GH_ENTERPRISE_TOKEN、GITHUB_ENTERPRISE_TOKEN、SSH_AUTH_SOCK，GIT_TERMINAL_PROMPT=0。只用临时仓库、本地裸远端和模拟 gh，核实构建测试可用、推送与 gh 被拦或要求批准。
+- [ ] 验证主人预览确认交付前不结算需要 PR 的成功任务。逐家验证后台唤醒只提交一次不可信报告和 PR 链接，不重发原任务、不写文件、不执行命令。重复报告返回已处理。原会话已推进或正在运行时仅展示报告。重启后不重放，检查手动核对完成状态和中断工作树的清理。

@@ -69,6 +69,7 @@ const identity = new IdentityService();
 const bots = new BotHomes(dataDir, (kind, id) => runtime.contextValue.resolveInstance?.(kind, id));
 const server = await startServer({
   bots,
+  workerRuntime: runtime,
   botThreads: connectBotThreads(runtime.contextValue.db, bots),
   snapshots: runtime.snapshots,
   workspaces: new Workspaces(runtime.contextValue.db, join(dataDir, "worktrees")),

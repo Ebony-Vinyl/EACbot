@@ -5,7 +5,7 @@ import { rejectUnknownFields, requireObject, requireOneOf, requireString } from 
 import type { Workspaces } from "../workspaces/service.ts";
 import { Delivery, Refusal } from "./service.ts";
 
-export function registerDelivery(router: Router, workspaces: Workspaces, delivery = new Delivery()) {
+export function registerDelivery(router: Router, workspaces: Workspaces, delivery = new Delivery(), delivered?: (workspace:string,url:string)=>void) {
   const path = "/api/v1/workspaces/:id/delivery/";
   router.get(path + "details", "owner", async ctx => {
     const row = workspaces.list().find(item => item.workspaceId === ctx.params.id);
@@ -31,6 +31,8 @@ export function registerDelivery(router: Router, workspaces: Workspaces, deliver
             title:requireString(body,"title",{minLength:0,maxLength:256}),
             body:requireString(body,"body",{minLength:0,maxLength:16000}),
           });
+        if (step === "confirm" && "result" in result && /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/.test(result.result))
+          delivered?.(ctx.params.id!,result.result);
         return {status:200,body:result};
       } catch(e) {
         if (e instanceof ApiError) throw e;

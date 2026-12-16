@@ -1,3 +1,4 @@
+import { Workers } from "./Workers";
 import { BotHome } from "./BotHome";
 import { ReviewContext } from "./WorkspaceDetails";
 import { useContext, useEffect, useState } from "react";
@@ -121,6 +122,7 @@ export function AdeSidebar({
       </div>
       <details open>
         <summary>需要我 · {tasks.length + attention.length + requested.length}</summary>
+        <Workers missions={missions} open={onOpenMission} />
         {tasks.map(item)}
         {requested.map(p => <button key={p.repo + "#" + p.number} type="button" onClick={() => onOpenMission(p.mission.id)}>
           <CircleHelp size={15} />待我审查 · {p.repo} #{p.number} {p.title}

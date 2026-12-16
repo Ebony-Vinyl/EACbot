@@ -75,7 +75,7 @@ class CodexSession implements AgentSession {
   }
 
   async start(): Promise<this> {
-    const child = this.options.spawn(this.options.cli ?? "codex", ["app-server"], {
+    const child = this.options.spawn(this.options.cli ?? "codex", this.input.worker ? ["-c", "sandbox_workspace_write.network_access=false", "app-server"] : ["app-server"], {
       env: { ...this.input.env, HOME: this.options.home },
       ...(this.input.cwd ? { cwd: this.input.cwd } : {}),
     });
@@ -166,7 +166,7 @@ class CodexSession implements AgentSession {
       return;
     }
     this.approvals.set(requestId, { rpcId: frame.id, method, ...(isQuestion ? { questionId: question.id } : {}) });
-    const summary = typeof params.command === "string" ? params.command
+    const summary = Array.isArray(params.command) ? JSON.stringify(params.command) : typeof params.command === "string" ? params.command
       : typeof params.message === "string" ? params.message
       : typeof params.serverName === "string" ? `MCP server ${params.serverName}`
       : method;

@@ -187,6 +187,7 @@ export class CoreAgentBridge implements ProtocolAdapter {
     const cwd = agentDirectory(request.policy?.cwd ?? this.options.cwd, request.missionId);
     const session = await this.options.adapter.create({
       sessionId: request.runId,
+      worker: request.worker === true,
       prompt: request.prompt,
       cwd,
       ...(this.options.env !== undefined ? { env: this.options.env } : {}),

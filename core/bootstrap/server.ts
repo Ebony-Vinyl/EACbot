@@ -1,3 +1,5 @@
+import { registerWorkers } from "../bots/workers.ts";
+import type { MissionRuntime } from "../missions/runtime.ts";
 import type { connectBotThreads } from "../bots/threads.ts";
 import { registerBots } from "../bots/routes.ts";
 import type { BotHomes } from "../bots/home.ts";
@@ -24,6 +26,7 @@ export const SERVER_VERSION = "0.2.0-core.1";
 
 export interface ServerComposition {
   readonly snapshots?: Snapshots;
+  readonly workerRuntime?: MissionRuntime;
   readonly botThreads?: ReturnType<typeof connectBotThreads>;
   readonly bots?: BotHomes;
   readonly workspaces?: Workspaces;
@@ -93,7 +96,9 @@ export function composeServer(composition: ServerComposition): ComposedServer {
   }
   if (composition.workspaces) registerWorkspaceRoutes(router, composition.workspaces);
   if (composition.workspaces) registerReview(router, composition.workspaces, composition.snapshots);
-  if (composition.workspaces) registerDelivery(router, composition.workspaces);
+  const delivered = composition.workerRuntime && composition.workspaces && composition.bots
+    ? registerWorkers(router, composition.workerRuntime, composition.workspaces, composition.bots) : undefined;
+  if (composition.workspaces) registerDelivery(router, composition.workspaces, undefined, delivered);
   if (composition.herdr) registerHerdrRoutes(router, composition.herdr);
   registerEventsRoute(router, { events, now, missions: composition.missions });
   registerTerminalStreamRoute(router, { terminals: composition.terminals, handler: composition.terminalStreams });

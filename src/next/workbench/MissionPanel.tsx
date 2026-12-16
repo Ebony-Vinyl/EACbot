@@ -1,3 +1,4 @@
+import { Workers } from "./Workers";
 import { RecoveryActions } from "./RecoveryActions.tsx";
 import { ReviewPanel } from "./ReviewPanel.tsx";
 import { TurnSnapshots } from "./TurnSnapshots.tsx";
@@ -72,6 +73,7 @@ export function MissionPanel(props: MissionPanelProps) {
         <ReviewPanel key={"review-" + mission.id} workspace={mission.workspaceId} runs={mission.runIds} destination={{mission,enabled:props.canMutate && !props.busy,refresh:props.onReviewSent ?? props.onResync}} />
         <TurnSnapshots key={mission.id} runs={mission.runIds} />
       </>}
+      {props.canMutate && mission.botId && ["claudeCode","codex"].includes(mission.agent) && <Workers key={mission.id} mission={mission} open={props.onSelect} />}
       {mission.recovery && <RecoveryActions key={mission.revision} mission={mission} refresh={props.onResync} />}
       <MissionTree nodes={props.tree} currentId={mission.id} onSelect={props.onSelect} />
 
