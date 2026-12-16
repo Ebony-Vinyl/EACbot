@@ -494,6 +494,11 @@ export class ToolService {
     if (!capabilitiesFor(mission.agent).approval) {
       throw new ToolError("unsupported", `${mission.agent} has no approvals`, { details: { agent: mission.agent } });
     }
+    const request = this.#runtime.records.approvalRequest(approvalId);
+    if (!request || request.kind === "unsupported") throw new ToolError("unsupported", "unsupported native request");
+    if ((request.kind === "question") !== (decision === "answer")) {
+      throw new ToolError("invalid_arguments", "decision does not match the native request");
+    }
     if (decision === "answer" && answer === undefined) {
       throw new ToolError("invalid_arguments", "decision `answer` needs an answer");
     }

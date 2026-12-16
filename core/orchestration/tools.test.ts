@@ -284,6 +284,18 @@ describe("approvals can only answer a request that exists", () => {
     return { requestId, approvalId, respondApproval };
   }
 
+  it("keeps a tool request pending when sent answer text", async () => {
+    const f = fixture();
+    const { missionId, runId } = await toolMission(f, { commandId: "mismatch" });
+    const { approvalId, respondApproval } = requestApproval(f, runId);
+    const result = await f.tools.call("answer_approval", {
+      commandId: "bad-kind", missionId, expectedRevision: revisionOf(f, missionId), approvalId, decision: "answer", answer: "no",
+    }, f.claims());
+    expect(result).toMatchObject({ ok: false, error: { code: "invalid_arguments" } });
+    expect(respondApproval).not.toHaveBeenCalled();
+    expect(f.missions.runtime.records.requireApproval(approvalId).status).toBe("pending");
+  });
+
   it("lists a pending approval and answers it", async () => {
     const f = fixture();
     const { missionId, runId } = await toolMission(f, { commandId: "c1" });
