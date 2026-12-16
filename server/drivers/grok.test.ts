@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ensureDirs, NATIVE_DIR } from "../config.ts";
 import type { ProviderInstance } from "../contracts.ts";
 import { recordEvents, type EventRecorder } from "../testing/events.ts";
-import { GrokDriver } from "./grok.ts";
+import { GrokDriver } from "../testing/direct-driver.ts";
 
 const SSE_BODY = (text: string) =>
   [

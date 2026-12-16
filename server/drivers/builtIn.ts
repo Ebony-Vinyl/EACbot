@@ -18,7 +18,6 @@ import { CommandCodeAgentDriver } from "./acp/command-code.ts";
 import { OpenAICompatDriver } from "./openai-compat.ts";
 import { PiDriver } from "./pi.ts";
 import { MuseCodeDriver } from "./muse-code.ts";
-import { MinimaxDriver } from "./minimax.ts";
 
 export const BUILT_IN_DRIVERS: readonly AnyProviderDriver[] = [
   GrokAgentDriver,
@@ -38,7 +37,6 @@ export const BUILT_IN_DRIVERS: readonly AnyProviderDriver[] = [
   ClaudeDriver,
   CodexDriver,
   AntigravityDriver,
-  MinimaxDriver,
   MuseCodeDriver,
   DeepSeekAgentDriver,
 ];

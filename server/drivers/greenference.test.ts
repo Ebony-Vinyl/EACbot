@@ -2,7 +2,7 @@ import { createServer, type Server, type ServerResponse } from "node:http";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ProviderInstance } from "../contracts.ts";
 import { recordEvents } from "../testing/events.ts";
-import { GreenferenceDriver } from "./greenference.ts";
+import { GreenferenceDriver } from "../testing/direct-driver.ts";
 
 type ChatBody = { model: string; messages: Array<Record<string, unknown>>; tools?: unknown[] };
 const fixtureKey = `greenference-fixture-${"a".repeat(40)}`;

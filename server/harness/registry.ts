@@ -1,5 +1,5 @@
 // Provider instance registry — port of upstream's ProviderInstanceRegistryLive behavior, minus Effect.
-import { compatibleInstance } from "../drivers/direct-compat.ts";
+import { compatibleInstance, directGuard } from "../drivers/direct-compat.ts";
 import { findCliCandidates } from "../env-path.ts";
 import { installNpmEngine, npmAvailable, serverInstallFor, standaloneLookupPath } from "../engine-install.ts";
 import { installStandaloneEngine, isAppStandaloneCopy, type StandaloneInstalled } from "../engine-standalone.ts";
@@ -152,16 +152,21 @@ export class ProviderRegistry {
     }
   }
 
+  private readonly guards = new Map<string, () => void>();
+  paused(id:string) {
+    try { this.guards.get(id)?.(); return false; } catch { return true; }
+  }
   private async createEntry(
     instanceId: InstanceId,
     entry: InstanceConfigMap[string],
     decorate?: (instance: ProviderInstance) => ProviderInstance,
   ): Promise<RegistryEntry> {
     await this.dispose(instanceId);
+    this.guards.delete(instanceId);
     const original = entry;
     try {
       if (!this.driversByKind.has(entry.driver) && this.driversByKind.has("openai-compat")) {
-        entry = compatibleInstance(entry);
+        entry = compatibleInstance(entry,instanceId);
       }
       const driver = this.driversByKind.get(entry.driver);
       if (!driver) {
@@ -181,16 +186,19 @@ export class ProviderRegistry {
       // The RAW config: decodeConfig fills in the driver default, which would flag every instance as overridden.
       const rawCli = cliOfRaw(entry.config);
       if (rawCli) this.cliByInstance.set(instanceId, rawCli);
+      const guard = original === entry ? undefined : directGuard(instanceId,original,entry);
+      if(guard) this.guards.set(instanceId,guard.check);
       const live = withLocalContext(withUnaskedStops(withEngineHomes(withEngineMemory(await driver.create({
         instanceId,
         displayName: entry.displayName ?? driver.metadata.displayName,
         environment: entry.environment ?? {},
         enabled: entry.enabled ?? true,
-        config: original === entry ? config : { ...config as object, legacySource: original.driver },
+        config: original === entry ? config : { ...config as object, ...guard },
       })))));
       this.shareSnapshot(live);
       return { instanceId, live: decorate ? decorate(live) : live };
     } catch (e) {
+      if(original.driver==="minimax" || original!==entry) this.guards.set(instanceId,()=>{throw Error("实例暂停")});
       return {
         instanceId,
         shadow: {
@@ -290,7 +298,7 @@ export class ProviderRegistry {
   }
 
   get(instanceId: InstanceId): ProviderInstance | null {
-    return this.byId.get(instanceId)?.live ?? null;
+    return this.paused(instanceId) ? null : this.byId.get(instanceId)?.live ?? null;
   }
 
   lastSnapshot(instanceId: InstanceId): ProviderSnapshot | undefined {
@@ -319,7 +327,7 @@ export class ProviderRegistry {
   }
 
   instances(): ProviderInstance[] {
-    return [...this.byId.values()].flatMap((e) => (e.live ? [e.live] : []));
+    return [...this.byId.values()].flatMap((e) => (e.live && !this.paused(e.instanceId) ? [e.live] : []));
   }
 
   /** Settings' Check and Refresh, and OpenCode's key policy changing: the engine's status is read again too. */

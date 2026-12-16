@@ -2,7 +2,7 @@ import { createServer, type Server, type ServerResponse } from "node:http";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ProviderInstance } from "../contracts.ts";
 import { recordEvents } from "../testing/events.ts";
-import { MetaDriver } from "./meta.ts";
+import { MetaDriver } from "../testing/direct-driver.ts";
 
 type ChatBody = { model: string; messages: Array<Record<string, unknown>>; tools?: unknown[]; stream_options?: unknown };
 const fixtureKey = `LLM|607358788850350|${"a".repeat(40)}`;

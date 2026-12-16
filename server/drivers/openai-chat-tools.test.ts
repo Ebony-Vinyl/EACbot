@@ -16,9 +16,9 @@ import { catalogServer, CUA_DRIVER_WINDOWS_TOOLS, syntheticToolNames } from "../
 import { startFakeHttpMcp } from "../testing/fake-http-mcp-server.ts";
 import { whopLikeCatalog } from "../testing/whop-like-catalog.ts";
 import { toolBudgetOf } from "../tool-budgets.ts";
-import { GrokDriver } from "./grok.ts";
-import { CerebrasDriver } from "./cerebras.ts";
-import { MinimaxDriver } from "./minimax.ts";
+import { GrokDriver } from "../testing/direct-driver.ts";
+import { CerebrasDriver } from "../testing/direct-driver.ts";
+import { MinimaxDriver } from "../testing/direct-driver.ts";
 import { OpenAICompatDriver } from "./openai-compat.ts";
 
 interface ChatRequest {
@@ -123,7 +123,7 @@ async function fixture(script: Script, provider: Provider = "openai-compat", api
   writeFileSync(helper, MCP_SCRIPT);
   const common = { instanceId: randomUUID(), displayName: "Tool contract fixture", enabled: true };
   const instance: ProviderInstance = provider === "minimax"
-    ? await MinimaxDriver.create({ ...common, config: { url: `${origin}/v1` }, environment: { MINIMAX_API_KEY: apiKey } })
+    ? await MinimaxDriver.create({ ...common, config: MinimaxDriver.decodeConfig({ url: `${origin}/v1` }), environment: { MINIMAX_API_KEY: apiKey } })
     : provider === "cerebras"
     ? await CerebrasDriver.create({ ...common, config: CerebrasDriver.decodeConfig({ url: `${origin}/v1` }), environment: { CEREBRAS_API_KEY: apiKey } })
     : await (provider === "grok" ? GrokDriver : OpenAICompatDriver).create({
