@@ -61,6 +61,7 @@ const staticRoot = join(process.cwd(), "dist");
 const identity = new IdentityService();
 
 const server = await startServer({
+  snapshots: runtime.snapshots,
   workspaces: new Workspaces(runtime.contextValue.db, join(dataDir, "worktrees")),
   runtime,
   identity,
