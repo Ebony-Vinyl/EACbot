@@ -45,14 +45,20 @@ function openEventsStream(context: RequestContext, options: EventsRouteOptions):
   const detach = options.identity?.onGrantChange(id=>{ if (!id || id===caller.sessionId) sse.close(); });
   if(detach) context.res.on("close",detach);
 
+  function deliver(event: Notification) {
+    if (visible(event.missionId)) sse.send(event);
+    else if (!event.missionId && (event.kind === "server.shutdown" || event.kind === "stream.resync")) {
+      const {kind, cursor, at} = event;
+      sse.send({kind, cursor, at});
+    }
+  }
   if (replay.resync) sse.resync(replay.cursor, "cursor_too_old");
-  else for (const notification of replay.notifications) if(visible(notification.missionId)) sse.send(notification);
+  else for (const notification of replay.notifications) deliver(notification);
 
   const history = missionId && missions?.getMission(missionId) ? streamHistory(missions, missionId, context.query, sse,()=>visible(missionId)) : undefined;
   if (history) context.res.on("close", history.close);
   const subscription = options.events.subscribe((notification: Notification) => {
-    if (!visible(notification.missionId)) return;
-    sse.send(notification);
+    deliver(notification);
     if (notification.missionId === missionId) history?.schedule();
     if (notification.kind === "server.shutdown") sse.close();
   });

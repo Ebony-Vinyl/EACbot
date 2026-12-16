@@ -409,6 +409,7 @@ function registerSessions(deps: RouteDeps, router: Router): void {
   router.get("/api/v1/sessions", OWNER, () => ({
     status: 200,
     body: {
+      pairing: deps.identity.pairingSummary(),
       sessions: deps.identity.listSessions().map((session) => ({
         id: session.id,
         grant: deps.identity.grant(session.id),

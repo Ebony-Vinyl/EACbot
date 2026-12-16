@@ -95,6 +95,11 @@ export class IdentityService {
     return this.#pairing.issue();
   }
 
+  pairingSummary() {
+    const active = this.#pairing.active();
+    return active ? {scope:this.#ceiling, grant:this.#initial, expiresAt:active.expiresAt} : null;
+  }
+
   activePairing(): ActivePairing | undefined {
     return this.#pairing.active();
   }
