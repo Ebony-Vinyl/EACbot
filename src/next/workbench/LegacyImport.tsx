@@ -12,7 +12,7 @@ type Report = {
 };
 type Row = {
   id: string;
-  old: string;
+  old: string; digest?: string; shared?: boolean;
   active?: boolean;
   changed?: boolean;
   kind: string;
@@ -23,6 +23,7 @@ type Row = {
   unsupported: boolean;
 };
 const names: Record<string, string> = {
+  private: "私聊归档", privateFile:"个人文件",
   bot: "Bot",
   group: "群聊",
   thread: "会话",
@@ -32,6 +33,20 @@ const names: Record<string, string> = {
   automation: "自动化",
   assignment: "在途任务",
 };
+function MemberFile({row}:{row:Row}) {
+ const [failed,set]=useState(false);
+ async function download(){
+  try{
+   const file=await apiClient().request<{data:string;digest:string}>("/legacy?privateFile="+row.id);
+   const bytes=Uint8Array.from(atob(file.data),c=>c.charCodeAt(0));
+   const digest=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),x=>x.toString(16).padStart(2,"0")).join("");
+   if(digest!==row.digest)throw Error();
+   const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([bytes],{type:"application/octet-stream"}));
+   a.download=row.title.replace(/[^a-zA-Z0-9._-]/g,"_")+".bin";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+  }catch{set(true)}
+ }
+ return <div className="break-all">{row.digest} {row.shared?"共享附件，仅保留引用":<button type="button" onClick={download}>下载归档文件</button>}{failed&&"文件读取或校验失败"}</div>;
+}
 function History({ id }: { id: string }) {
   const [page, set] = useState(0);
   const [error, fail] = useState(false);
@@ -207,7 +222,7 @@ export function LegacyImport() {
         </section>
       )}
       {rows
-        .filter((r) => r.kind !== "thread")
+        .filter((r) => r.kind !== "thread" && r.kind !== "privateFile")
         .map((r) => (
           <article key={r.id}>
             <strong>
@@ -224,7 +239,8 @@ export function LegacyImport() {
               <p>{r.unsupported ? "新版本暂不支持 · 已暂停" : "已暂停"}</p>
             )}
             {r.kind === "assignment" && <p>已中断 · 仅历史</p>}
-            {["bot", "group"].includes(r.kind) &&
+            {r.kind==="private"&&<>原 Bot 编号 {r.old} · 只读{rows.filter(t=>t.kind==="privateFile"&&t.owner===r.owner).map(t=><div key={t.id}>{t.title}<MemberFile row={t}/></div>)}</>}
+            {["bot", "group","private"].includes(r.kind) &&
               rows
                 .filter((t) => t.kind === "thread" && t.owner === r.owner)
                 .map((t) => (

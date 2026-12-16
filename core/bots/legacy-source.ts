@@ -13,6 +13,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { ApiError } from "../http/errors.ts";
+import { privateEntries } from "./member-archive.ts";
 import { hashMemoryText } from "./memory.ts";
 import { BOT_PROFILE_LIMITS } from "../../shared/bot-profile.ts";
 
@@ -110,6 +111,8 @@ export function scanCopy(source: string, target: string, inspectConfig?: (config
     if (size > 512 * 1024 * 1024) invalid("副本超过 512 MiB，请分批导入");
     return readFileSync(p);
   }
+  const member = bytes("member-archive.json");
+  if (member) return privateEntries(JSON.parse(new TextDecoder("utf8",{fatal:true}).decode(member)),invalid);
   function json(...parts: string[]): unknown {
     const data = bytes(...parts);
     return data
