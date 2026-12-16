@@ -319,10 +319,11 @@ async function buildUi(outDir: string, profiling: boolean) {
 async function bundleServer(): Promise<string> {
   const { build } = await import("esbuild");
   const { serverLocalePlugin } = await import("./server-locale-plugin.mjs");
+  const { matterNodePlugin } = await import("./matter-node-plugin.mjs");
   const outdir = join(work, "dist-server");
   await build({
     entryPoints: [join(ROOT, "server", "index.ts")], bundle: true, platform: "node", target: "node20", format: "esm", outdir, logLevel: "warning", minifyWhitespace: true, minifySyntax: true, lineLimit: 500,
-    plugins: [{ name: "yaml-esm", setup(builder) { builder.onResolve({ filter: /^yaml$/ }, () => ({ path: join(ROOT, "node_modules", "yaml", "browser", "index.js") })); } }, serverLocalePlugin],
+    plugins: [{ name: "yaml-esm", setup(builder) { builder.onResolve({ filter: /^yaml$/ }, () => ({ path: join(ROOT, "node_modules", "yaml", "browser", "index.js") })); } }, serverLocalePlugin, matterNodePlugin],
     banner: { js: 'import { createRequire as __ombCreateRequire } from "node:module";\nconst require = __ombCreateRequire(import.meta.url);' },
   });
   copyFileSync(join(ROOT, "scripts", "desktop-server-entry.mjs"), join(outdir, "desktop-entry.mjs"));

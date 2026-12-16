@@ -6,6 +6,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSyn
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { serverLocalePlugin } from "./server-locale-plugin.mjs";
+import { matterNodePlugin } from "./matter-node-plugin.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const server = join(root, "server");
@@ -78,15 +79,7 @@ await build({
   // Written after tsc, replacing its output for these entry points.
   allowOverwrite: true,
   logLevel: "info",
-  plugins: [yamlEsmPlugin, serverLocalePlugin, {
-    name: "matter-node-runtime",
-    setup(build) {
-      // Matter.js 0.18 dynamically imports this adapter only on Bun. Preserve that boundary in Node bundles.
-      build.onResolve({ filter: /^\.\/platform\/BunSqlite\.js$/ }, args =>
-        args.kind === "dynamic-import" && args.importer.replaceAll("\\", "/").endsWith("/@matter/nodejs/dist/esm/storage/sqlite/SqlitePlatform.js")
-          ? { path: args.path, external: true } : undefined);
-    },
-  }],
+  plugins: [yamlEsmPlugin, serverLocalePlugin, matterNodePlugin],
   banner: NODE_REQUIRE,
 });
 
