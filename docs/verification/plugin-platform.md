@@ -69,14 +69,16 @@ curl http://127.0.0.1:8899/api/plugins
 上表三项“尚未”已完成实现并有测试/fixture 证据：
 
 - **插件工具自动挂载**：活跃插件的工具经 `eac-plugins` MCP 服务器（harness 代理，`server/harness-mcp-request.ts` 新增 `plugins` kind）进入 Bot 回合的 `custom` 服务器，随工具选择与用户服务器同一权限流。`read`/`draft` 效果由宿主在内存中发回合 grant（不落盘），更强效果需要主人发的 grant（principal/audience 为 `bot:<botId>`，Bot 级授权）。证据：`server/host/plugins-mcp.test.ts`（6 用例）、`server/harness-mcp-proxy.test.ts`（新增 plugins 中继用例）。
-- **平台入站事件 → Bot turn**：`POST /api/platforms/inbound` 现在把 `delivered` 事件投给绑定 Bot：每会话一个持久线程（`platforms/threads.json`），`startTurn` 以 `unattended`+`automationSource:"webhook"`（不可信数据边界）运行，回复在回合 settle 后进入 per-account outbox（`platforms/outbox.json`），桥经 `GET /api/platforms/accounts/:id/outbox?since=` 拉取、`POST .../outbox/ack` 确认。忙/限流时事件不被消费（409，可重投）。证据：`server/host/platform-inbound.test.ts`（7 用例）、`server/plugins/platform-outbox.test.ts`。
+- **平台入站事件 → Bot turn**：`POST /api/platforms/inbound` 现在把 `delivered` 事件投给绑定 Bot：每会话一个持久线程（`platforms/threads.json`），`startTurn` 以 `unattended`+`automationSource:"webhook"`（不可信数据边界）运行，回复在回合 settle 后进入 per-account outbox（`platforms/outbox.json`），桥经 `GET /api/platforms/accounts/:id/outbox?since=` 拉取、`POST .../outbox/ack` 确认。忙/限流时事件不被消费（409，可重投）。证据：`server/host/platform-inbound.test.ts`、`server/plugins/platform-outbox.test.ts`。
 - **官方插件包**：`plugins/eac/` 下 8 个 process 插件（health、home-assistant、bilibili、muse、tieba、xianyu、douyin、xiaohongshu），能力矩阵见其 README。证据：`server/plugins/bundled.test.ts` 逐包校验 manifest 并真实启动进程完成一次 `tools/call`（HA/酷狗/B站/贴吧指向本地 fake HTTP 服务，不发真实外网请求）。
 
 隔离 fixture 端到端（`node --experimental-strip-types scripts/control-omb.ts launch`，`EAC_PLUGIN_PROCESS=1` 经启动器白名单传入子进程）：
 
 - `POST /api/plugins/local` 安装 `eac.health` → `installed-disabled`；`activate` → `active`（stdio 进程握手成功）。
 - `GET /api/plugins/:id/tools` 返回 5 个工具；`POST /api/plugins/:id/grants` 为 fixture Bot 发 `health-record-add`（write）grant，`GET .../grants` 可见。
-- 创建 QQ 账户 → 绑定现有 Bot → `POST /api/platforms/inbound` 返回 **202 + threadId**（线程映射落盘）→ fake 引擎回合结束 → outbox 出现回复（`hello from fake claude`）→ `ack` 后 outbox 清空；同 eventId 重投返回 `ignored/duplicate`。
+- 创建 QQ 账户，绑定现有 Bot，登记主人与普通成员。两人分别向同一群发送消息，`POST /api/platforms/inbound` 各返回 **202 + threadId**，隔离引擎收到对应正文，outbox 出现回复。确认收取后 outbox 清空，同 eventId 重投返回 `ignored/duplicate`。
+- 新旧 QQ 账户默认开启「只回应登记过的人」。未登记者在群内或私聊发言应返回 **200** 和 `ignored/unregistered-sender`，不建线程、不进模型、不入 outbox。关闭后只放行新事件，重新开启后未完成的陌生人回复不能入队。用 `pnpm exec vitest run server/qq-inbound.e2e.test.ts server/host/platform-inbound.test.ts server/plugins/qq-bridge.test.ts src/components/PlatformAccountsPanel.test.ts` 复测。该用例使用假引擎和模拟 OneBot，未接入真实 QQ。
+- 在隔离页面「资源与连接 → 平台 → 连接账户」核对 [原账户卡片](images/qq-senders/before.png)、[默认开启](images/qq-senders/after.png) 和 [390 像素宽](images/qq-senders/mobile.png)。关闭后刷新应仍为关闭，再开启并从 `GET /api/platforms/accounts` 读回该账户的 `registeredSendersOnly: true`。其它平台不显示此开关。
 
 仍未执行/未通过（同上文既有条目）：真实 OS 沙箱、真实 QQ/B站账户桥、UI 浏觉器视觉验收；`pnpm i18n:check` 仍被仓库既有 stale translations 阻断（非本次新增 key 引起）。
 

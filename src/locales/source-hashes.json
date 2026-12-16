@@ -40141,6 +40141,7 @@
       "platforms.ownerExternalId": "b75b83e7de76c96e62bcb63851a8d0a120e899f34df27aaf7d84651d106fecbf",
       "platforms.readOnly": "8ac767353080eae75227c457c3e6dc0a438f6d0c2593940355842685e3a548e3",
       "platforms.readWrite": "822da963c0e743de0a50fc932b5b8977c41a20d40b15a245ce840a2c64400e2b",
+      "platforms.registeredSendersOnly": "9de4a04348dfcfe8408cbda566573fb98364f87f8b9d2265c67bd748bff3c1cd",
       "platforms.removeMember": "9438e0ba8e6374b3d7ba5bda514d32e9072f9cf91aea628a6445bedeeb7a029d",
       "platforms.revoke": "6c1b11193166e4cbd373663e317fef79ff55f1e884625def6845228a65cce665",
       "platforms.saveOwner": "30bc4012c9b5b13609db09b6713be1dc589ee3ec873845e31fbb6d341443878b",

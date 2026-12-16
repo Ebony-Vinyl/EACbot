@@ -6,16 +6,8 @@ import { cn } from "@/lib/cn";
 import { glassPopupFrameStyle } from "@/lib/glass-popup";
 import { t } from "@/lib/i18n";
 import { PLATFORM_LABELS } from "@/lib/platforms";
-import type { PlatformId, PlatformStatus } from "../../shared/plugins/accounts.ts";
-
-interface Account {
-  accountId: string;
-  platform: PlatformId;
-  externalAccountId: string;
-  displayName: string;
-  status: PlatformStatus;
-  capabilities: string[];
-}
+import type { PlatformAccount as Account, PlatformId } from "../../shared/plugins/accounts.ts";
+import { Switch } from "./SettingsPrimitives";
 
 interface MemorySpace {
   spaceId: string;
@@ -69,7 +61,6 @@ export function PlatformAccountsPanel({ onClose, embedded = false }: { onClose()
     try {
       await action();
       await load();
-      setError(null);
     } catch (reason) {
       setError(messageOf(reason));
     } finally {
@@ -101,6 +92,14 @@ export function PlatformAccountsPanel({ onClose, embedded = false }: { onClose()
       body: JSON.stringify({ externalPersonId, personId: "owner", role: "owner" }),
     }));
   };
+
+  const toggleSenderPolicy = (account: Account) => mutate(`senders:${account.accountId}`, async () => {
+    const result = await api<{ account: Account }>(`/api/platforms/accounts/${account.accountId}/sender-policy`, {
+      method: "POST",
+      body: JSON.stringify({ registeredSendersOnly: account.registeredSendersOnly === false }),
+    });
+    setAccounts((current) => current.map((row) => row.accountId === result.account.accountId ? result.account : row));
+  });
 
   const addSpace = () => mutate("space:add", async () => {
     await api("/api/memory-spaces", { method: "POST", body: JSON.stringify(spaceForm) });
@@ -169,6 +168,17 @@ export function PlatformAccountsPanel({ onClose, embedded = false }: { onClose()
                         <div className="mt-2 flex flex-wrap items-center gap-2">
                           <input className={cn(field, "h-8 w-56")} placeholder={t("platforms.ownerExternalId")} value={ownerId[account.accountId] ?? ""} onChange={(event) => setOwnerId({ ...ownerId, [account.accountId]: event.target.value })} />
                           <button type="button" className={pill} disabled={busy !== null || !ownerId[account.accountId]?.trim()} onClick={() => void saveOwner(account)}><ShieldCheck size={14} />{t("platforms.saveOwner")}</button>
+                          {account.platform === "qq" && (
+                            <label className="ml-auto flex cursor-pointer items-center gap-2 text-[13px]">
+                              {t("platforms.registeredSendersOnly")}
+                              <Switch
+                                aria-label={`${account.displayName} · ${t("platforms.registeredSendersOnly")}`}
+                                checked={account.registeredSendersOnly !== false}
+                                disabled={busy !== null}
+                                onClick={() => void toggleSenderPolicy(account)}
+                              />
+                            </label>
+                          )}
                         </div>
                       </li>
                     ))}
