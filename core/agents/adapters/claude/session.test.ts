@@ -6,7 +6,11 @@ import { collectUntil, fakeSpawn, type FakeChild } from "../../testing/fake-chil
 const HOME = "/tmp/fixture-claude-home";
 
 function adapter(fake: ReturnType<typeof fakeSpawn>): ClaudeAdapter {
-  return new ClaudeAdapter({ spawn: fake.spawn, home: HOME });
+  return new ClaudeAdapter({ home: HOME, spawn(command, args, options) {
+    const child = fake.spawn(command, args, options);
+    queueMicrotask(() => init(fake.children.at(-1)!, args.includes("--resume") ? args[args.indexOf("--resume") + 1] : undefined));
+    return child;
+  } });
 }
 
 function init(child: FakeChild, sessionId = "native-session-1"): void {
@@ -17,7 +21,7 @@ describe("Claude stream-json codec", () => {
   it("builds the argv with stream-json in and out, keeping stdin open for steers", () => {
     expect(claudeArgs({ permissionMode: "default" })).toEqual([
       "-p", "--output-format", "stream-json", "--input-format", "stream-json", "--verbose",
-      "--include-partial-messages", "--permission-mode", "default",
+      "--include-partial-messages", "--permission-prompt-tool", "stdio", "--permission-mode", "default",
     ]);
     expect(claudeArgs({ permissionMode: "default", resume: "abc" })).toContain("--resume");
     expect(claudeArgs({ permissionMode: "default", model: "claude-sonnet" })).toContain("--model");
@@ -95,6 +99,7 @@ describe("Claude adapter", () => {
     const events = await collectUntil(session.events(), (event) => event.type === "turn.completed");
     expect(events.some((event) => event.type === "session.started")).toBe(false);
     expect(session.nativeSessionId).toBe("prior-native");
+    expect(events.some(event => event.type === "session.resumed")).toBe(true);
   });
 
   it("steers through stdin with a fresh uuid and refuses once the turn ended", async () => {
@@ -128,7 +133,7 @@ describe("Claude adapter", () => {
     expect(await session.respondApproval("perm-1", { behavior: "allow" })).toBe("allowed-once");
     const response = child.framesOfType("control_response")[0] as { response: { request_id: string; response: { behavior: string } } };
     expect(response.response.request_id).toBe("perm-1");
-    expect(response.response.response.behavior).toBe("allow");
+    expect(response.response.response).toEqual({ behavior: "allow", updatedInput: {} });
     expect(await session.respondApproval("perm-1", { behavior: "deny" })).toBe("unavailable");
   });
 
@@ -157,6 +162,24 @@ describe("Claude adapter", () => {
     expect(child.framesOfType("control_response")).toEqual([expect.objectContaining({
       response: { request_id: "q", subtype: "success", response: { action: "accept", content: { name: "test" } } },
     })]);
+  });
+
+  it("declines an elicitation once without converting it to tool consent", async () => {
+    const fake = fakeSpawn();
+    const session = await adapter(fake).create({ sessionId: "fixture", prompt: "fixture" });
+    const child = fake.children[0]!;
+    child.send({ type: "control_request", request_id: "decline", request: {
+      subtype: "elicitation", mcp_server_name: "fixture", message: "Fixture name?", mode: "form",
+      requested_schema: { type: "object", properties: { name: { type: "string" } }, required: ["name"] },
+      property_order: ["name"],
+    } });
+    const events = await collectUntil(session.events(), e => e.type === "question.requested");
+    expect(events.at(-1)).toMatchObject({ questions: [{ canDecline: true }] });
+    expect(await session.respondApproval("decline", { behavior: "deny" })).toBe("rejected");
+    expect(await session.respondApproval("decline", { behavior: "answer", message: "late" })).toBe("unavailable");
+    expect(child.framesOfType("control_response")).toEqual([{
+      type: "control_response", response: { request_id: "decline", subtype: "success", response: { action: "decline" } },
+    }]);
   });
 
   it("does not offer free text or consent for unsupported forms", async () => {

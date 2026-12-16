@@ -496,7 +496,8 @@ export class ToolService {
     }
     const request = this.#runtime.records.approvalRequest(approvalId);
     if (!request || request.kind === "unsupported") throw new ToolError("unsupported", "unsupported native request");
-    if ((request.kind === "question") !== (decision === "answer")) {
+    const decline = decision === "deny" && request.questions?.[0]?.canDecline;
+    if (!decline && (request.kind === "question") !== (decision === "answer")) {
       throw new ToolError("invalid_arguments", "decision does not match the native request");
     }
     if (decision === "answer" && answer === undefined) {

@@ -98,6 +98,7 @@ export type AgentEvent = AgentEventBase &
         type: "turn.completed";
         ok: boolean;
         stopReason: string;
+        failure?: { class: "usage_limit" | "provider" | "transport" };
         /** Text the engine accepted but never delivered before the turn ended. */
         pendingSteer?: string;
       }
@@ -111,6 +112,7 @@ export interface AgentQuestionOption {
 }
 
 export interface AgentQuestion {
+  canDecline?: boolean;
   question: string;
   header?: string;
   options: AgentQuestionOption[];

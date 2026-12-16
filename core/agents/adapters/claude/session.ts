@@ -1,3 +1,4 @@
+import { usageLimit } from "../../failure.ts";
 import { readFileSync } from "node:fs";
 import type {
   AgentAdapter, AgentCapabilities, AgentEvent, AgentImage, AgentSession, ApprovalDecision, ApprovalOutcome,
@@ -18,6 +19,7 @@ export interface ClaudeAdapterOptions {
   /** Instance HOME so a subscription login belongs to this instance alone. */
   home: string;
   cli?: string;
+  handshakeMs?: number;
 }
 
 /** Claude Code over stream-json. One process per session: stdin stays open for steers and the
@@ -53,6 +55,10 @@ class ClaudeSession implements AgentSession {
   private turnId: string | null = null;
   private nativeId: string | null = null;
   private settled = false;
+  private initialized = false;
+  private streamed = "";
+  private limited = false;
+  private readonly ready = Promise.withResolvers<void>();
 
   constructor(descriptor: AgentDescriptor, options: ClaudeAdapterOptions, input: SessionCreateInput) {
     this.descriptor = descriptor;
@@ -93,14 +99,19 @@ class ClaudeSession implements AgentSession {
 
     this.turnId = `turn-${Date.now().toString(36)}`;
     this.queue.push(this.emit(this.sessionId, this.turnId, { type: "turn.started" }));
+    const timeout = setTimeout(() => this.fail("Claude initialization timed out"), this.options.handshakeMs ?? 30_000);
     try {
       this.write(userFrame(this.promptText(), this.readImages()));
     } catch (error) {
       // A prompt that never left the host must not leave a process behind holding the session.
       this.fail((error as Error).message);
-      throw error;
     }
-    return this;
+    try {
+      await this.ready.promise;
+      return this;
+    } finally {
+      clearTimeout(timeout);
+    }
   }
 
   private promptText(): string {
@@ -125,11 +136,17 @@ class ClaudeSession implements AgentSession {
   }
 
   private onFrame(frame: Frame): void {
+    if (this.settled) return;
     const session = initSessionId(frame);
     if (session) {
+      if (this.initialized) return;
+      this.initialized = true;
+      this.ready.resolve();
       const resumed = this.nativeId !== null;
       this.nativeId = session;
-      if (!resumed) {
+      if (resumed) {
+        this.queue.push(this.emit(this.sessionId, this.turnId, { type: "session.resumed", nativeSessionId: session }));
+      } else {
         this.queue.push(this.emit(this.sessionId, this.turnId, {
           type: "session.started", nativeSessionId: session, model: this.input.model ?? null,
         }));
@@ -138,6 +155,7 @@ class ClaudeSession implements AgentSession {
     }
     const delta = streamEventDelta(frame);
     if (delta) {
+      if (delta.kind === "text") this.streamed += delta.text;
       this.queue.push(this.emit(this.sessionId, this.turnId, {
         type: delta.kind === "text" ? "text.delta" : "reasoning.delta",
         text: delta.text,
@@ -153,7 +171,7 @@ class ClaudeSession implements AgentSession {
             type: "question.requested",
             requestId: control.requestId,
             title: control.title,
-            questions: [{ question: control.detail ?? control.title, options: [] }],
+            questions: [{ question: control.detail ?? control.title, options: [], canDecline: true }],
           }
         : {
             type: "approval.requested",
@@ -170,16 +188,23 @@ class ClaudeSession implements AgentSession {
         this.queue.push(this.emit(this.sessionId, this.turnId, { type: "usage.updated", ...usage }));
       }
       const ok = frame.is_error !== true && frame.subtype !== "error";
-      // The CLI's own subtype is not a stop reason the caller can act on; a failed result is
-      // reported as a failed turn, and a clean one keeps its native subtype.
-      this.finish(ok, ok ? (typeof frame.subtype === "string" ? frame.subtype : "end_turn") : "failed");
+      const limited = this.limited || usageLimit(frame.result) || usageLimit(frame.errors);
+      this.finish(ok, ok ? (typeof frame.subtype === "string" ? frame.subtype : "end_turn") : limited ? "usage_limit" : "failed");
       return;
     }
     if (frame.type === "assistant") {
+      this.limited ||= usageLimit(frame.error);
       const message = frame.message as { content?: Array<{ type?: string; text?: string; name?: string; id?: string }> } | undefined;
       for (const block of message?.content ?? []) {
         if (block.type === "text" && typeof block.text === "string" && block.text) {
-          this.queue.push(this.emit(this.sessionId, this.turnId, { type: "text.delta", text: block.text }));
+          const text = block.text;
+          if (this.streamed.startsWith(text)) {
+            this.streamed = this.streamed.slice(text.length);
+            continue;
+          }
+          const rest = text.startsWith(this.streamed) ? text.slice(this.streamed.length) : text;
+          this.streamed = "";
+          this.queue.push(this.emit(this.sessionId, this.turnId, { type: "text.delta", text: rest }));
         } else if (block.type === "tool_use" && typeof block.name === "string") {
           this.queue.push(this.emit(this.sessionId, this.turnId, {
             type: "tool.started", itemId: String(block.id ?? block.name), title: block.name,
@@ -227,10 +252,12 @@ class ClaudeSession implements AgentSession {
     const request = this.approvals.get(requestId);
     if (this.settled || !request || request.kind === "unsupported") return "unavailable";
     if (request.kind === "question"
-      ? decision.behavior !== "answer" || !decision.message?.trim()
+      ? decision.behavior !== "deny" && (decision.behavior !== "answer" || !decision.message?.trim())
       : decision.behavior !== "allow" && decision.behavior !== "deny") return "invalid_request";
     this.approvals.delete(requestId);
-    const response = decision.behavior === "answer"
+    const response = request.kind === "question" && decision.behavior === "deny"
+      ? { action: "decline" }
+      : decision.behavior === "answer"
       ? { action: "accept", content: { [request.field!]: decision.message } }
       : decision.behavior === "allow"
         ? { behavior: "allow", updatedInput: request.input ?? {} }
@@ -260,7 +287,10 @@ class ClaudeSession implements AgentSession {
   private finish(ok: boolean, stopReason: string): void {
     if (this.settled) return;
     this.settled = true;
-    this.queue.push(this.emit(this.sessionId, this.turnId, { type: "turn.completed", ok, stopReason }));
+    this.ready.resolve();
+    this.queue.push(this.emit(this.sessionId, this.turnId, {
+      type: "turn.completed", ok, stopReason, ...(!ok ? { failure: { class: stopReason === "usage_limit" ? "usage_limit" as const : "provider" as const } } : {}),
+    }));
     this.queue.close();
     this.child?.kill("SIGTERM");
   }
@@ -268,8 +298,9 @@ class ClaudeSession implements AgentSession {
   private fail(message: string): void {
     if (this.settled) return;
     this.settled = true;
+    this.ready.reject(new AgentTransportError(this.agentId, message));
     this.queue.push(this.emit(this.sessionId, this.turnId, { type: "error", message, terminal: true }));
-    this.queue.push(this.emit(this.sessionId, this.turnId, { type: "turn.completed", ok: false, stopReason: "failed" }));
+    this.queue.push(this.emit(this.sessionId, this.turnId, { type: "turn.completed", ok: false, stopReason: "failed", failure: { class: "transport" } }));
     this.queue.close();
     try {
       this.child?.kill("SIGTERM");

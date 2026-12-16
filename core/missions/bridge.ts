@@ -66,6 +66,7 @@ export interface BridgeOptions {
 interface LiveSession {
   readonly session: AgentSession;
   readonly pump: AbortController;
+  readonly declinable: Set<string>;
   readonly requests: Map<string, "approval" | "question" | "unsupported">;
 }
 
@@ -154,7 +155,8 @@ export class CoreAgentBridge implements ProtocolAdapter {
     const session = this.sessionOf(runId);
     const kind = live?.requests.get(requestId);
     if (!session || !kind || kind === "unsupported") return { status: "unavailable" };
-    if ((kind === "question") !== (decision.behavior === "answer")) return { status: "unavailable" };
+    const decline = kind === "question" && decision.behavior === "deny" && live?.declinable.has(requestId);
+    if (!decline && (kind === "question") !== (decision.behavior === "answer")) return { status: "unavailable" };
     live!.requests.delete(requestId);
     try {
       const outcome = await session.respondApproval(requestId, decision);
@@ -190,7 +192,7 @@ export class CoreAgentBridge implements ProtocolAdapter {
       ...extra,
     });
     const pump = new AbortController();
-    this.sessions.set(request.runId, { session, pump, requests: new Map() });
+    this.sessions.set(request.runId, { session, pump, declinable: new Set(), requests: new Map() });
     this.options.onSession?.(request.runId, session);
     void this.pump(request, session, sink, pump.signal);
     return { runId: request.runId, ...(session.nativeSessionId !== null ? { nativeSessionId: session.nativeSessionId } : {}) };
@@ -202,7 +204,9 @@ export class CoreAgentBridge implements ProtocolAdapter {
     try {
       for await (const event of session.events()) {
         if (signal.aborted) break;
+        if (event.type === "error" && event.terminal !== true && this.kind === "codex") continue;
         for (const mapped of this.map(event, request)) sink.emit(mapped);
+        if (event.type === "error" && event.terminal === true) break;
       }
     } catch (error) {
       if (signal.aborted) return;
@@ -279,6 +283,8 @@ export class CoreAgentBridge implements ProtocolAdapter {
           }),
         ];
       case "question.requested":
+        if (event.questions[0]?.canDecline) this.sessions.get(request.runId)?.declinable.add(event.requestId);
+        else this.sessions.get(request.runId)?.declinable.delete(event.requestId);
         this.sessions.get(request.runId)?.requests.set(event.requestId, event.questions.length === 1 && event.questions[0]?.multiple !== true ? "question" : "unsupported");
         return [
           this.next(request, {
