@@ -24,7 +24,7 @@ export function registerItems(router: Router, bots: BotHomes) {
         "SELECT id,title,state,links,revision FROM bot_items WHERE bot_id=? ORDER BY rowid DESC",
       )
       .all(id)
-      .map((row) => ({ ...row, links: JSON.parse(String(row.links)) }));
+      .map((row) => ({ ...row, state:row.state==="waiting"?"active":row.state, links: JSON.parse(String(row.links)) }));
   }
   router.get(path, "owner", (ctx) => ({
     status: 200,
@@ -36,6 +36,7 @@ export function registerItems(router: Router, bots: BotHomes) {
     rejectUnknownFields(input, ["id", "revision", "title", "state", "links"]);
     const title = requireString(input, "title", { maxLength: 200 }).trim();
     const state = requireOneOf(input, "state", itemStates);
+    if(state==="waiting") throw new ApiError("invalid_request","等你由待处理请求决定",400);
     if (!title || !Array.isArray(input.links) || input.links.length > 32)
       throw new ApiError("invalid_request", "请填写标题，最多关联 32 项", 400);
     const links = JSON.stringify(
