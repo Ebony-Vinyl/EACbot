@@ -344,6 +344,7 @@ export class TerminalServicePort implements TerminalPort {
     return this.#service.start({
       environmentId: input.environmentId,
       tool: input.tool,
+      ...(input.cwd !== undefined ? { cwd: input.cwd } : {}),
       missionId: input.missionId ?? "manual",
       runId: input.runId ?? "manual",
       ...(input.cols !== undefined ? { cols: input.cols } : {}),

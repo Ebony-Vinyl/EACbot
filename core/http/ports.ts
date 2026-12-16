@@ -15,6 +15,7 @@ export type MissionReadPolicy = (caller: Caller, mission: Mission) => boolean;
  * acceptance already live: this layer owns no task state of its own. */
 export interface MissionPort {
   execute(command: MissionCommand): Promise<CommandResult>;
+  workspaceCwd(mission: Mission, workspaceId: string): string;
   getMission(id: string): Mission | undefined;
   listMissions(): Mission[];
   missionTree(rootMissionId: string): MissionTreeNode | undefined;
@@ -96,6 +97,7 @@ export interface TerminalPort {
   start(input: {
     environmentId: string;
     tool: "hermes" | "claude" | "codex" | "opencode" | "pi" | "omp";
+    cwd?: string;
     missionId?: string;
     runId?: string;
     cols?: number;

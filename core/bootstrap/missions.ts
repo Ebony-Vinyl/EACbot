@@ -1,5 +1,6 @@
 import { threadItems } from "../missions/thread-store.ts";
 import type { MissionLogEntry } from "../../packages/contracts/events.ts";
+import { workspacePolicy } from "../missions/run-policy.ts";
 import type { Mission, MissionTreeNode } from "../../packages/contracts/mission.ts";
 import type { MissionRuntime } from "../missions/runtime.ts";
 import type { MissionPort, MissionReadPolicy } from "../http/ports.ts";
@@ -50,6 +51,7 @@ export function missionPort(
 ): MissionPort {
   return {
     execute: (command) => runtime.execute(command),
+    workspaceCwd: (mission, id) => workspacePolicy(runtime.contextValue.db, id, mission.environment, mission.agent).cwd,
     getMission: (id: string): Mission | undefined => runtime.store.getMission(id),
     listMissions: (): Mission[] => runtime.store.listMissions(),
     missionTree: (rootMissionId: string): MissionTreeNode | undefined => runtime.store.missionTree(rootMissionId),

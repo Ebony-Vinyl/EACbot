@@ -344,11 +344,22 @@ function registerTerminals(deps: RouteDeps, router: Router): void {
   router.post("/api/v1/terminals", DEVICE, async (context) => {
     const body = requireObject(await readJsonBody(context.req));
     rejectUnknownFields(body, ["environmentId", "tool", "missionId", "runId", "cols", "rows", "name"]);
+    const environmentId = requireString(body, "environmentId", { maxLength: 200 });
+    const link = optionalStringField(body, "missionId");
+    const mission = link.missionId ? deps.missions.getMission(link.missionId) : undefined;
+    const workspace = mission?.workspaceId;
+    let cwd: string | undefined;
+    if (mission && workspace && workspace !== "default:" + mission.environment.id) {
+      if (context.caller?.scope !== "owner") throw new ApiError("forbidden", "only the owner can start a workspace terminal", 403);
+      if (environmentId !== mission.environment.id) throw new ApiError("invalid_request", "workspace environment mismatch", 400);
+      cwd = deps.missions.workspaceCwd(mission, workspace);
+    }
     const terminal = await deps.terminals.start({
-      environmentId: requireString(body, "environmentId", { maxLength: 200 }),
+      environmentId,
+      ...(cwd !== undefined ? { cwd } : {}),
       tool: requireOneOf(body, "tool", ["hermes", "claude", "codex", "opencode", "pi", "omp"]) as
         "hermes" | "claude" | "codex" | "opencode" | "pi" | "omp",
-      ...optionalStringField(body, "missionId"),
+      ...link,
       ...optionalStringField(body, "runId"),
       ...optionalIntegerField(body, "cols", 1, 1000),
       ...optionalIntegerField(body, "rows", 1, 1000),

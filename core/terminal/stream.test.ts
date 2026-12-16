@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { DuplexLike, TerminalStream } from "../http/ports.ts";
 import { Opcode } from "../http/websocket.ts";
@@ -561,6 +561,13 @@ describe("control message parsing", () => {
 });
 
 describe("the terminal port", () => {
+  it("passes the resolved workspace directory to the terminal service", async () => {
+    const h = await harness();
+    const start = vi.spyOn(h.service, "start").mockResolvedValue(h.service.get(h.terminalId)!);
+    await new TerminalServicePort(h.service).start({ environmentId: "env-1", tool: "codex", cwd: "/fixture/workspace" });
+    expect(start).toHaveBeenCalledWith(expect.objectContaining({ cwd: "/fixture/workspace" }));
+  });
+
   it("lists and reads the same references the service does", async () => {
     const h = await harness();
     const port = new TerminalServicePort(h.service);
