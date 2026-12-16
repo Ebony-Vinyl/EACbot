@@ -456,6 +456,8 @@ async function missionCommand(context: RequestContext, type: CommandType): Promi
     case "mission.create": {
       const model = optionalModel(body);
       const parentMissionId = optionalString(body, "parentMissionId", { maxLength: 200 });
+      if (context.req.headers["x-eac-workbench"] && (body.botId !== undefined || body.botThread !== undefined))
+        throw new ApiError("forbidden", "Bot 只在本机运行", 403);
       if ((body.botId !== undefined || body.botThread !== undefined || body.workspaceId !== undefined || body.agentInstanceId !== undefined) && context.caller?.scope !== "owner") {
         throw new ApiError("forbidden", "only the owner can select a workspace or agent instance", 403);
       }

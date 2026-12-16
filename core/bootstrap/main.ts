@@ -47,7 +47,7 @@ const spawnAgent: SpawnFn = (command, args, options) =>
 
 const desktop = process.send !== undefined && process.env.EAC_CORE_DESKTOP_ORIGIN !== undefined;
 const useFake = process.env.EAC_CORE_FAKE_AGENTS === "1" || (!desktop && !existsSync(join(dataDir, "core.json")));
-const local = desktop ? await discoverLocalComputer(process.env) : undefined;
+const local = !useFake ? await discoverLocalComputer(process.env) : undefined;
 const agents = useFake ? fakeAgents() : null;
 const production = agents === null
   ? buildProductionComposition({
@@ -68,6 +68,7 @@ const identity = new IdentityService();
 
 const bots = new BotHomes(dataDir, (kind, id) => runtime.contextValue.resolveInstance?.(kind, id));
 const server = await startServer({
+  allowRemote: !useFake,
   bots,
   workerRuntime: runtime,
   botThreads: connectBotThreads(runtime.contextValue.db, bots),

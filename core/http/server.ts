@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { Server } from "node:http";
+import { Server, ServerResponse as UpgradeResponse } from "node:http";
 import type { Duplex } from "node:stream";
 
 import type { EventHub } from "../events/hub.ts";
@@ -13,6 +13,7 @@ import type { Caller, Closable, RequestContext, Route, RouteResult } from "./con
 import { Router } from "./router.ts";
 
 export interface HttpLayerOptions {
+  readonly remote?: ReturnType<typeof import("./machines.ts").machines>;
   readonly identity: IdentityService;
   readonly events: EventHub;
   readonly router: Router;
@@ -57,6 +58,13 @@ export function createHttpLayer(options: HttpLayerOptions): HttpLayer {
     options.events.publish(input);
   };
 
+  function remote(req: IncomingMessage) {
+    if (!options.remote || !requestPath(req).startsWith("/api/v1/remote/")) return;
+    if (!isLoopback(req.socket.remoteAddress) || options.identity.authenticateHeader(req.headers.authorization).scope !== "owner")
+      throw new ApiError("forbidden", "仅主人可以连接远端工作台", 403);
+    return options.remote;
+  }
+
   async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const requestId = resolveRequestId(req.headers["x-request-id"]);
     const origin = typeof req.headers.origin === "string" ? req.headers.origin : undefined;
@@ -69,6 +77,8 @@ export function createHttpLayer(options: HttpLayerOptions): HttpLayer {
       if (options.beforeRoute !== undefined && (await options.beforeRoute(req, res))) return;
       if (res.headersSent) return;
 
+      const relay = remote(req);
+      if (relay) return await relay(req, res);
       const matched = options.router.match(req.method ?? "GET", requestPath(req));
       if (matched === undefined) throw new ApiError("not_found", "no such route", 404);
       if (matched === "method_not_allowed") throw new ApiError("method_not_allowed", "this path has no such method", 405);
@@ -128,6 +138,11 @@ export function createHttpLayer(options: HttpLayerOptions): HttpLayer {
   async function upgrade(req: IncomingMessage, socket: Duplex, head: Buffer): Promise<void> {
     const requestId = resolveRequestId(req.headers["x-request-id"]);
     try {
+      const relay = remote(req);
+      if (relay) {
+        if (req.headers.origin && !sameHost(req, req.headers.origin)) throw new ApiError("forbidden_origin", "origin denied", 403);
+        return await relay(req, new UpgradeResponse(req), socket as import("node:net").Socket, head);
+      }
       const matched = options.router.matchUpgrade(requestPath(req));
       if (matched === undefined || matched === "method_not_allowed") {
         throw new ApiError("not_found", "no such upgrade route", 404);
