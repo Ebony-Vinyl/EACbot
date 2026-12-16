@@ -53,6 +53,8 @@ import "./workbench-shell.css";
 import "./workbench-panel.css";
 
 export interface WorkbenchProps {
+  readonly requestedMission?: string | null;
+  readonly onOpened?: () => void;
   /** Injected in tests; the browser's own storage in the app. */
   readonly storage?: StorageLike | null;
 }
@@ -181,6 +183,14 @@ export function Workbench(props: WorkbenchProps = {}) {
       activeMissionId: missionId,
     }));
   }, [byId, key, change, setLayout]);
+
+  useEffect(() => {
+    const id = props.requestedMission;
+    if (!id || loading) return;
+    if (byId.has(id)) openMission(id);
+    else setConnectionNote("任务已不可用，请刷新任务列表。");
+    props.onOpened?.();
+  }, [props.requestedMission, props.onOpened, loading, byId, openMission]);
 
   const closeMission = useCallback((missionId: string): void => {
     setLayout((current) => {

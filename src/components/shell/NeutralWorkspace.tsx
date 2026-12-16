@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
-  IconAffiliate, IconCalendarEvent, IconChartLine, IconDots, IconFolder, IconHeartbeat, IconHelpCircle, IconHome, IconInbox,
+  IconCalendarEvent, IconChartLine, IconDots, IconFolder, IconHeartbeat, IconHelpCircle, IconHome, IconInbox,
   IconKeyboard, IconListCheck, IconMenu2, IconMoon, IconMusic, IconPlug, IconRobot, IconServer,
   IconRoute, IconSearch, IconSettings, IconSun, IconTerminal2, IconUsersGroup, IconX,
 } from "@tabler/icons-react";
@@ -23,17 +23,14 @@ type Destination = { view: string; label: LocaleKey; icon: typeof IconRobot; act
 const destinations: readonly { label: LocaleKey; items: readonly Destination[] }[] = [
   { label: "neutral.workspace", items: [
     { view: "chat", label: "neutral.chat", icon: IconRobot, action: { type: "showChat" }, rail: true },
-    { view: "herdr", label: "sidebar.nav.herdr", icon: IconAffiliate, action: { type: "showNewPage", page: "herdr" }, rail: true },
+    { view: "workbench", label: "workspaceUi.copy20", icon: IconTerminal2, action: { type: "showNewPage", page: "workbench" }, rail: true },
     { view: "task-center", label: "neutral.board", icon: IconListCheck, action: { type: "showTaskCenter" }, rail: true, admin: true },
-    { view: "missions", label: "neutral.executions", icon: IconListCheck, action: { type: "showNewPage", page: "missions" } },
     { view: "routines", label: "neutral.schedule", icon: IconCalendarEvent, action: { type: "showRoutines" } },
     { view: "usage", label: "settings.section.usage", icon: IconChartLine, action: { type: "toggleAppSettings", open: true, section: "usage" }, rail: true, admin: true, localOnly: true },
   ] },
   { label: "neutral.resources", items: [
     { view: "hermes", label: "sidebar.nav.hermes", icon: IconRobot, action: { type: "showNewPage", page: "hermes" } },
-    { view: "agents", label: "sidebar.nav.agents", icon: IconUsersGroup, action: { type: "showNewPage", page: "agents" } },
     { view: "computers", label: "sidebar.nav.computers", icon: CloudComputerIcon, action: { type: "showNewPage", page: "computers" }, rail: true },
-    { view: "terminals", label: "sidebar.nav.terminals", icon: IconTerminal2, action: { type: "showNewPage", page: "terminals" } },
     { view: "files", label: "neutral.files", icon: IconFolder, action: { type: "showFiles" }, rail: true },
     { view: "platforms", label: "neutral.platforms", icon: IconRoute, action: { type: "showPlatforms" } },
   ] },

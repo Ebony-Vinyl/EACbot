@@ -569,18 +569,15 @@ export interface ModelVariantSession {
 /** The pages EACbot's own command centre adds to the shell. They are views of
  * the same window, not a second application: the rail, the background layer and
  * the skins are the ones the rest of the app uses. */
-export const NEW_PAGES = ["herdr", "hermes", "missions", "computers", "agents", "terminals"] as const;
+export const NEW_PAGES = ["workbench", "hermes", "computers"] as const;
 
 export type NewPage = (typeof NEW_PAGES)[number];
 
 /** The skin token and label each new page goes by in the rail and the tab. */
 export const NEW_PAGE_LABELS: Readonly<Record<NewPage, string>> = {
-  herdr: "Herdr",
+  workbench: "Workbench",
   hermes: "Hermes",
-  missions: "Tasks",
   computers: "Computers",
-  agents: "Agents",
-  terminals: "Terminals",
 };
 
 export interface AppState {
