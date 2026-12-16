@@ -1,3 +1,4 @@
+import { dispatchEffect, unresolvedEffects, type UnresolvedEffect } from "./outbox.ts";
 import type { AgentAdapter, NativeResponseDelivery } from "../../packages/contracts/adapter.ts";
 import type { AgentKind } from "../../packages/contracts/agents.ts";
 import type { CommandResult, MissionCommand } from "../../packages/contracts/commands.ts";
@@ -36,6 +37,7 @@ export interface LimboRun {
 
 /** What a restarted process reads back without touching a native agent. */
 export interface RecoveryReport {
+  readonly unresolvedEffects: readonly UnresolvedEffect[];
   readonly openMissions: readonly Mission[];
   /** Runs accepted but never started. They need an explicit `start`. */
   readonly unstartedRuns: readonly Run[];
@@ -90,10 +92,15 @@ export class MissionRuntime {
    * The durable record is already committed, so a native failure is recorded
    * as a typed run failure instead of leaving the mission running forever. */
   async execute(command: MissionCommand): Promise<CommandResult> {
+    if (this.db.isTransaction) throw new Error("runtime execution requires its own transaction");
     const result = executeCommand(this.context, command);
     if (result.replayed) return result.nativeDelivery?.status === "pending"
       ? { ...result, nativeDelivery: { status: "indeterminate" }, error: { code: "result_unknown", retryable: false } }
       : result;
+    return dispatchEffect(this.db, command.commandId, () => this.deliver(command, result));
+  }
+
+  private async deliver(command: MissionCommand, result: CommandResult): Promise<CommandResult> {
     this.publishLatest(result.missionId, result.runId);
 
     switch (command.type) {
@@ -180,7 +187,7 @@ export class MissionRuntime {
         }
       }
     }
-    return { openMissions, unstartedRuns, interruptedRuns, limboRuns };
+    return { openMissions, unstartedRuns, interruptedRuns, limboRuns, unresolvedEffects: unresolvedEffects(this.db) };
   }
 
   /** Reads the whole tree back from disk: missions, runs and the event log. */

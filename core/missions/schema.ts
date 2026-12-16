@@ -151,4 +151,9 @@ export const SCHEMA_STATEMENTS: readonly string[] = [
     INSERT INTO turn_items(thread_id, event_seq, run_id, kind)
     SELECT id, NEW.seq, NEW.run_id, NEW.type FROM threads WHERE mission_id = NEW.mission_id;
   END`,
+  `CREATE TABLE IF NOT EXISTS effect_outbox (
+    command_id TEXT PRIMARY KEY REFERENCES commands(command_id),
+    state TEXT NOT NULL CHECK(state IN ('pending','claimed','completed','indeterminate'))
+  )`,
+  `CREATE INDEX IF NOT EXISTS unresolved_effects ON effect_outbox(state) WHERE state != 'completed'`,
 ];
