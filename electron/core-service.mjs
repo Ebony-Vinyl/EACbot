@@ -9,20 +9,34 @@ export function createCoreService({ entry, dataDir, origin, identityRegistry, ex
   let stopped = false;
   let key;
   let expiresAt = 0;
-  function stop() {
+  let draining;
+  let closed = false;
+  function stop(final = true) {
+    if (final) closed = true;
     stopped = true;
-    child?.kill();
+    const retiring = child;
     child = undefined;
     ready = undefined;
+    if (retiring && retiring.exitCode == null && retiring.signalCode == null) {
+      draining = new Promise(resolve => {
+        const timer = setTimeout(() => retiring.kill("SIGKILL"), 5000);
+        retiring.once("exit", () => { clearTimeout(timer); draining = undefined; resolve(); });
+        retiring.kill("SIGTERM");
+      });
+    }
+    return draining ?? Promise.resolve();
   }
   function connect(commandPath = process.env.PATH) {
+    if (closed) return Promise.reject(new Error("任务服务已停止"));
     const directory = dataDir();
     const allowedOrigin = origin();
     const identities = identityRegistry?.();
     const nextKey = JSON.stringify([directory, allowedOrigin, identities]);
-    if (key !== nextKey) { stop(); key = nextKey; }
-    if (ready && expiresAt && expiresAt <= Date.now()) stop();
+    if (key !== nextKey) { stop(false); key = nextKey; }
+    if (ready && expiresAt && expiresAt <= Date.now()) stop(false);
+    if (draining) return draining.then(() => connect(commandPath));
     if (ready) return ready;
+    expiresAt = 0;
     stopped = false;
     const proc = spawn(entry, [], {
       execPath,
@@ -33,18 +47,20 @@ export function createCoreService({ entry, dataDir, origin, identityRegistry, ex
     });
     child = proc;
     ready = new Promise((resolve, reject) => {
-      const timer = setTimeout(() => { proc.kill(); reject(new Error("任务服务启动超时")); }, 30_000);
+      const timer = setTimeout(() => { if(child===proc) stop(false); reject(new Error("任务服务启动超时")); }, 30_000);
       proc.once("error", error => { clearTimeout(timer); if (child === proc) ready = undefined; reject(error); });
       proc.on("message", message => {
+        if (child !== proc) return;
+        if (message?.type === "eac-core-busy") return reject(new Error("任务服务仍被另一个进程占用"));
         if (message?.type !== "eac-core-ready") return;
         clearTimeout(timer);
         expiresAt = Date.parse(message.connection.session.expiresAt);
         resolve(message.connection);
       });
-      proc.once("exit", () => {
+      proc.once("exit", code => {
         clearTimeout(timer);
         if (child === proc) { child = undefined; ready = undefined; }
-        reject(new Error(stopped ? "任务服务已停止" : "任务服务已退出"));
+        reject(new Error(code === 73 ? "任务服务仍被另一个进程占用" : stopped ? "任务服务已停止" : "任务服务已退出"));
       });
     });
     return ready;
@@ -62,6 +78,6 @@ export function createCoreService({ entry, dataDir, origin, identityRegistry, ex
 export function answerCoreRequest(proc, message, connect) {
   if (message?.type !== "eac-core-connect" || typeof message.id !== "string") return false;
   const answer = connection => proc.postMessage({ type: "eac-core-ready", id: message.id, connection });
-  void connect().then(answer, () => answer(null)).catch(() => {});
+  void connect().then(answer, error => error?.message === "任务服务仍被另一个进程占用" ? proc.postMessage({type:"eac-core-busy", id:message.id}) : answer(null)).catch(() => {});
   return true;
 }

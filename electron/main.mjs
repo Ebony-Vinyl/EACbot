@@ -2438,7 +2438,7 @@ const taskCore = createCoreService({
   origin: rendererOrigin,
   source: !app.isPackaged,
 });
-app.on("before-quit", () => { taskCore.stop(); musicWindows.destroy(); });
+app.on("before-quit", () => { musicWindows.destroy(); });
 
 // No renderer-supplied address, token, paid flag or callback can choose an account or activate Pro.
 for (const method of ["state", "begin", "signInAgain", "reopen", "cancel", "refresh", "signOut", "openDashboard"]) {
@@ -3099,7 +3099,7 @@ app.on("before-quit", (e) => {
   ]);
   const cleanup = Promise.all([
     daozai?.close(),
-    ownedHelperCleanup,
+    ownedHelperCleanup, taskCore.stop(),
     stoppingServer.then((stopped) => {
       if (!stopped) slog("server child did not stop before desktop exit; retaining the data-directory lease");
     }),
