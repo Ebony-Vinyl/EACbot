@@ -1,6 +1,4 @@
-import { useState } from "react";
 import { AdeSidebar } from "./AdeSidebar";
-import { browserStorage } from "./layout-storage";
 import { t } from "@/lib/i18n";
 /** The left rail: the computers and spaces work runs on, the agents that can
  * run it, and the missions and terminals each one has.
@@ -30,6 +28,8 @@ export interface MachineGroup {
 }
 
 export interface WorkbenchSidebarProps {
+  readonly modern: boolean;
+  readonly toggleLayout: () => void;
   readonly machines: readonly MachineGroup[];
   readonly agents: readonly AgentDescriptor[];
   readonly missions: readonly Mission[];
@@ -76,12 +76,7 @@ function describeEnvironment(environment: Mission["environment"]): string {
 
 export function WorkbenchSidebar(props: WorkbenchSidebarProps) {
   const { collapsed } = props;
-  const key="eacbot.workbench.newLayout";
-  const [modern,setModern]=useState(()=>{try{return browserStorage()?.getItem(key)==="1";}catch{return false;}});
-  function toggle(){
-    setModern(!modern);
-    try{browserStorage()?.setItem(key,modern?"0":"1");}catch{return;}
-  }
+  const {modern, toggleLayout: toggle} = props;
   return (
     <aside className="wb-side" data-collapsed={collapsed ? "true" : "false"} aria-label={t("workspaceUi.copy80")}>
       <div className="wb-side-head">

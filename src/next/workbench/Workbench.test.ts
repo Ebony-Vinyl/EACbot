@@ -156,6 +156,53 @@ describe("the workbench shell", () => {
     expect(text()).not.toContain("需要我 ·");
   });
 
+  it("isolates tabs, split panes and view preferences across workspaces and reloads", async () => {
+    const store = storage();
+    fixture.missions = [
+      mission({ workspaceId: "w", title: "Alpha" }),
+      mission({ workspaceId: "w", title: "Bravo", id: "b", rootMissionId: "b" }),
+      mission({ workspaceId: "other", title: "Charlie", id: "c", rootMissionId: "c" }),
+    ];
+    const tabs = () => host.querySelector(".wb-tabs")?.textContent;
+    const panes = () => host.querySelectorAll(".wb-pane").length;
+    await render(store);
+    await click("试用新布局");
+    await click("Alpha");
+    await click("Bravo");
+    await act(async () => host.querySelectorAll<HTMLButtonElement>(".wb-status button[aria-pressed]")[2]!.click());
+    await click("⇥");
+    expect(panes()).toBe(2);
+    await click("Charlie");
+    expect(tabs()).not.toContain("Alpha");
+    expect(panes()).toBe(1);
+    await click("Bravo");
+    expect(tabs()).toContain("Alpha");
+    expect(tabs()).not.toContain("Charlie");
+    expect(panes()).toBe(2);
+    await act(() => root.unmount());
+    root = createRoot(host);
+    await render(store);
+    expect(host.querySelector(".wb-body")?.getAttribute("data-view")).toBe("split");
+    expect(tabs()).toContain("Bravo");
+    expect(panes()).toBe(2);
+    await click("切回经典布局");
+    expect(tabs()).not.toContain("Bravo");
+    await click("试用新布局");
+    expect(panes()).toBe(2);
+  });
+
+  it("keeps the new layout usable when local storage is unavailable", async () => {
+    const store = storage();
+    store.setItem = () => { throw new Error("quota"); };
+    fixture.missions = [mission({ workspaceId: "w", title: "Alpha" })];
+    await render(store);
+    await click("试用新布局");
+    await click("Alpha");
+    await click("切回经典布局");
+    await click("试用新布局");
+    expect(host.querySelector(".wb-tabs")?.textContent).toContain("Alpha");
+  });
+
   it("shows the machines, agents and missions it was given", async () => {
     fixture.missions = [mission()];
     fixture.terminals = [terminal()];
