@@ -132,11 +132,11 @@ export function MachinePicker({ environment }: { environment?: string } = {}) {
           <DialogTitle>工作台运行位置</DialogTitle>
           <p>
             在电脑设置中登记 SSH 主机并核对指纹。远端需自行安装同版本 EACbot 和
-            Agent，登录 Agent，配置 core.json 并常驻运行 core。
+            Agent，登录 Agent，配置 core.json 并常驻运行 core。主人配对码仅可使用一次，10 分钟内有效。
           </p>
           <code className="break-all">
             EAC_CORE_DATA_DIR=/path/to/core-data EAC_CORE_HOST=127.0.0.1
-            EAC_CORE_PORT={Number(port) || 8789} node --experimental-strip-types
+            EAC_CORE_PAIR_SCOPE=owner EAC_CORE_PORT={Number(port) || 8789} node --experimental-strip-types
             core/bootstrap/main.ts
           </code>
           <select
