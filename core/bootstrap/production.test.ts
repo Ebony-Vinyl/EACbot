@@ -17,6 +17,7 @@ afterEach(() => {
 });
 
 interface FixtureOptions {
+  readonly discoveredAgents?: readonly import("./config.ts").CoreConfigAgent[];
   readonly agents?: readonly Record<string, unknown>[];
   readonly environments?: readonly Record<string, unknown>[];
   readonly hostEnv?: Record<string, string | undefined>;
@@ -59,6 +60,7 @@ function fixture(options: FixtureOptions = {}) {
   }
   const composition = buildProductionComposition({
     dataDir: dir,
+    ...(options.discoveredAgents ? { discoveredAgents: options.discoveredAgents } : {}),
     configPath,
     spawn: spawn.spawn,
     fetch: http.fetch,
@@ -576,4 +578,14 @@ describe("instance routing", () => {
     expect(runtime.store.listMissions()).toEqual([]);
     expect(f.spawn.calls).toHaveLength(0);
   });
+});
+
+it("keeps configured ids and reports duplicate discoveries without aborting startup", () => {
+  const found = { agentId: "codex", home: join(HOME, "local"), enabled: true, authMode: "subscription" } as const;
+  const f = fixture({ agents: [pi()], discoveredAgents: [
+    { ...found, id: "pi-main" }, { ...found, id: "local" }, { ...found, id: "local" },
+  ] });
+  expect(f.composition.instanceFor("pi")).toBe("pi-main");
+  expect(f.composition.instanceFor("codex")).toBe("local");
+  expect(f.composition.skipped).toEqual([{ instanceId: "local", agentId: "codex", reason: "duplicate agent instance id" }]);
 });
