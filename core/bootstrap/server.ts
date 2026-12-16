@@ -1,3 +1,5 @@
+import { registerBots } from "../bots/routes.ts";
+import type { BotHomes } from "../bots/home.ts";
 import { registerDelivery } from "../source-control/routes.ts";
 import { registerReview } from "../review/routes.ts";
 import { registerSnapshots } from "../snapshots/routes.ts";
@@ -21,6 +23,7 @@ export const SERVER_VERSION = "0.2.0-core.1";
 
 export interface ServerComposition {
   readonly snapshots?: Snapshots;
+  readonly bots?: BotHomes;
   readonly workspaces?: Workspaces;
   readonly herdr?: HerdrSessions;
   readonly missions: MissionPort;
@@ -81,6 +84,7 @@ export function composeServer(composition: ServerComposition): ComposedServer {
   };
   registerRoutes(deps);
   if (composition.snapshots) registerSnapshots(router, composition.snapshots);
+  if (composition.bots) registerBots(router, composition.bots);
   if (composition.workspaces) registerWorkspaceRoutes(router, composition.workspaces);
   if (composition.workspaces) registerReview(router, composition.workspaces, composition.snapshots);
   if (composition.workspaces) registerDelivery(router, composition.workspaces);
