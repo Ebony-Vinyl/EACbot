@@ -1,4 +1,7 @@
-import { randomUUID } from "node:crypto";
+import type { IdentityService } from "../identity/service.ts";
+import { machineProof } from "../identity/sessions.ts";
+import { sha256Hex } from "../identity/crypto.ts";
+import { randomBytes, timingSafeEqual, randomUUID } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
@@ -24,17 +27,19 @@ interface Binding {
   id: string;
   environment: string;
   fingerprint: string;
+  sessionId?: string;
   token: string;
   expiresAt: string;
 }
 const changed = () =>
   new ApiError(
     "machine_changed",
-    "SSH 指纹或远端 core 机器 ID 已变更，已阻止连接。",
+    "SSH 指纹或远端 core 机器 ID 已变更，或配对证明无效。已阻止连接，请核对机器后重新配对。",
     409,
   );
 export function machines(
   router: Router,
+  identity: IdentityService,
   root: string,
   port: EnvironmentStorePort,
   version: string,
@@ -52,6 +57,14 @@ export function machines(
     () => ({ status: 200, body: { id, version } }),
     "public",
   );
+  router.post("/api/v1/machine/proof", "readonly", async ctx => {
+    if (!ctx.loopback) throw changed();
+    const body = requireObject(await readJsonBody(ctx.req));
+    const nonce = requireString(body, "nonce", {maxLength:64});
+    if (!/^[a-f0-9]{64}$/.test(nonce)) throw changed();
+    const session = requireString(body, "session", {maxLength:128});
+    return {status:200,body:{proof:identity.proveOwner(session,id,version,nonce)}};
+  }, "public");
   const bindings = () =>
     readdirSync(dir)
       .filter((name) => valid.test(name))
@@ -139,6 +152,7 @@ export function machines(
             environment,
             id: peer.id,
             fingerprint,
+            sessionId: requireString(session,"id",{maxLength:128}),
             token: result.token,
             expiresAt: session.expiresAt,
           }),
@@ -154,7 +168,7 @@ export function machines(
           paired:
             body.code !== undefined ||
             !!(
-              old &&
+              old?.sessionId &&
               old.environment === environment &&
               Date.parse(old.expiresAt) > Date.now()
             ),
@@ -194,6 +208,12 @@ export function machines(
         binding.fingerprint,
         binding.id,
       );
+      if (!binding.sessionId) throw changed();
+      const nonce = randomBytes(32).toString("hex");
+      const {proof} = await channel.exchange("/api/v1/machine/proof", {nonce, session:binding.sessionId})
+        .catch(() => {throw changed()});
+      const expected = machineProof(sha256Hex(binding.token),binding.sessionId,peer.id,peer.version,nonce);
+      if (typeof proof !== "string" || !/^[a-f0-9]{64}$/.test(proof) || !timingSafeEqual(expected, Buffer.from(proof,"hex"))) throw changed();
       url.pathname = "/api/v1/" + match[2] + (match[3] ?? "");
       if (
         peer.version !== version &&
