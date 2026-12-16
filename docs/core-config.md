@@ -178,9 +178,13 @@ terminal ports stay inert until a terminal transport is composed.
 在自己的主机上安装同一版本的 EACbot 及依赖，自行安装和登录 Agent。先在独立数据目录中准备有效的 `core.json`。在 EACbot 根目录运行以下命令，替换数据目录示例，并用自己的服务管理器保持进程常驻。不要把端口暴露到公网。
 
 ```sh
-EAC_CORE_DATA_DIR=/path/to/core-data EAC_CORE_HOST=127.0.0.1 EAC_CORE_PORT=8789 node --experimental-strip-types core/bootstrap/main.ts
+EAC_CORE_DATA_DIR=/path/to/core-data EAC_CORE_HOST=127.0.0.1 EAC_CORE_PORT=8789 EAC_CORE_PAIR_SCOPE=owner node --experimental-strip-types core/bootstrap/main.ts
 ```
 
 在电脑设置中添加 SSH 主机，通过独立渠道核对主机指纹后再保存。在工作台点“本机 · 切换机器”，核对机器 ID，输入远端控制台显示的配对码。SSH 需要允许到 127.0.0.1:8789 的转发。远端 core 重启或会话失效后重新配对。地址变化时重新登记同一主机并配对。主机密钥或机器 ID 有变化时停止连接，先确认原因。返回本机不会终止远端任务。
 
 远端 core 端口默认为 8789。多人共用主机时，分别登记各自的 SSH 账号并在工作台填写各自的 EAC_CORE_PORT，配对后按机器保存。旧配对缺少会话编号时须重新配对。
+
+默认启动生成没有任务授权的 device 配对码。仅当明确设置 `EAC_CORE_PAIR_SCOPE=owner` 时，独立 core 才在标准输出打印主人配对码，仅限回环领取，10 分钟内一次有效。不要将标准输出重定向到共享日志。只接受 owner 和 device 两种配置值。桌面主人通过私有 IPC 连接。
+
+在工作台的“设备授权”中选择配对新手机或已配对设备。范围可以是不共享、全部任务、项目或 Bot。审批需单独勾选。“我的手机”预设会同时选中全部任务和审批，保存或生成配对码后生效。读取包括任务历史和回合期间工作区其他人产生的变化。撤销授权会关闭对应事件流，无法收回已经读取的内容。会话只存在内存，重启后手机和 SSH 均需重新配对。
