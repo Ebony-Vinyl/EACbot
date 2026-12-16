@@ -56,7 +56,7 @@ export function claudeArgs(input: {
     "--output-format", "stream-json",
     "--input-format", "stream-json",
     "--verbose",
-    "--include-partial-messages",
+    "--include-partial-messages", "--permission-prompt-tool", "stdio",
     "--permission-mode", input.permissionMode,
   ];
   if (input.resume) args.push("--resume", input.resume);

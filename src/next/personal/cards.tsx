@@ -92,11 +92,12 @@ export function ApprovalCard({ approval, onDecide, isBusy = false }: ApprovalCar
               <Button variant="primary" size="sm" disabled={trimmed.length === 0 || isBusy} onClick={() => onDecide("answer", trimmed)}>
                 发送回答
               </Button>
+              {approval.canDecline && <Button variant="danger" size="sm" disabled={isBusy} onClick={() => onDecide("deny")}>拒绝</Button>}
             </>
           ) : (
             <>
               <Button variant="primary" size="sm" disabled={isBusy} onClick={() => onDecide("allow")}>
-                允许
+                允许一次
               </Button>
               <Button variant="danger" size="sm" disabled={isBusy} onClick={() => onDecide("deny")}>
                 拒绝

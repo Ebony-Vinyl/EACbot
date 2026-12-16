@@ -46,6 +46,7 @@ sealed interface ConversationItem {
         val decidedBy: String?,
         val runId: String?,
         val requestKind: String = "approval",
+        val canDecline: Boolean = false,
     ) : ConversationItem {
         val isPending: Boolean get() = decision == null
     }
@@ -233,6 +234,7 @@ object ConversationFolder {
                     seq = entry.seq,
                     approvalId = approvalId,
                     requestKind = payload.stringOrNull("kind") ?: "approval",
+                    canDecline = ((payload["questions"] as? kotlinx.serialization.json.JsonArray)?.singleOrNull() as? JsonObject)?.booleanOrNull("canDecline") == true,
                     action = payload.stringOrNull("action") ?: "",
                     detail = payload.stringOrNull("detail") ?: "",
                     expiresAt = payload.stringOrNull("expiresAt"),
@@ -263,6 +265,8 @@ object ConversationFolder {
                 }
             }
             "run.waiting_input" -> {
+                val approvalId = payload.stringOrNull("approvalId")
+                if (approvalId != null && items.any { it is ConversationItem.ApprovalCard && it.approvalId == approvalId }) return
                 items += ConversationItem.QuestionCard(
                     seq = entry.seq,
                     question = payload.stringOrNull("question") ?: "",

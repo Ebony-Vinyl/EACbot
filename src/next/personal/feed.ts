@@ -48,6 +48,7 @@ export interface ToolFeedItem {
 }
 
 export interface ApprovalFeedItem {
+  readonly canDecline?: boolean;
   readonly requestKind?: "approval" | "question" | "unsupported";
   readonly kind: "approval";
   readonly id: string;
@@ -193,6 +194,7 @@ export function buildFeed(entries: readonly MissionLogEntry[], options: FeedOpti
         if (approvalId === undefined) break;
         push({
           kind: "approval",
+          ...(payload.kind === "question" && Array.isArray(payload.questions) && payload.questions[0]?.canDecline === true ? { canDecline: true } : {}),
           requestKind: payload.kind === "question" ? "question"
             : payload.kind === undefined || payload.kind === "approval" ? "approval" : "unsupported",
           id: entry.eventId,
@@ -222,6 +224,7 @@ export function buildFeed(entries: readonly MissionLogEntry[], options: FeedOpti
         break;
       }
       case "run.waiting_input": {
+        if (typeof payload.approvalId === "string" && approvals.has(payload.approvalId)) break;
         const question = stringField(payload, "question");
         if (question === undefined) break;
         push({ kind: "question", id: entry.eventId, at: entry.at, question });

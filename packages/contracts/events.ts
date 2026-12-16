@@ -84,6 +84,7 @@ export interface RunApprovalRequestedEvent extends AdapterEventEnvelope {
 
 /** Structured native question metadata. Answers remain in the native response command. */
 export interface MissionQuestion {
+  readonly canDecline?: boolean;
   readonly question: string;
   readonly header?: string;
   readonly options: readonly { readonly label: string; readonly description?: string }[];

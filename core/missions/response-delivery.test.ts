@@ -37,9 +37,9 @@ async function fixture() {
     return decision.behavior === "allow" ? "allowed-once" : decision.behavior === "deny" ? "rejected" : "answered";
   };
   await vi.waitFor(() => expect(runtime.store.requireRun(runId).nativeStartedAt).toBeDefined());
-  const request = async (requestId = "original-request", question = false) => {
+  const request = async (requestId = "original-request", question = false, canDecline = false) => {
     native.emit(question
-      ? { type: "question.requested", requestId, title: "Choose a branch", questions: [{ question: "Branch?", options: [{ label: "main", description: "Default" }, { label: "staging" }] }] }
+      ? { type: "question.requested", requestId, title: "Choose a branch", questions: [{ question: "Branch?", ...(canDecline ? { canDecline } : {}), options: [{ label: "main", description: "Default" }, { label: "staging" }] }] }
       : { type: "approval.requested", requestId, title: "Write a file", detail: "Fixture change" });
     const approvalId = `${runId}:${requestId}`;
     await vi.waitFor(() => expect(runtime.records.getApproval(approvalId)).toBeDefined());
@@ -65,6 +65,17 @@ describe("native mission response delivery", () => {
     expect(responses).toEqual([{ requestId: "original-request", decision: { behavior: decision } }]);
     expect(result).toMatchObject({ durableAccepted: true, requestId: "original-request", approvalId, runId: fixtureState.runId, nativeDelivery: { status: "delivered" } });
     expect(runtime.records.requireApproval(approvalId).status).toBe(decision === "allow" ? "allowed" : "denied");
+  });
+
+  it("only declines questions which explicitly support declining", async () => {
+    const f = await fixture();
+    const id = await f.request("form", true, true);
+    await expect(f.runtime.execute(f.command(id))).rejects.toMatchObject({ code: "invalid_request" });
+    const result = await f.runtime.execute(f.command(id, { decision: "deny" }));
+    expect(result.nativeDelivery?.status).toBe("delivered");
+    expect(f.responses).toEqual([{ requestId: "form", decision: { behavior: "deny" } }]);
+    expect(f.runtime.records.requireApproval(id).status).toBe("denied");
+    expect(f.runtime.store.requireMission(f.missionId).status).toBe("running");
   });
 
   it("preserves structured options and submits input to the native question", async () => {

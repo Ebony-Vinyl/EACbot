@@ -1,3 +1,4 @@
+import { usageLimit } from "../../failure.ts";
 import { readFileSync } from "node:fs";
 import type {
   AgentAdapter, AgentCapabilities, AgentEvent, AgentSession, ApprovalDecision, ApprovalOutcome, ProviderModel,
@@ -18,6 +19,7 @@ export interface CodexAdapterOptions {
   home: string;
   cli?: string;
   clientVersion?: string;
+  handshakeMs?: number;
 }
 
 /** Codex over its `app-server` JSON-RPC. One process per session; `thread/resume` carries the
@@ -53,6 +55,7 @@ class CodexSession implements AgentSession {
   private threadId: string | null = null;
   private turnId: string | null = null;
   private settled = false;
+  private limited = false;
 
   constructor(descriptor: AgentDescriptor, options: CodexAdapterOptions, input: SessionCreateInput) {
     this.descriptor = descriptor;
@@ -95,7 +98,7 @@ class CodexSession implements AgentSession {
   }
 
   private async handshake(rpc: JsonRpcPeer): Promise<this> {
-    await rpc.call("initialize", initializeParams(this.options.clientVersion ?? "0.0.0"));
+    await rpc.call("initialize", initializeParams(this.options.clientVersion ?? "0.0.0"), this.options.handshakeMs ?? 20_000);
     rpc.notify("initialized", {});
 
     const start = this.input.resumeCursor
@@ -218,6 +221,7 @@ class CodexSession implements AgentSession {
         return;
       }
       case "error": {
+        this.limited ||= usageLimit(note.params.error) || usageLimit(note.params.message);
         const message = typeof note.params.message === "string" ? note.params.message : "Codex reported an error";
         this.queue.push(this.emit(this.sessionId, this.turnId, { type: "error", message }));
         return;
@@ -227,7 +231,8 @@ class CodexSession implements AgentSession {
         // The turn's own status decides: an `error` notification can be a recoverable warning,
         // and calling a completed turn failed would hide the answer it produced.
         const failed = turn.status === "failed";
-        this.finish(!failed, failed ? "failed" : "end_turn");
+        const limited = this.limited || usageLimit(turn.error);
+        this.finish(!failed, failed ? (limited ? "usage_limit" : "failed") : turn.status === "interrupted" ? "interrupted" : "end_turn");
         return;
       }
       case "turn/aborted":
@@ -315,7 +320,9 @@ class CodexSession implements AgentSession {
   private finish(ok: boolean, stopReason: string): void {
     if (this.settled) return;
     this.settled = true;
-    this.queue.push(this.emit(this.sessionId, this.turnId, { type: "turn.completed", ok, stopReason }));
+    this.queue.push(this.emit(this.sessionId, this.turnId, {
+      type: "turn.completed", ok, stopReason, ...(!ok ? { failure: { class: stopReason === "usage_limit" ? "usage_limit" as const : "provider" as const } } : {}),
+    }));
     this.queue.close();
     this.rpc?.dispose("turn ended");
   }
@@ -324,7 +331,7 @@ class CodexSession implements AgentSession {
     if (this.settled) return;
     this.settled = true;
     this.queue.push(this.emit(this.sessionId, this.turnId, { type: "error", message, terminal: true }));
-    this.queue.push(this.emit(this.sessionId, this.turnId, { type: "turn.completed", ok: false, stopReason: "failed" }));
+    this.queue.push(this.emit(this.sessionId, this.turnId, { type: "turn.completed", ok: false, stopReason: "failed", failure: { class: "transport" } }));
     this.queue.close();
     this.rpc?.dispose(message);
   }

@@ -202,7 +202,8 @@ function resolveApproval(ctx: MissionContext, command: Extract<MissionCommand, {
     throw new CommandError("revision_conflict", "the approval moved on", mission.revision);
   }
   if (request.kind === "unsupported") throw new CommandError("capability_missing", "this native request requires its full interface");
-  if (request.kind === "question") {
+  const decline = command.decision === "deny" && request.questions?.[0]?.canDecline;
+  if (request.kind === "question" && !decline) {
     if (command.decision !== "answer") throw new CommandError("invalid_request", "a question requires an answer");
     requireAnswer(request, command.answer);
   } else if (command.decision === "answer") {
