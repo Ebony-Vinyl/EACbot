@@ -1,3 +1,4 @@
+import {useFeatures} from "@/lib/builtin-features";
 import { useEffect, useRef, useState } from "react";
 import {
   Archive,
@@ -564,6 +565,7 @@ export function useSimpleAccount(place: WorkspacePlace, owner: string | null, ar
 export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = false, simple: account }: {
   iconOnly?: boolean; rail?: boolean; circle?: boolean; simple?: SimpleAccount;
 } = {}) {
+  const features=useFeatures();
   const { state, dispatch } = useStore();
   const simple = account !== undefined;
   const [menuOpen, setMenuOpen] = useState(false);
@@ -623,8 +625,8 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
         onAutomations: () => dispatch({ type: "showRoutines", view: "list" }),
         onTeamMap: () => dispatch({ type: "showTeamMap" }),
         onFiles: filesReady ? () => dispatch({ type: "showFiles" }) : undefined,
-        onHealth: () => dispatch({ type: "showHealth" }),
-        onHome: () => dispatch({ type: "showHome" }),
+        onHealth: features.health ? () => dispatch({ type: "showHealth" }) : undefined,
+        onHome: features.home ? () => dispatch({ type: "showHome" }) : undefined,
         onPlatforms: () => dispatch({ type: "showPlatforms" }),
         archived: account.archived,
       }),

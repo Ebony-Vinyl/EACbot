@@ -1,3 +1,4 @@
+import {BuiltinFeatures} from "./BuiltinFeatures";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, ChevronRight, Loader2, Puzzle, RefreshCw, Search, Server, TriangleAlert, Users, X } from "lucide-react";
 import { ExtensionsCatalog } from "./ExtensionsCatalog";
@@ -609,6 +610,7 @@ export function PluginsPanel() {
         </header>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-7 sm:px-7">
+          <BuiltinFeatures />
           {/* The two EACbot-extension surfaces, one click from the top: installable plugins and platform dashboards. */}
           <div className="mb-4 grid gap-2 @container sm:grid-cols-2">
             <button

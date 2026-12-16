@@ -1,3 +1,4 @@
+import {useFeatures} from "@/lib/builtin-features";
 import { openWorkbenchTab } from "@/lib/daozai/navigation";
 import { useState, type ReactNode } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
@@ -46,9 +47,10 @@ const pages = destinations.flatMap(({ items }) => items);
 const railPages = pages.filter((item) => item.rail);
 
 function useDestinationAccess() {
+  const features=useFeatures();
   const admin = useOwnerOrAdmin() === true;
   const remote = typeof window !== "undefined" && window.ogb?.remoteClient?.active === true;
-  return (item: Destination) => (!item.admin || admin) && (!item.localOnly || !remote);
+  return (item: Destination) => (!(item.view==="music"||item.view==="health"||item.view==="home")||features[item.view]) && (!item.admin || admin) && (!item.localOnly || !remote);
 }
 
 function useDestination() {
