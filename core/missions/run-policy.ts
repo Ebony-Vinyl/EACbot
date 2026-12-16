@@ -8,7 +8,7 @@ import type { EnvironmentRef } from "../../packages/contracts/environment.ts";
 import type { Database } from "./db.ts";
 
 export function workspacePolicy(db: Database, workspaceId: string, environment: EnvironmentRef, agent: AgentKind): NonNullable<AdapterStartRequest["policy"]> {
-  if (environment.kind !== "local" || agent === "hermes" || agent === "openCode") {
+  if (environment.kind !== "local" || environment.id !== "local" || agent === "hermes" || agent === "openCode") {
     throw new CommandError("capability_missing", "this agent or environment does not support local working directories");
   }
   const row = db.prepare(`SELECT w.directory FROM workspaces w JOIN projects p ON p.id = w.project_id
