@@ -1,3 +1,4 @@
+import { botContext } from "../bots/threads.ts";
 import { Snapshots } from "../snapshots/outbox.ts";
 import { workspacePolicy } from "./run-policy.ts";
 import { dispatchEffect, unresolvedEffects, type UnresolvedEffect } from "./outbox.ts";
@@ -419,7 +420,7 @@ export class MissionRuntime {
         {
           missionId: mission.id,
           runId: run.id,
-          prompt: mission.prompt,
+          prompt: (botContext(this.db, mission.id)?.identity ?? "") + mission.prompt,
           ...(mission.model !== undefined ? { model: mission.model } : {}),
           environmentId: mission.environment.id,
           ...this.routing(mission),
@@ -454,7 +455,7 @@ export class MissionRuntime {
           runId: run.id,
           readOnlyResume,
           afterSequence: run.lastAdapterSeq,
-          prompt: message?.trim() || (mission.prompt.trim() === RESUME_MESSAGE ? "只汇报当前进展，等待主人指示。" : RESUME_MESSAGE),
+          prompt: (botContext(this.db, mission.id)?.identity ?? "") + (message?.trim() || (mission.prompt.trim() === RESUME_MESSAGE ? "只汇报当前进展，等待主人指示。" : RESUME_MESSAGE)),
           ...(mission.model !== undefined ? { model: mission.model } : {}),
           environmentId: mission.environment.id,
           ...this.routing(mission),
@@ -545,9 +546,10 @@ export class MissionRuntime {
 
   private routing(mission: Mission) {
     const id = mission.workspaceId;
+    const bot = botContext(this.db, mission.id);
     return {
       ...(mission.agentInstanceId ? { agentInstanceId: mission.agentInstanceId } : {}),
-      ...(id && id !== "default:" + mission.environment.id
+      ...(bot ? { policy: bot.policy } : id && id !== "default:" + mission.environment.id
         ? { policy: workspacePolicy(this.db, id, mission.environment, mission.agent) } : {}),
     };
   }
