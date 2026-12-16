@@ -24,17 +24,17 @@ const icons = {
 const basename = (path: string) => path.split(/[\\/]/).filter(Boolean).at(-1) || path;
 
 export function projectTree(rows: Workspace[], missions: readonly Mission[]) {
-  const tree = new Map<string, { name: string; spaces: Map<string, { name: string; tasks: Mission[] }> }>();
+  const tree = new Map<string, { name: string; spaces: Map<string, { name: string; path?: string; tasks: Mission[] }> }>();
   const index = new Map(rows.map((row) => [row.workspaceId, row]));
-  function space(project: string, name: string, id: string, label: string) {
+  function space(project: string, name: string, id: string, label: string, path?: string) {
     if (!tree.has(project)) tree.set(project, { name, spaces: new Map() });
     const group = tree.get(project)!;
-    if (!group.spaces.has(id)) group.spaces.set(id, { name: label, tasks: [] });
+    if (!group.spaces.has(id)) group.spaces.set(id, { name: label, ...(path ? {path} : {}), tasks: [] });
     return group.spaces.get(id)!;
   }
   for (const row of rows) {
     const root = rows.find((item) => item.projectId === row.projectId && !item.branch);
-    space(row.projectId, basename(root?.directory || row.directory), row.workspaceId, row.branch || row.directory);
+    space(row.projectId, basename(root?.directory || row.directory), row.workspaceId, row.branch || basename(row.directory), row.directory);
   }
   for (const task of sortMissions(missions)) {
     const row = index.get(task.workspaceId ?? "");
@@ -144,7 +144,7 @@ export function AdeSidebar({
               <summary>{group.name}</summary>
               {[...group.spaces].map(([wid, w]) => (
                 <details key={wid} open>
-                  <summary>{w.name}</summary>
+                  <summary title={w.path}>{w.name}</summary>
                   {w.tasks.map(item)}
                   {!w.tasks.length && <p>暂无任务</p>}
                 </details>

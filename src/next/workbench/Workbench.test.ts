@@ -142,15 +142,17 @@ describe("the workbench shell", () => {
     fixture.missions = [mission({workspaceId:"w",status:"interrupted",title:"Review work"})];
     await render();
     expect(text()).not.toContain("需要我 ·");
-    await click("新布局");
+    await click("试用新布局");
     expect(text()).toContain("需要我 · 1");
-    expect(text()).toContain("/tmp/sample");
+    expect(host.querySelector('summary[title="/tmp/sample"]')?.textContent).toBe("sample");
+    expect(text()).not.toContain("/tmp/sample");
     await click("Bot");
+    expect(host.querySelector('summary[title="/tmp/sample"]')).toBeNull();
     expect(text()).not.toContain("/tmp/sample");
     expect(text()).toContain("需要我 · 1");
     await click("Review work");
     expect(host.querySelector(".wb-main")?.textContent).toContain("Review work");
-    await click("新布局");
+    await click("切回经典布局");
     expect(text()).not.toContain("需要我 ·");
   });
 

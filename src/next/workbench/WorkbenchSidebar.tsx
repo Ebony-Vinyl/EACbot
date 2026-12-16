@@ -95,7 +95,7 @@ export function WorkbenchSidebar(props: WorkbenchSidebarProps) {
           {collapsed ? "»" : "«"}
         </button>
         {collapsed ? null : <h2 className="wb-side-title">{t("workspaceUi.copy20")}</h2>}
-        {!collapsed && <button type="button" className="wb-button" aria-pressed={modern} onClick={toggle}>新布局</button>}
+        {!collapsed && <button type="button" className="wb-button" aria-pressed={modern} onClick={toggle}>{modern ? "切回经典布局" : "试用新布局"}</button>}
       </div>
 
       {collapsed ? (
