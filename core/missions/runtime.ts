@@ -1,4 +1,4 @@
-import { botContext } from "../bots/threads.ts";
+import { botContext, botIdentity } from "../bots/threads.ts";
 import { Snapshots } from "../snapshots/outbox.ts";
 import { workspacePolicy } from "./run-policy.ts";
 import { dispatchEffect, unresolvedEffects, type UnresolvedEffect } from "./outbox.ts";
@@ -421,7 +421,7 @@ export class MissionRuntime {
         {
           missionId: mission.id,
           runId: run.id,
-          prompt: (botContext(this.db, mission.id)?.identity ?? "") + mission.prompt,
+          prompt: botIdentity(this.db, mission.id) + mission.prompt,
           ...(mission.model !== undefined ? { model: mission.model } : {}),
           environmentId: mission.environment.id,
           ...this.routing(mission),

@@ -1,3 +1,4 @@
+import {registerQq} from "../bots/qq.ts";
 import { registerGroups } from "../bots/groups.ts";
 import { registerAutomations } from "../bots/automations.ts";
 import { registerWorkers } from "../bots/workers.ts";
@@ -135,6 +136,7 @@ export function composeServer(composition: ServerComposition): ComposedServer {
   registerEventsRoute(router, { identity: composition.identity, events, now, missions: composition.missions });
   registerTerminalStreamRoute(router, { terminals: composition.terminals, handler: composition.terminalStreams });
 
+  if(process.env.EAC_CORE_TAKEOVER==="1" && composition.workerRuntime && composition.bots)registerQq(router,composition.workerRuntime,composition.bots);
   if(composition.workerRuntime && composition.bots)registerGroups(router,composition.workerRuntime,composition.bots);
   const stopAutomations = composition.workerRuntime && composition.bots ? registerAutomations(router,composition.workerRuntime,composition.bots) : undefined;
   function listeningPort(): number | undefined {
