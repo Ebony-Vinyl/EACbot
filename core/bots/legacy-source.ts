@@ -1,3 +1,4 @@
+import { archiveReads } from "./check-access.ts";
 import { createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { homedir, tmpdir } from "node:os";
@@ -255,6 +256,7 @@ export function scanCopy(source: string, target: string) {
         cwd,
         overlap,
         skills,
+        connectorReads: archiveReads(b),
         mcp,
         toolScope: b.toolScope,
         approvalMode: b.approvalMode,
