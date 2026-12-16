@@ -4,6 +4,7 @@ import { registerAutomations } from "../bots/automations.ts";
 import { registerWorkers } from "../bots/workers.ts";
 import type { MissionRuntime } from "../missions/runtime.ts";
 import type { connectBotThreads } from "../bots/threads.ts";
+import {syncPausedRules} from "../bots/activate-rules.ts";
 import {registerActivation} from "../bots/activation.ts";
 import { registerBots } from "../bots/routes.ts";
 import type { BotHomes } from "../bots/home.ts";
@@ -141,6 +142,7 @@ export function composeServer(composition: ServerComposition): ComposedServer {
   if(process.env.EAC_CORE_TAKEOVER==="1" && composition.workerRuntime && composition.bots)registerQq(router,composition.workerRuntime,composition.bots);
   if(composition.workerRuntime && composition.bots)registerGroups(router,composition.workerRuntime,composition.bots);
   const stopAutomations = composition.workerRuntime && composition.bots ? registerAutomations(router,composition.workerRuntime,composition.bots) : undefined;
+  if(composition.workerRuntime && composition.bots)syncPausedRules(composition.bots,composition.workerRuntime);
   function listeningPort(): number | undefined {
     const address = layer.server.address();
     return address && typeof address !== "string" ? address.port : undefined;

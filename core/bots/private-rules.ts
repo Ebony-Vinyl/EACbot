@@ -61,6 +61,7 @@ export function privateRules(
     db.prepare(select + " WHERE r.id=?").get(id) as Rule | undefined;
   function authorize(rule: Rule) {
     const bot = bots.get(rule.bot);
+    if(bots.activation(rule.bot) && process.env.EAC_CORE_TAKEOVER!=="1")return "旧档案尚未接管";
     if (bot.instanceId !== rule.instance) return "实例已变化，请重新确认";
     const row = bots.activation(rule.bot) ?? bots.db
       .prepare("SELECT payload FROM legacy_archive WHERE kind='bot' AND id=?")

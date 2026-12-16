@@ -1,3 +1,4 @@
+import { syncPausedRules } from "./activate-rules.ts";
 import { parseToolScope } from "../../shared/tool-scope.ts";
 import { readJsonBody } from "../http/body.ts";
 import type { Router } from "../http/router.ts";
@@ -223,6 +224,7 @@ export function registerActivation(
         interrupt: scan.active,
       });
     });
+    syncPausedRules(bots,r);
     return { status: 200, body: { activated: true } };
   });
   const tasks = r.contextValue.db;
