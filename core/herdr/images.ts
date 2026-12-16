@@ -1,4 +1,4 @@
-import { messageImageTargetAt, openMessageFile } from "../../server/message-file.ts";
+import { messageImageTargetAt, openMessageFile } from "../../packages/message-files/index.ts";
 
 /** Only an image embedded at this exact position in the authoritative message may be opened, within its project. */
 export async function readHerdrImage(text: string, offset: number, project: string): Promise<{ dataUrl: string }> {

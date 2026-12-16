@@ -93,7 +93,7 @@ describe("essential CI", () => {
     const files = globSync(coreConfig.test!.include!, { cwd: root }).sort();
     expect(files).toEqual(globSync("core/**/*.test.ts", { cwd: root }).sort());
     expect(files.length).toBeGreaterThan(0);
-    expect(coreConfig.test!.setupFiles).toContain("server/testing/setup.ts");
+    expect(coreConfig.test!.setupFiles).toContain("core/testing/setup.ts");
   });
 
   it("reports failures and skips as a failed summary", () => {
