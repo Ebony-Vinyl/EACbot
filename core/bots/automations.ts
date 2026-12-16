@@ -86,6 +86,7 @@ export function registerAutomations(
   router: Router,
   r: MissionRuntime,
   bots: BotHomes,
+  beforeSchedule?:()=>void,
 ) {
   const db = r.contextValue.db;
   db.exec(`CREATE TABLE IF NOT EXISTS bot_rules(
@@ -338,6 +339,7 @@ export function registerAutomations(
     }
     return view(b.id);
   });
+  beforeSchedule?.();
   tick(startupDue);
   const timer = setInterval(() => {
     try {

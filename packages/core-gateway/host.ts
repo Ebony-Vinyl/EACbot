@@ -9,7 +9,7 @@ export interface Connection {
   session: { scope: string; expiresAt: string };
 }
 
-interface Reply { type: string; id?: string; connection?: Connection }
+interface Reply { message?:string; type: string; id?: string; connection?: Connection }
 interface Port {
   postMessage(message: unknown): void;
   on(type: "message", listener: (event: {data: Reply}) => void): void;
@@ -36,6 +36,7 @@ function desktopConnection(port: Port) {
   const ready = waitForConnection();
   const timer = setTimeout(() => ready.reject(new Error("Desktop core unavailable")), 25000);
   function receive({ data }: { data: Reply }) {
+    if(data?.type==="eac-core-blocked"&&data.id===id)return ready.reject(Error(data.message));
     if (data?.type === "eac-core-busy" && data.id === id) return ready.reject(new Error("任务服务仍被另一个进程占用"));
     if (data?.type !== "eac-core-ready" || data.id !== id) return;
     try { ready.resolve(connection(data)); } catch (error) { ready.reject(error); }
@@ -70,6 +71,7 @@ export function coreHost(dataDir: string, desktop: boolean, port = (process as N
     const fail = (code?: unknown) => ready.reject(new Error(code === 73 ? "任务服务仍被另一个进程占用" : "Core unavailable"));
     const timer = setTimeout(fail, 25000);
     const accept = (reply: Reply) => {
+      if(reply?.type==="eac-core-blocked")return ready.reject(Error(reply.message));
       if (reply?.type === "eac-core-busy") return fail(73);
       if (reply?.type !== "eac-core-ready") return;
       try { ready.resolve(connection(reply)); } catch (error) { ready.reject(error); }

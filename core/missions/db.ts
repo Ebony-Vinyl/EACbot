@@ -1,4 +1,5 @@
-import { DatabaseSync } from "node:sqlite";
+import {trialDatabase} from "../bootstrap/trial.ts";
+import type { DatabaseSync } from "node:sqlite";
 
 import { migrateThreads } from "./thread-store.ts";
 import { SCHEMA_STATEMENTS } from "./schema.ts";
@@ -10,7 +11,7 @@ const depthByDatabase = new WeakMap<Database, number>();
 /** SQLite writes one WAL frame per commit; `synchronous=FULL` is what makes a
  * command durable before its native execution starts. */
 export function openDatabase(path: string): Database {
-  const db = new DatabaseSync(path);
+  const db = trialDatabase(path);
   db.exec("PRAGMA journal_mode = WAL");
   db.exec("PRAGMA synchronous = FULL");
   db.exec("PRAGMA foreign_keys = ON");

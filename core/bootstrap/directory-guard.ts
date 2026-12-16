@@ -14,7 +14,7 @@ import {
   readdirSync,
   realpathSync,
   renameSync,
-  unlinkSync,
+  unlinkSync, rmdirSync,
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
@@ -122,16 +122,15 @@ export async function lockDirectory(directory: string) {
     let retained = 0;
     for (const entry of old) {
       const folder = join(base, entry);
-      if (
-        !lstatSync(folder).isDirectory() ||
-        !regular(join(folder, "manifest.json"))
-      )
-        continue;
+      if (!lstatSync(folder).isDirectory()) continue;
+      if (!readdirSync(folder).length) { rmdirSync(folder); continue; }
+      if (!regular(join(folder, "manifest.json"))) continue;
       if (++retained < 5) continue;
       for (const name of ["manifest.json", ...names]) {
         const target = join(folder, name);
         if (regular(target)) unlinkSync(target);
       }
+      if (!readdirSync(folder).length) rmdirSync(folder);
     }
     return id;
   }

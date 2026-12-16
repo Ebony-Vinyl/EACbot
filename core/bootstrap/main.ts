@@ -1,3 +1,4 @@
+import {startup} from "./trial.ts";
 import { lockDirectory } from "./directory-guard.ts";
 import { SERVER_VERSION } from "./server.ts";
 import { connectBotThreads } from "../bots/threads.ts";
@@ -45,7 +46,7 @@ const guard = await lockDirectory(dataDir).catch(error => {
   }
   throw error;
 });
-if (!desktop && process.argv[2] === "--snapshot-core") {
+if (process.argv[2] === "--snapshot-core") {
   console.log(await guard.snapshot(SERVER_VERSION));
   process.exit(0);
 }
@@ -69,78 +70,87 @@ const spawnAgent: SpawnFn = (command, args, options) =>
 
 const useFake = process.env.EAC_CORE_FAKE_AGENTS === "1" || (!desktop && !existsSync(join(dataDir, "core.json")));
 const local = !useFake ? await discoverLocalComputer(process.env) : undefined;
-const agents = useFake ? fakeAgents() : null;
-const production = agents === null
-  ? buildProductionComposition({
-      dataDir,
-      discoveredAgents: local ? localAgents(local) : [],
-      spawn: spawnAgent,
-      fetch: (input, init) => fetch(input, init),
-      hostEnv: process.env,
-      onError: (error, context) => process.stderr.write(`${context}: ${describe(error)}\n`),
-    })
-  : null;
-const runtime = production?.runtime ?? agents!.runtime;
-const catalog: AgentCatalogPort = production?.agents ?? agents!.catalog;
-const computers = openComputers(dataDir);
-const herdr = local ? new HerdrSessions(computers.terminals.service, local, dataDir) : undefined;
-const staticRoot = join(process.cwd(), "dist");
-const identity = new IdentityService();
+async function boot(){
+  const agents = useFake ? fakeAgents() : null;
+  const production = agents === null
+    ? buildProductionComposition({
+        dataDir,
+        discoveredAgents: local ? localAgents(local) : [],
+        spawn: spawnAgent,
+        fetch: (input, init) => fetch(input, init),
+        hostEnv: process.env,
+        onError: (error, context) => process.stderr.write(`${context}: ${describe(error)}\n`),
+      })
+    : null;
+  const runtime = production?.runtime ?? agents!.runtime;
+  const catalog: AgentCatalogPort = production?.agents ?? agents!.catalog;
+  const computers = openComputers(dataDir);
+  const herdr = local ? new HerdrSessions(computers.terminals.service, local, dataDir) : undefined;
+  const staticRoot = join(process.cwd(), "dist");
+  const identity = new IdentityService();
 
-const bots = new BotHomes(dataDir, (kind, id) => runtime.contextValue.resolveInstance?.(kind, id));
-const server = await startServer({
-  pairingScope: desktop ? "device" : pairingScope,
-  allowRemote: !useFake,
-  bots,
-  workerRuntime: runtime,
-  botThreads: connectBotThreads(runtime.contextValue.db, bots),
-  snapshots: runtime.snapshots,
-  workspaces: new Workspaces(runtime.contextValue.db, join(dataDir, "worktrees")),
-  runtime,
-  identity,
-  ...workspaceOwnerMissionAccess(runtime, identity),
-  herdr,
-  ...(desktop ? { cors: { enabled: true, allowedOrigins: [process.env.EAC_CORE_DESKTOP_ORIGIN!] }, printPairingCode: () => {} } : {}),
-  agents: catalog,
-  environments: computers.environments,
-  terminals: computers.terminals.terminals,
-  terminalStreams: computers.terminals.terminalStreams,
-  ...(existsSync(join(staticRoot, "index.html")) ? { staticRoot } : {}),
-  listen: { host: process.env.EAC_CORE_HOST ?? "127.0.0.1", port: Number(process.env.EAC_CORE_PORT ?? 8789) },
-  onError: (error, context) => process.stderr.write(`${context}: ${describe(error)}\n`),
-});
-process.stdout.write(`EACbot core listening at ${server.url}\n`);
-if (desktop) {
-  const announce = () => {
-    const issued = server.identity.desktopOwner();
-    process.send!({ type: "eac-core-ready", connection: { baseUrl: `${server.url}/api/v1`, token: issued.token, session: { ...issued.session, expiresAt: new Date(issued.session.expiresAt).toISOString() } } });
-
-  };
-  announce();
-  process.on("message", (message: { type?: string }) => {
-    if (message?.type === "eac-core-renew") announce();
+  const bots = new BotHomes(dataDir, (kind, id) => runtime.contextValue.resolveInstance?.(kind, id));
+  const server = await startServer({
+    pairingScope: !desktop && pairingScope === "owner" ? "owner" : "device",
+    allowRemote: !useFake,
+    bots,
+    workerRuntime: runtime,
+    botThreads: connectBotThreads(runtime.contextValue.db, bots),
+    snapshots: runtime.snapshots,
+    workspaces: new Workspaces(runtime.contextValue.db, join(dataDir, "worktrees")),
+    runtime,
+    identity,
+    ...workspaceOwnerMissionAccess(runtime, identity),
+    herdr,
+    ...(desktop ? { cors: { enabled: true, allowedOrigins: [process.env.EAC_CORE_DESKTOP_ORIGIN!] }, printPairingCode: () => {} } : {}),
+    agents: catalog,
+    environments: computers.environments,
+    terminals: computers.terminals.terminals,
+    terminalStreams: computers.terminals.terminalStreams,
+    ...(existsSync(join(staticRoot, "index.html")) ? { staticRoot } : {}),
+    listen: { host: process.env.EAC_CORE_HOST ?? "127.0.0.1", port: Number(process.env.EAC_CORE_PORT ?? 8789) },
+    onError: (error, context) => process.stderr.write(`${context}: ${describe(error)}\n`),
   });
-}
+  process.stdout.write(`EACbot core listening at ${server.url}\n`);
+  if (desktop) {
+    const announce = () => {
+      const issued = server.identity.desktopOwner();
+      process.send!({ type: "eac-core-ready", connection: { baseUrl: `${server.url}/api/v1`, token: issued.token, session: { ...issued.session, expiresAt: new Date(issued.session.expiresAt).toISOString() } } });
 
-for (const skipped of production?.skipped ?? []) {
-  process.stderr.write(`agent ${skipped.instanceId} skipped: ${skipped.reason}\n`);
-}
+    };
+    announce();
+    process.on("message", (message: { type?: string }) => {
+      if (message?.type === "eac-core-renew") announce();
+    });
+  }
 
-let closing=false;
-const shutdown = async (): Promise<void> => {
-  if(closing)return;
-  closing=true;
-  await server.shutdown();
-  bots.db.close();
-  herdr?.close();
-  computers.terminals.close();
-  if (production !== null) production.close();
-  else (runtime as MissionRuntime).close();
-  if (process.connected) process.disconnect?.();
-};
-process.once("SIGINT", () => void shutdown());
-process.once("SIGTERM", () => void shutdown());
-if (desktop) process.once("disconnect", () => void shutdown());
+  for (const skipped of production?.skipped ?? []) {
+    process.stderr.write(`agent ${skipped.instanceId} skipped: ${skipped.reason}\n`);
+  }
+
+  let closing=false;
+  const shutdown = async (): Promise<void> => {
+    if(closing)return;
+    closing=true;
+    await server.shutdown();
+    bots.db.close();
+    herdr?.close();
+    computers.terminals.close();
+    if (production !== null) production.close();
+    else (runtime as MissionRuntime).close();
+    if (process.connected) process.disconnect?.();
+  };
+  process.once("SIGINT", () => void shutdown());
+  process.once("SIGTERM", () => void shutdown());
+  if (desktop) process.once("disconnect", () => void shutdown());
+}
+await startup(dataDir,guard,SERVER_VERSION,boot).catch(error=>{
+ const message=String(error?.message);
+ if(/^(安全只读模式|迁移或自检失败|数据库需要更高版本|接管预检)/.test(message)){
+ process.send?.({type:"eac-core-blocked",message});
+ console.error(message);process.exitCode=78;process.disconnect?.();setTimeout(()=>process.exit(78),100);
+ }else throw error;
+});
 
 interface Computers {
   readonly environments: EnvironmentPort;

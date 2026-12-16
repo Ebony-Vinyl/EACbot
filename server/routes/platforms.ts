@@ -75,6 +75,7 @@ function ownerPrincipal(query: URLSearchParams): MemoryRequestPrincipal {
 }
 
 /** Platform accounts, inbound routing and shared memory spaces. Every path is owner-only. */
+import {allowed as coreAllowed} from "../../packages/core-gateway/proxy.ts";
 export function createPlatformRoutes(deps: PlatformRouteDeps): RouteHandler {
   return async ({ req, res, url, path, method, auth, json, readBody }) => {
     const platformPath = path === "/api/platforms" || path.startsWith("/api/platforms/");
@@ -93,6 +94,24 @@ export function createPlatformRoutes(deps: PlatformRouteDeps): RouteHandler {
     };
 
     if (platformPath) {
+      const q=deps.inbound?.receipts;
+      if(path==="/api/platforms/qq/receipts"){
+        if(!coreAllowed(auth,false,req))return json(res,403,{error:"仅限本机主人"});
+        if(method==="GET")return json(res,200,q?await q.attention():{items:[],upgrade:false});
+        if(method==="POST"&&q?.decide(await body()))return json(res,200,{ok:true});
+        return json(res,409,{error:"回执状态已变化"});
+      }
+      const claim=accountIdFromPath(path,"/outbox/claim");
+      if(q&&claim&&method==="POST"){
+        const input=await body();
+        if(input.protocol!==1||!coreAllowed(auth,false,req))return json(res,403,{error:"QQ 插件需要升级"});
+        if(input.action==="ack"){
+          const ok=q.ack(claim,input);
+          return json(res,ok?200:409,{ok});
+        }
+        if(input.action==="claim")return json(res,200,{message:await deps.inbound?.claim(claim)});
+        return json(res,400,{error:"无效操作"});
+      }
       try {
         if (method === "GET" && path === "/api/platforms/qq/preflight" && deps.inbound)
           return json(res, 200, deps.inbound.qqPreflight());
@@ -279,6 +298,10 @@ export function createPlatformRoutes(deps: PlatformRouteDeps): RouteHandler {
       const outboxPath = accountIdFromPath(path, "/outbox");
       if (deps.outbox && method === "GET" && outboxPath) {
         try {
+          if(q && deps.accounts.listAccounts().some(a=>a.platform==="qq"&&a.accountId===outboxPath)){
+            if(url.searchParams.get("claim")==="1")return json(res,200,{claim:1,messages:q.active?[]:deps.outbox.list(outboxPath,url.searchParams.get("since")??undefined)});
+            if(q.active){q.outdated(outboxPath);return json(res,426,{error:"QQ 插件需要升级"});}
+          }
           return json(res, 200, { messages: deps.outbox.list(outboxPath, url.searchParams.get("since") ?? undefined) });
         } catch (error) {
           if (error instanceof PlatformOutboxError) return json(res, OUTBOX_STATUS[error.code], { error: error.message, code: error.code });

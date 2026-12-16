@@ -21,12 +21,13 @@ const wait = { status: 200, body: { done: false } };
 export function registerQq(router: Router, r: MissionRuntime, bots: BotHomes) {
   const db = r.contextValue.db;
   db.exec(
-    "CREATE TABLE IF NOT EXISTS qq_receipts(event TEXT PRIMARY KEY,audience TEXT NOT NULL,command TEXT UNIQUE NOT NULL,input TEXT NOT NULL,reply TEXT)",
+    "CREATE TABLE IF NOT EXISTS qq_receipts(event TEXT PRIMARY KEY,audience TEXT NOT NULL,command TEXT UNIQUE NOT NULL,input TEXT NOT NULL,reply TEXT); CREATE TABLE IF NOT EXISTS qq_delivery_keys(event TEXT PRIMARY KEY REFERENCES qq_receipts(event) ON DELETE CASCADE, delivery TEXT NOT NULL)",
   );
   const path = "/api/v1/qq/inbound";
-  router.post(path, "owner", async (ctx) => {
+  if(process.env.EAC_CORE_TAKEOVER==="1")router.post(path, "owner", async (ctx) => {
     const body = requireObject(await readJsonBody(ctx.req));
     rejectUnknownFields(body, [
+      "delivery",
       "account",
       "event",
       "bot",
@@ -36,6 +37,7 @@ export function registerQq(router: Router, r: MissionRuntime, bots: BotHomes) {
       "sender",
       "text",
     ]);
+    const delivery=requireString(body,"delivery",{maxLength:64});
     const account = requireString(body, "account", { maxLength: 120 });
     const event = hash(
       account,
@@ -89,6 +91,7 @@ export function registerQq(router: Router, r: MissionRuntime, bots: BotHomes) {
       "INSERT INTO qq_receipts(event,audience,command,input) VALUES(?,?,?,?)",
     ).run(event, audience, command, input);
     try {
+      db.prepare("INSERT INTO qq_delivery_keys VALUES(?,?)").run(event,delivery);
       await r.execute({
         type: "mission.create",
         commandId: command,
@@ -115,14 +118,17 @@ export function registerQq(router: Router, r: MissionRuntime, bots: BotHomes) {
     }
     return { status: 200, body: { receipt: event } };
   });
+  router.get(path + "/unrouted", "owner", () => ({status:200,body:{missing:db.prepare("SELECT event FROM qq_receipts WHERE reply IS NULL").all().map(x=>x.event)}}));
   router.get(path + "/:receipt", "owner", (ctx) => {
     const key = ctx.params.receipt!;
+    if(!db.prepare("SELECT 1 FROM qq_delivery_keys WHERE event=? AND delivery=?").get(key,ctx.query.get("delivery")??""))return wait;
     const row = db
       .prepare(
         "SELECT r.id,r.mission_id,q.reply FROM qq_receipts q JOIN runs r ON r.accepted_command_id=q.command WHERE q.event=?",
       )
       .get(key);
-    if (!row || row.reply !== null) return done("");
+    if (!row) return wait;
+    if (row.reply !== null) return done(String(row.reply));
     const m = r.store.requireMission(String(row.mission_id));
     const run = r.store.latestRun(m.id);
     const needsApp =
