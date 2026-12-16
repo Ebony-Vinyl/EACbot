@@ -1,3 +1,4 @@
+import {QqReceipts} from "./QqReceipts";
 import { LegacyAccess } from "@/components/LegacyAccess";
 import { remoteMachine } from "../../../packages/client-runtime/http";
 import { Workers } from "./Workers";
@@ -90,6 +91,7 @@ export function AdeSidebar({
       current = false;
     };
   }, [key]);
+  const [receipts,setReceipts]=useState(0);
   const [pendingInstances,setPendingInstances]=useState(0);
   const tasks = sortMissions(missions).filter((m) =>
     !m.botId && !m.workerBotId && ["waiting_input", "interrupted", "failed"].includes(m.status),
@@ -125,7 +127,8 @@ export function AdeSidebar({
         </button>
       </div>
       <details open>
-        <summary>需要我 · {pendingInstances + botCount + tasks.length + attention.length + requested.length}</summary>
+        <summary>需要我 · {(remoteMachine ? 0 : receipts) + pendingInstances + botCount + tasks.length + attention.length + requested.length}</summary>
+        {!remoteMachine && <QqReceipts onCount={setReceipts} />}
         {!remoteMachine && <LegacyAccess onCount={setPendingInstances} />}
         {!remoteMachine && <Workers onCount={setBotCount} missions={missions} open={onOpenMission} />}
         {tasks.map(item)}

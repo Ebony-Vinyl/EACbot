@@ -2,7 +2,8 @@ import { soulSystemPrompt } from "./soul.ts";
 import { BOT_PROFILE_LIMITS } from "../../shared/bot-profile.ts";
 import { inTransaction } from "../missions/db.ts";
 import { randomUUID } from "node:crypto";
-import { DatabaseSync } from "node:sqlite";
+import {trialDatabase} from "../bootstrap/trial.ts";
+import type { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
 import { mkdirSync, realpathSync, lstatSync, readFileSync, writeFileSync, renameSync, unlinkSync } from "node:fs";
 import type { AgentKind } from "../../packages/contracts/agents.ts";
@@ -46,7 +47,7 @@ export class BotHomes {
     const file = join(base, "eac.db");
     const stat = lstatSync(file, { throwIfNoEntry: false });
     if (stat && (!stat.isFile() || stat.nlink !== 1)) throw new Error("invalid eac.db");
-    this.db = new DatabaseSync(file);
+    this.db = trialDatabase(file);
     this.db.exec(`PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;
       CREATE TABLE IF NOT EXISTS bot_souls(id TEXT PRIMARY KEY, soul TEXT NOT NULL, soulHash TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS manual_reads(bot TEXT,tool TEXT,PRIMARY KEY(bot,tool));

@@ -2910,7 +2910,7 @@ app.whenReady().then(async () => {
   }
   registerCuaIpc();
   androidDevice.registerIpc(ipcMain);
-  registerUpdaterIpc({ pageAllowed: updaterPageAllowed });
+  registerUpdaterIpc({ pageAllowed: updaterPageAllowed, snapshot: taskCore.snapshot });
   desktopPrefs = nativeText.prefs;
   daozai = installDaozai({ app, ipcMain, prefs: createDaozaiPrefs({ userData: app.getPath("userData") }),
     authority: createDaozaiAuthority({ mainWindow: () => mainWindow, identity: () => ({

@@ -8,6 +8,8 @@ import type { Caller } from "../http/context.ts";
 import type { IdentityService } from "../identity/service.ts";
 import { ApiError } from "../http/errors.ts";
 
+import {deviceVisible} from "../identity/device-visible.ts";
+
 export interface MissionAccessPolicy {
   readonly canReadMission: MissionReadPolicy;
   readonly canAccessMissions?: (caller: Caller) => boolean;
@@ -29,14 +31,9 @@ export function workspaceOwnerMissionAccess(
     const local = runtime.store.getMission(mission.id);
     if (!local) return false;
     if (caller.scope !== "owner") {
-      if (local.privateCheck) return false;
-      const grant = identity.grant(caller.sessionId);
-      if (grant.range === "all") return true;
-      if (!grant.id) return false;
-      if (grant.range === "bot") return local.botId === grant.id || local.workerBotId === grant.id;
-      return grant.range === "project" && !!local.workspaceId && !!runtime.contextValue.db.prepare(
+      return deviceVisible(local,identity.grant(caller.sessionId),(workspace,id)=>!!runtime.contextValue.db.prepare(
         "SELECT 1 FROM workspaces WHERE id=? AND project_id=?"
-      ).get(local.workspaceId,grant.id);
+      ).get(workspace,id));
     }
     const root = local ? runtime.store.getMission(local.rootMissionId) : undefined;
     return root !== undefined && root.id === root.rootMissionId && local?.rootMissionId === mission.rootMissionId;

@@ -51,6 +51,7 @@ export function createCoreService({ entry, dataDir, origin, identityRegistry, ex
       proc.once("error", error => { clearTimeout(timer); if (child === proc) ready = undefined; reject(error); });
       proc.on("message", message => {
         if (child !== proc) return;
+        if(message?.type==="eac-core-blocked")return reject(Error(message.message));
         if (message?.type === "eac-core-busy") return reject(new Error("任务服务仍被另一个进程占用"));
         if (message?.type !== "eac-core-ready") return;
         clearTimeout(timer);
@@ -72,12 +73,28 @@ export function createCoreService({ entry, dataDir, origin, identityRegistry, ex
     const address = new URL(connection.baseUrl);
     return address.protocol === "http:" && address.hostname === "127.0.0.1" ? Number(address.port) : null;
   }
-  return { connect, stop, devicePort };
+  async function snapshot() {
+    if (closed) return;
+    await stop(false);
+    const proc = spawn(entry, ["--snapshot-core"], {
+      execPath, execArgv: source ? ["--experimental-strip-types"] : [],
+      env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", EAC_CORE_DATA_DIR: dataDir(), EAC_CORE_DESKTOP_ORIGIN: "" },
+      stdio: ["ignore","ignore","ignore","ipc"], windowsHide: true,
+    });
+    draining = new Promise(resolve => {
+      const timer = setTimeout(() => proc.kill("SIGKILL"), 30000);
+      const finish = () => { clearTimeout(timer); draining=undefined; resolve(); };
+      proc.once("error",finish);
+      proc.once("exit",finish);
+    });
+    return draining;
+  }
+  return { connect, stop, devicePort, snapshot };
 }
 
 export function answerCoreRequest(proc, message, connect) {
   if (message?.type !== "eac-core-connect" || typeof message.id !== "string") return false;
   const answer = connection => proc.postMessage({ type: "eac-core-ready", id: message.id, connection });
-  void connect().then(answer, error => error?.message === "任务服务仍被另一个进程占用" ? proc.postMessage({type:"eac-core-busy", id:message.id}) : answer(null)).catch(() => {});
+  void connect().then(answer, error => /^(安全只读模式|迁移或自检失败|数据库需要更高版本|接管预检)/.test(error?.message) ? proc.postMessage({type:"eac-core-blocked",id:message.id,message:error.message}) : error?.message === "任务服务仍被另一个进程占用" ? proc.postMessage({type:"eac-core-busy", id:message.id}) : answer(null)).catch(() => {});
   return true;
 }

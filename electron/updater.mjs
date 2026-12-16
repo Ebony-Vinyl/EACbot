@@ -124,7 +124,7 @@ export function sendUpdaterState() {
   setState({});
 }
 
-export function registerUpdaterIpc({ pageAllowed: allowed }) {
+export function registerUpdaterIpc({ pageAllowed: allowed, snapshot }) {
   pageAllowed = allowed;
   const guarded = (channel, handler) => (event) => {
     if (!pageAllowed(event)) throw new Error(`${channel} is only available in this app's window`);
@@ -132,7 +132,7 @@ export function registerUpdaterIpc({ pageAllowed: allowed }) {
   };
   ipcMain.handle("update:get-state", guarded("update:get-state", view));
   ipcMain.handle("update:check", guarded("update:check", () => updaterCoordinator?.check(true)));
-  ipcMain.handle("update:install", guarded("update:install", () => updaterCoordinator?.install()));
+  ipcMain.handle("update:install", guarded("update:install", async () => { try { await snapshot?.(); } catch {} return updaterCoordinator?.install(); }));
   ipcMain.handle("update:seen", guarded("update:seen", () => {
     if (!launch?.updated) return;
     updateSeen(quietRecord());

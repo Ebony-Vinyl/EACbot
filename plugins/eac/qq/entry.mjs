@@ -243,9 +243,18 @@ async function flushOutbox() {
   }
 }
 
+async function claimReceipt(action, ticket = {}) {
+  const response = await fetch(`${config.serverUrl}/api/platforms/accounts/${config.accountId}/outbox/claim`, {
+    method: "POST", headers: headers(), redirect: "error",
+    body: JSON.stringify({ protocol: 1, action, ...ticket }), signal: AbortSignal.timeout(20000),
+  });
+  if (!response.ok) throw Error("QQ 回执未确认，请在 EACbot 查看");
+  return response.json();
+}
+
 async function flushOutboxOnce() {
   const query = state.lastAckedId ? `?since=${encodeURIComponent(state.lastAckedId)}` : "";
-  const response = await fetch(`${config.serverUrl}/api/platforms/accounts/${config.accountId}/outbox${query}`, {
+  const response = await fetch(`${config.serverUrl}/api/platforms/accounts/${config.accountId}/outbox${query}${query ? "&" : "?"}claim=1`, {
     headers: headers(),
     signal: AbortSignal.timeout(20_000),
   });
@@ -255,6 +264,18 @@ async function flushOutboxOnce() {
     return;
   }
   const listed = await response.json().catch(() => null);
+  if (listed?.claim === 1) {
+    const {message} = await claimReceipt("claim");
+    if (message) {
+      const plan = toAction(message);
+      if (plan.unsupported || !Number.isSafeInteger(Number(message.conversationId))) return note("QQ 会话无法安全寻址");
+      const answer = await sendAction(plan.action, {...plan.params,auto_escape:true});
+      if (refusedByOneBot(answer)) return note("QQ 发送未确认");
+      await claimReceipt("ack",{id:message.id,lease:message.lease});
+      status.outboundSent += 1;
+      status.lastOutboundAt = new Date().toISOString();
+    }
+  }
   const messages = Array.isArray(listed?.messages) ? listed.messages : [];
   status.outboundPending = messages.length;
   if (!messages.length) return;

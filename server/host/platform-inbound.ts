@@ -156,6 +156,8 @@ export function createPlatformInboundHost(deps: PlatformInboundDeps) {
   };
 
   return {
+    receipts: deps.coreQq,
+    claim: (account:string)=>deps.coreQq?.claim(deps,account),
     qqPreflight() {
       const accounts = deps.accounts.listAccounts().filter(a => a.platform === "qq");
       const pending = loadThreads().threads.filter(t => t.platform === "qq" && deps.threadBusy(t.botId,t.threadId)).length
@@ -197,7 +199,7 @@ export function createPlatformInboundHost(deps: PlatformInboundDeps) {
         return { status: 200, body: { route } };
       }
 
-      if (event.platform === "qq" && deps.coreQq) return deps.coreQq(deps,route,raw,speakDecision);
+      if (event.platform === "qq" && deps.coreQq && (deps.coreQq.active || deps.coreQq.owns(event.accountId,event.eventId))) return deps.coreQq(deps,route,raw,speakDecision);
       const threadId = threadFor(route.botId, event.platform, event.accountId, event.conversation.id, event.conversation.kind);
       if (!threadId) {
         return { status: 409, body: { route, error: "this bot cannot open another conversation", code: "thread_limit" } };

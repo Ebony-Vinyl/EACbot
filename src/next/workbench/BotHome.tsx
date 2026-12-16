@@ -1,3 +1,4 @@
+import {QqReceipts} from "./QqReceipts";
 import { t } from "@/lib/i18n";
 import { ProjectApproval } from "@/components/ProjectApproval";
 import { LegacyImport } from "./LegacyImport";
@@ -71,6 +72,7 @@ export function BotHome(props: Props) {
   return (
     <div className="bot-home">
       <LegacyImport />
+      <QqReceipts />
       <ProjectApproval />
       <Groups bots={bots.filter(b=>b.agent!=="hermes"&&b.agent!=="openCode")} open={props.open} />
       <details open={!bots.length}>

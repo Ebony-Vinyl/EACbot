@@ -28,9 +28,13 @@ export async function proxyCore(req: IncomingMessage, res: ServerResponse, url: 
     res.writeHead(403, { "Content-Type": "application/json" }).end(JSON.stringify(refusal));
     return;
   }
-  const connection = await connect().catch(() => null);
+  let error:string|undefined;
+  const connection = await connect().catch(reason => {
+    if (/^(安全只读模式|迁移或自检失败|数据库需要更高版本|接管预检)/.test(reason?.message)) error=reason.message;
+    return null;
+  });
   if (!connection) {
-    res.writeHead(503, { "content-type": "application/json" }).end(JSON.stringify({ code: "core_unavailable" }));
+    res.writeHead(503, { "content-type": "application/json" }).end(JSON.stringify({ code: "core_unavailable",error }));
     return;
   }
   if (res.destroyed || upgrade?.socket.destroyed) return;

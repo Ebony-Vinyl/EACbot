@@ -1,3 +1,4 @@
+import {passTrial} from "./trial.ts";
 import {registerQq} from "../bots/qq.ts";
 import { registerGroups } from "../bots/groups.ts";
 import { registerAutomations } from "../bots/automations.ts";
@@ -33,7 +34,7 @@ import { islandAttention } from "../missions/attention.ts";
 import { machines } from "../http/machines.ts";
 import { EnvironmentStorePort } from "./environments.ts";
 
-export const SERVER_VERSION = "0.2.1-core.2";
+export const SERVER_VERSION = "0.2.1-core.3";
 
 export interface ServerComposition {
   readonly snapshots?: Snapshots;
@@ -139,10 +140,9 @@ export function composeServer(composition: ServerComposition): ComposedServer {
   registerEventsRoute(router, { identity: composition.identity, events, now, missions: composition.missions });
   registerTerminalStreamRoute(router, { terminals: composition.terminals, handler: composition.terminalStreams });
 
-  if(process.env.EAC_CORE_TAKEOVER==="1" && composition.workerRuntime && composition.bots)registerQq(router,composition.workerRuntime,composition.bots);
+  if(composition.workerRuntime && composition.bots)registerQq(router,composition.workerRuntime,composition.bots);
   if(composition.workerRuntime && composition.bots)registerGroups(router,composition.workerRuntime,composition.bots);
-  const stopAutomations = composition.workerRuntime && composition.bots ? registerAutomations(router,composition.workerRuntime,composition.bots) : undefined;
-  if(composition.workerRuntime && composition.bots)syncPausedRules(composition.bots,composition.workerRuntime);
+  const stopAutomations = composition.workerRuntime && composition.bots ? registerAutomations(router,composition.workerRuntime,composition.bots,()=>{syncPausedRules(composition.bots!,composition.workerRuntime!);passTrial()}) : undefined;
   function listeningPort(): number | undefined {
     const address = layer.server.address();
     return address && typeof address !== "string" ? address.port : undefined;
