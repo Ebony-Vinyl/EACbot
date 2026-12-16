@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { apiClient } from "../../../packages/client-runtime/api";
 import type { Mission, PendingMissionApproval as Pending } from "../../../packages/contracts/mission";
 
-export function ApprovalQueue({ missions, refresh }: { missions: readonly Mission[]; refresh: () => void }) {
+export function ApprovalQueue({ missions, refresh, onlyListed }: { onlyListed?: boolean; missions: readonly Mission[]; refresh: () => void }) {
   const [items, setItems] = useState<Pending[]>();
   const [version, reload] = useState(0);
   const [error, report] = useState("");
@@ -15,7 +15,7 @@ export function ApprovalQueue({ missions, refresh }: { missions: readonly Missio
       .request<{ approvals: Pending[] }>("/missions/pending-approvals")
       .then(
         (r) => {
-          if (live) setItems(r.approvals);
+          if (live) setItems(onlyListed ? r.approvals.filter(a=>missions.some(m=>m.id===a.missionId)) : r.approvals);
         },
         () => {
           if (live) report("无法读取待审批请求");
@@ -24,7 +24,7 @@ export function ApprovalQueue({ missions, refresh }: { missions: readonly Missio
     return () => {
       live = false;
     };
-  }, [version]);
+  }, [version, onlyListed, missions]);
   async function decide(p: Pending, decision: "allow" | "deny" | "answer", answer?: string) {
     if (pending.current) return;
     pending.current = true;
