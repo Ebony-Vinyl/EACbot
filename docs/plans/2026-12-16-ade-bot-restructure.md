@@ -896,3 +896,15 @@ SSH 工作台使用 `-F none`，不读取用户 SSH 配置，暂不支持 ProxyJ
 
 - [ ] 只读设备不能审批。按 Bot 授权后可见其 worker，不可见其他 Bot。撤权时已连接的 SSE 立即断开。非回环地址不能用主人码配对。
 - [ ] 回放及实时流只放行脱敏的系统重同步与关机通知，关机关闭流。检查新码替换、过期与已领取时的类型和范围提示。Bot 默认工作区显示无差异，其他会话说明可能包含同期改动。
+
+### 5.3 手机远程接入与阶段 5 状态
+
+阶段 5 已提交功能实现，统一验收仍待执行。主机运行位置走 5.1 SSH 常驻 core。手机访问任务由 5.4 的 core 设备授权决定。companion 的已配对加密设备通道可转发这组 API，Wi-Fi、Tailscale 和 relay 共用同一套协议。relay 只传密文。桌面私有 IPC 仅提供运行中 core 的回环端口，未启动或无 IPC 时拒绝，不猜测端口。
+
+手机须单独取得 core 设备授权。旧 companion 配对不会换发 core 凭据，不能通过转发接口领取配对码。调用方在加密请求中提供自己的设备 Bearer，SSE 同样使用 Bearer，不使用 URL 票据。5.4 安卓原有直连继续保留，本次没有把直连客户端改成自动建立 companion 加密连接。H5、云电脑 viewer、租约、QQ 入口保留。
+
+阶段 6 退役团队专用 connector 服务、connector-e2e.yml、connector-release.yml 和专用探测说明前，先 git grep 全部引用，清点 enterprise、独立部署和存量依赖，提供配置导出、备份及改用直连或 SSH 常驻 core 的迁移指引。保留同名 MCP/OAuth 工具、QQ 插件、enterprise、Boat、lent、fleet。官方托管 relay 默认节点是否移除待用户决定。若决定移除，先提供直连、Tailscale、自托管中继的配置及重配指引，验证后再移除。
+
+- [ ] 隔离夹具验证非白名单、WebSocket 升级、主人会话和旧 companion 配对均无法经手机通道取得 core 权限。只读设备审批被拒绝，撤权后 SSE 断开。
+- [ ] 用合成数据检查 relay 传输不含明文令牌，日志无请求正文或令牌。验证 Wi-Fi、Tailscale、relay、core 退出与重启换端口，检查 H5、QQ、云电脑 viewer 和 #24 租约互通。
+- [ ] 真机与外部验收仍包括桌面工作台、安卓、Windows、SSH 主机合盖持续运行、灵动岛退出及移动端切网。
