@@ -187,12 +187,93 @@ export function Automations({
             </label>
             <button disabled={busy}>保存为暂停</button>
           </form>
+          {data.fires
+            .filter((f) => !data.rules.some((r) => r.id === f.rule))
+            .map((f, i) => (
+              <button
+                key={i}
+                disabled={!f.mission}
+                onClick={() => f.mission && open(f.mission)}
+              >
+                已删除规则 · {new Date(f.at).toLocaleString()} ·{" "}
+                {states[f.state] ?? f.state}
+              </button>
+            ))}
           {data.rules.map((rule) => (
             <details key={rule.id}>
               <summary>
                 {rule.title} · {rule.enabled ? "已启用" : "暂停"}
               </summary>
               <p>{rule.prompt}</p>
+              <details key={rule.revision}>
+                <summary>编辑自动化</summary>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const d = new FormData(e.currentTarget);
+                    try {
+                      const schedule = JSON.parse(String(d.get("schedule")));
+                      void save(
+                        {
+                          action: "edit",
+                          revision: rule.revision,
+                          title: d.get("title"),
+                          prompt: d.get("prompt"),
+                          startup: d.has("startup"),
+                          schedule,
+                        },
+                        "/" + rule.id,
+                      );
+                    } catch {
+                      report("请检查时间规则的 JSON 格式");
+                    }
+                  }}
+                >
+                  <input
+                    name="title"
+                    required
+                    defaultValue={rule.title}
+                    aria-label="名称"
+                  />
+                  <textarea
+                    name="prompt"
+                    required
+                    defaultValue={rule.prompt}
+                    aria-label="任务内容"
+                  />
+                  <label>
+                    时间规则（手动填 null）
+                    <textarea
+                      name="schedule"
+                      required
+                      defaultValue={rule.schedule}
+                    />
+                  </label>
+                  <label>
+                    <input
+                      name="startup"
+                      type="checkbox"
+                      defaultChecked={!!rule.startup}
+                    />
+                    启动时执行
+                  </label>
+                  <button disabled={busy}>保存并暂停</button>
+                </form>
+                <details>
+                  <summary>删除规则</summary>
+                  <button
+                    disabled={busy}
+                    onClick={() =>
+                      void save(
+                        { action: "delete", revision: rule.revision },
+                        "/" + rule.id,
+                      )
+                    }
+                  >
+                    确认删除，保留记录及任务
+                  </button>
+                </details>
+              </details>
               <p>
                 {rule.schedule === "null" ? "手动" : rule.schedule}
                 {rule.startup ? " · 启动时执行" : ""}

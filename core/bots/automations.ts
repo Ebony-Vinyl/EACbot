@@ -27,7 +27,7 @@ type Rule = {
   startup: number;
   due: number | null;
   revision: number;
-  legacy: string|null;
+  legacy: string | null;
   instance: string;
   agent: string;
 };
@@ -88,14 +88,22 @@ export function registerAutomations(
  id TEXT PRIMARY KEY,bot TEXT NOT NULL,title TEXT NOT NULL,prompt TEXT NOT NULL,schedule TEXT NOT NULL,
  enabled INTEGER NOT NULL DEFAULT 0,startup INTEGER NOT NULL,due INTEGER,revision INTEGER NOT NULL DEFAULT 1,
  instance TEXT,agent TEXT,legacy TEXT,UNIQUE(bot,legacy));
+ CREATE TABLE IF NOT EXISTS deleted_rules(id TEXT PRIMARY KEY REFERENCES bot_rules(id));
  CREATE TABLE IF NOT EXISTS bot_fires(
  id TEXT PRIMARY KEY,rule TEXT NOT NULL REFERENCES bot_rules(id),at INTEGER NOT NULL,source TEXT NOT NULL,state TEXT NOT NULL);
  CREATE INDEX IF NOT EXISTS fires_rule ON bot_fires(rule,at);
  UPDATE bot_fires SET state=CASE WHEN EXISTS(SELECT 1 FROM commands WHERE command_id=bot_fires.id) THEN 'sent' ELSE 'unknown' END WHERE state='claimed'`);
   const path = "/api/v1/bots/:id/automations";
   const launch = process.env.EAC_CORE_LAUNCH_ID || randomUUID();
-  db.exec("CREATE TABLE IF NOT EXISTS automation_launch(singleton INTEGER PRIMARY KEY CHECK(singleton=1), launch TEXT NOT NULL)");
-  const startupDue = db.prepare("INSERT INTO automation_launch VALUES(1,?) ON CONFLICT(singleton) DO UPDATE SET launch=excluded.launch WHERE launch<>excluded.launch").run(launch).changes !== 0;
+  db.exec(
+    "CREATE TABLE IF NOT EXISTS automation_launch(singleton INTEGER PRIMARY KEY CHECK(singleton=1), launch TEXT NOT NULL)",
+  );
+  const startupDue =
+    db
+      .prepare(
+        "INSERT INTO automation_launch VALUES(1,?) ON CONFLICT(singleton) DO UPDATE SET launch=excluded.launch WHERE launch<>excluded.launch",
+      )
+      .run(launch).changes !== 0;
   function fire(
     rule: Rule,
     source: "manual" | "schedule" | "startup",
@@ -198,7 +206,7 @@ export function registerAutomations(
   function view(bot: string) {
     const rules = db
       .prepare(
-        "SELECT id,title,prompt,schedule,enabled,startup,due,revision FROM bot_rules WHERE bot=? ORDER BY rowid DESC",
+        "SELECT id,title,prompt,schedule,enabled,startup,due,revision FROM bot_rules WHERE bot=? AND id NOT IN (SELECT id FROM deleted_rules) ORDER BY rowid DESC",
       )
       .all(bot);
     const fires = db
@@ -231,14 +239,61 @@ export function registerAutomations(
   });
   router.post(path + "/:rule", "owner", async (ctx) => {
     const input = requireObject(await readJsonBody(ctx.req));
-    rejectUnknownFields(input, ["action", "revision", "request"]);
+    rejectUnknownFields(input, [
+      "action",
+      "revision",
+      "request",
+      "title",
+      "prompt",
+      "schedule",
+      "startup",
+    ]);
     const b = bots.get(ctx.params.id!);
     const rule = db
-      .prepare("SELECT * FROM bot_rules WHERE bot=? AND id=?")
+      .prepare(
+        "SELECT * FROM bot_rules WHERE bot=? AND id=? AND id NOT IN (SELECT id FROM deleted_rules)",
+      )
       .get(b.id, ctx.params.rule!) as Rule | undefined;
     if (!rule || input.revision !== rule.revision) invalid();
     const now = Date.now();
-    if (input.action === "run") {
+    if (input.action === "delete" || input.action === "edit") {
+      if (rule.legacy !== null) invalid();
+      if (input.action === "delete") {
+        inTransaction(db, () => {
+          if (
+            !db
+              .prepare(
+                "UPDATE bot_rules SET enabled=0,due=NULL,prompt='',schedule='null',startup=0,revision=revision+1 WHERE id=? AND revision=?",
+              )
+              .run(rule.id, rule.revision).changes
+          )
+            invalid();
+          db.prepare("INSERT INTO deleted_rules VALUES(?)").run(rule.id);
+        });
+      } else {
+        const title = requireString(input, "title", { maxLength: 160 }).trim();
+        const prompt = requireString(input, "prompt", {
+          maxLength: 12000,
+        }).trim();
+        const schedule = parse(input.schedule, now);
+        if (!title || !prompt || typeof input.startup !== "boolean") invalid();
+        if (
+          !db
+            .prepare(
+              "UPDATE bot_rules SET enabled=0,due=NULL,title=?,prompt=?,schedule=?,startup=?,revision=revision+1 WHERE id=? AND revision=?",
+            )
+            .run(
+              title,
+              prompt,
+              JSON.stringify(schedule),
+              Number(input.startup),
+              rule.id,
+              rule.revision,
+            ).changes
+        )
+          invalid();
+      }
+    } else if (input.action === "run") {
       if (!rule.enabled) invalid();
       fire(
         rule,
@@ -248,7 +303,12 @@ export function registerAutomations(
       );
     } else {
       const enable = input.action === "enable";
-    if (enable && rule.legacy !== null) throw new ApiError("legacy_readonly","切换完成前，导入的自动化只能查看",409);
+      if (enable && rule.legacy !== null)
+        throw new ApiError(
+          "legacy_readonly",
+          "切换完成前，导入的自动化只能查看",
+          409,
+        );
       if ((!enable && input.action !== "pause") || enable === !!rule.enabled)
         invalid();
       const s = parse(JSON.parse(rule.schedule), now);
@@ -257,8 +317,10 @@ export function registerAutomations(
         enable &&
         s?.type === "once" &&
         db
-          .prepare("SELECT 1 FROM bot_fires WHERE rule=? AND source='schedule'")
-          .get(rule.id)
+          .prepare(
+            "SELECT 1 FROM bot_fires WHERE rule=? AND source='schedule' AND at=?",
+          )
+          .get(rule.id, s.at)
       )
         invalid();
       db.prepare(
@@ -269,7 +331,11 @@ export function registerAutomations(
   });
   tick(startupDue);
   const timer = setInterval(() => {
-    try { tick(); } catch { console.warn("自动化调度暂不可用"); }
+    try {
+      tick();
+    } catch {
+      console.warn("自动化调度暂不可用");
+    }
   }, 15000);
   timer.unref();
   return () => clearInterval(timer);
