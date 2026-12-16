@@ -48,7 +48,7 @@ class CodexSession implements AgentSession {
   private readonly input: SessionCreateInput;
   private readonly emit = eventFactory();
   private readonly queue = new EventQueue();
-  private readonly approvals = new Map<string, { rpcId: unknown; method: string }>();
+  private readonly approvals = new Map<string, { rpcId: unknown; method: string; questionId?: string }>();
   private rpc: JsonRpcPeer | null = null;
   private threadId: string | null = null;
   private turnId: string | null = null;
@@ -149,7 +149,18 @@ class CodexSession implements AgentSession {
     const params = (frame.params ?? {}) as Record<string, unknown>;
     const requestId = `codex-${String(frame.id)}`;
     const isQuestion = method === "item/tool/requestUserInput";
-    this.approvals.set(requestId, { rpcId: frame.id, method });
+    if (this.settled || this.approvals.has(requestId)) return;
+    const questions = Array.isArray(params.questions) ? params.questions : [];
+    const question = questions.length === 1 ? questions[0] : undefined;
+    if (method === "mcpServer/elicitation/request" || method === "item/permissions/requestApproval" ||
+      (isQuestion && (!question || typeof question.id !== "string" || !question.id ||
+        typeof question.question !== "string" || question.isSecret === true || question.multiSelect === true))) {
+      this.queue.push(this.emit(this.sessionId, this.turnId, {
+        type: "approval.requested", requestId, title: method, unsupported: true,
+      }));
+      return;
+    }
+    this.approvals.set(requestId, { rpcId: frame.id, method, ...(isQuestion ? { questionId: question.id } : {}) });
     const summary = typeof params.command === "string" ? params.command
       : typeof params.message === "string" ? params.message
       : typeof params.serverName === "string" ? `MCP server ${params.serverName}`
@@ -159,7 +170,11 @@ class CodexSession implements AgentSession {
           type: "question.requested",
           requestId,
           title: summary,
-          questions: [{ question: summary, options: [] }],
+          questions: [{
+            question: question.question,
+            options: Array.isArray(question.options) ? question.options.filter((option: { label?: unknown }) => typeof option?.label === "string") : [],
+            freeText: question.isOther === true,
+          }],
         }
       : { type: "approval.requested", requestId, title: summary }));
   }
@@ -270,10 +285,13 @@ class CodexSession implements AgentSession {
 
   async respondApproval(requestId: string, decision: ApprovalDecision): Promise<ApprovalOutcome> {
     const ask = this.approvals.get(requestId);
-    if (!ask || !this.rpc) return "unavailable";
+    if (this.settled || !ask || !this.rpc) return "unavailable";
+    if (ask.method === "item/tool/requestUserInput"
+      ? decision.behavior !== "answer" || !decision.message?.trim()
+      : decision.behavior !== "allow" && decision.behavior !== "deny") return "invalid_request";
     this.approvals.delete(requestId);
     if (ask.method === "item/tool/requestUserInput") {
-      this.rpc.respond(ask.rpcId, { answers: decision.message ? { answer: decision.message } : {} });
+      this.rpc.respond(ask.rpcId, { answers: { [ask.questionId!]: { answers: [decision.message!] } } });
     } else {
       this.rpc.respond(ask.rpcId, approvalResult(ask.method, decision.behavior === "allow"));
     }

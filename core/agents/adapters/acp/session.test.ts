@@ -95,6 +95,7 @@ describe("custom ACP adapter", () => {
     });
     const events = await collectUntil(session.events(), (event) => event.type === "approval.requested");
     expect(events).toContainEqual(expect.objectContaining({ type: "approval.requested", requestId: "acp-5" }));
+    expect(await session.respondApproval("acp-5", { behavior: "answer", message: "no" })).toBe("invalid_request");
     expect(await session.respondApproval("acp-5", { behavior: "allow" })).toBe("allowed-once");
     const reply = child.lines.find((line) => line.id === 5 && line.result) as { result: { outcome: { outcome: string } } };
     expect(reply.result.outcome).toEqual({ outcome: "selected", optionId: "allow_once" });
