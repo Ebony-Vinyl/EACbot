@@ -49,7 +49,14 @@ export function createCoreService({ entry, dataDir, origin, identityRegistry, ex
     });
     return ready;
   }
-  return { connect, stop };
+  async function devicePort() {
+    const current = child;
+    const connection = await ready;
+    if (!connection || !current || current !== child || !current.connected || stopped) return null;
+    const address = new URL(connection.baseUrl);
+    return address.protocol === "http:" && address.hostname === "127.0.0.1" ? Number(address.port) : null;
+  }
+  return { connect, stop, devicePort };
 }
 
 export function answerCoreRequest(proc, message, connect) {

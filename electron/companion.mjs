@@ -151,7 +151,7 @@ export function stopCompanion() {
   return serialize(() => stop());
 }
 
-async function start({ resourcesPath, harnessPort, mutationToken, hostedUrl = null, secretPublicKey = null, log }) {
+async function start({ resourcesPath, harnessPort, devicePort, mutationToken, hostedUrl = null, secretPublicKey = null, log }) {
   if (proc) return companionState();
   lastError = null;
   const resolved = entryPoint(resourcesPath);
@@ -218,6 +218,12 @@ async function start({ resourcesPath, harnessPort, mutationToken, hostedUrl = nu
     }
   });
   child.on("message", (message) => {
+    if (child === proc && message?.type === "device-core-port" && typeof message.id === "string") {
+      const reply = port => {
+        if (child === proc) child.postMessage({type:"device-core-port", id:message.id, port});
+      };
+      void Promise.resolve().then(() => devicePort?.()).then(reply, () => reply(null)).catch(() => {});
+    }
     if (message?.type === "eacbot:companion-e2e-token-rejected") e2eHooks.tokenRejected();
   });
   child.stdout?.on("data", (d) => log?.(`[companion] ${String(d).trimEnd()}`));

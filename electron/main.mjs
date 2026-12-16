@@ -579,7 +579,7 @@ async function desktopCompanionState() {
 function companionLaunchOptions(hostedUrl = null) {
   return {
     resourcesPath: process.resourcesPath,
-    harnessPort: SERVER_PORT,
+    harnessPort: SERVER_PORT, devicePort: () => taskCore.devicePort(),
     mutationToken: companionMutationToken,
     hostedUrl,
     // Only an embedded server receives the private half; a dev server must not advertise the public key.

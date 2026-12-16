@@ -24,6 +24,7 @@ import { CompanionViewerRelay, requestTarget } from "./viewer-relay.ts";
 import { createSseScrubber, isJson, scrub } from "./wire.ts";
 
 export interface ProxyOptions {
+  devicePort?: () => Promise<number | null>;
   harnessPort: number;
   /** null: bootstrap is not ready yet; undefined: a plain Node harness. */
   mutationToken?: () => string | null;
