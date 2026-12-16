@@ -4,9 +4,9 @@ import { randomToken } from "./crypto.ts";
 import { IdentityError } from "./errors.ts";
 import type { PermissionScope } from "./scopes.ts";
 
-export function machineProof(digest: string, session: string, machine: string, version: string, nonce: string) {
+export function machineProof(digest: string, session: string, machine: string, version: string, nonce: string, port: number) {
   return createHmac("sha256", Buffer.from(digest, "hex"))
-    .update(JSON.stringify(["eacbot:ssh:v1", session, machine, version, nonce])).digest();
+    .update(JSON.stringify(["eacbot:ssh:v2", session, machine, version, nonce, port])).digest();
 }
 
 export const DEVICE_SESSION_TTL_MS = 30 * 24 * 60 * 60_000;
@@ -99,10 +99,10 @@ export class DeviceSessions {
     if (this.#clock.now() >= record.expiresAt) throw new IdentityError("session_expired", "the device session expired");
   }
 
-  proveOwner(id: string, machine: string, version: string, nonce: string) {
+  proveOwner(id: string, machine: string, version: string, nonce: string, port: number) {
     this.assertActive(id);
     if (this.get(id)?.scope !== "owner") throw new IdentityError("forbidden", "owner required");
-    return machineProof(this.#digestById.get(id)!, id, machine, version, nonce).toString("hex");
+    return machineProof(this.#digestById.get(id)!, id, machine, version, nonce, port).toString("hex");
   }
 
   list(): DeviceSession[] {

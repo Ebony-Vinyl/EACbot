@@ -83,8 +83,8 @@ export class IdentityService {
 
   /** Reads an `Authorization: Bearer <token>` header. Anything else is
    * unauthenticated: no query token, no cookie, no `?access_token=`. */
-  proveOwner(id: string, machine: string, version: string, nonce: string) {
-    return this.#sessions.proveOwner(id, machine, version, nonce);
+  proveOwner(id: string, machine: string, version: string, nonce: string, port: number) {
+    return this.#sessions.proveOwner(id, machine, version, nonce, port);
   }
 
   authenticateHeader(header: string | undefined): AuthenticatedCaller {

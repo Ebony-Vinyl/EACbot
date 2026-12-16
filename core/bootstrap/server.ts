@@ -111,8 +111,12 @@ export function composeServer(composition: ServerComposition): ComposedServer {
 
   if(composition.workerRuntime && composition.bots)registerGroups(router,composition.workerRuntime,composition.bots);
   const stopAutomations = composition.workerRuntime && composition.bots ? registerAutomations(router,composition.workerRuntime,composition.bots) : undefined;
+  function listeningPort(): number | undefined {
+    const address = layer.server.address();
+    return address && typeof address !== "string" ? address.port : undefined;
+  }
   const remote = composition.allowRemote && composition.bots && composition.environments instanceof EnvironmentStorePort
-    ? machines(router, composition.identity, composition.bots.dataRoot, composition.environments, composition.version ?? SERVER_VERSION)
+    ? machines(router, composition.identity, listeningPort, composition.bots.dataRoot, composition.environments, composition.version ?? SERVER_VERSION)
     : undefined;
   const layer = createHttpLayer({
     remote,
