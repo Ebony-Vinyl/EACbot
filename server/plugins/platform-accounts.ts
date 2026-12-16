@@ -11,6 +11,7 @@ import {
   platformBotBindingSchema,
   platformIdentitySchema,
   platformInboundEventSchema,
+  qqMemberInputSchema,
   type PlatformAccount,
   type PlatformBotBinding,
   type PlatformIdentity,
@@ -165,34 +166,35 @@ export class PlatformAccountStore {
       .map((identity) => structuredClone(identity));
   }
 
+  addQqMember(accountId: string, raw: unknown): PlatformIdentity {
+    const account = this.requireAccount(accountId);
+    const parsed = qqMemberInputSchema.safeParse(raw);
+    if (account.platform !== "qq" || !parsed.success || parsed.data.externalPersonId === account.externalAccountId) {
+      throw new PlatformAccountError("invalid", "Enter another person's QQ number and a name.");
+    }
+    if (this.identities(accountId).some(row => row.externalPersonId === parsed.data.externalPersonId)) {
+      throw new PlatformAccountError("duplicate", "This QQ number is already registered.");
+    }
+    return this.upsertIdentity(accountId, { ...parsed.data, personId: randomUUID(), role: "member" });
+  }
+
   /** The host, not an inbound message, records who the account's owner is. */
-  upsertIdentity(accountId: string, input: { externalPersonId: string; personId: string; role: PlatformIdentity["role"] }): PlatformIdentity {
+  upsertIdentity(accountId: string, input: Omit<PlatformIdentity, "accountId" | "createdAt">): PlatformIdentity {
     this.requireAccount(accountId);
-    const parsed = platformIdentitySchema.safeParse({
-      accountId,
-      externalPersonId: input.externalPersonId,
-      personId: input.personId,
-      role: input.role,
-      createdAt: this.now(),
-    });
+    const parsed = platformIdentitySchema.safeParse({ ...input, accountId, createdAt: this.now() });
     if (!parsed.success) throw new PlatformAccountError("invalid", parsed.error.issues[0]?.message ?? "invalid identity");
     const state = this.load();
-    state.identities = state.identities.filter(
-      (identity) => !(identity.accountId === accountId && identity.externalPersonId === input.externalPersonId),
-    );
-    state.identities.push(parsed.data);
-    this.persist(state);
+    const retained = state.identities.filter(row => row.accountId !== accountId || row.externalPersonId !== parsed.data.externalPersonId);
+    this.persist({ ...state, identities: [...retained, parsed.data] });
     return structuredClone(parsed.data);
   }
 
-  removeIdentity(accountId: string, externalPersonId: string): boolean {
+  removeIdentity(accountId: string, externalPersonId: string, role?: PlatformIdentity["role"]): boolean {
     const state = this.load();
-    const before = state.identities.length;
-    state.identities = state.identities.filter(
-      (identity) => !(identity.accountId === accountId && identity.externalPersonId === externalPersonId),
-    );
-    if (state.identities.length === before) return false;
-    this.persist(state);
+    const identities = state.identities.filter(row => row.accountId !== accountId || row.externalPersonId !== externalPersonId
+      || (role !== undefined && row.role !== role));
+    if (identities.length === state.identities.length) return false;
+    this.persist({ ...state, identities });
     return true;
   }
 

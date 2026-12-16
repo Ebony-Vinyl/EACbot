@@ -30,16 +30,25 @@ export const platformAccountSchema = z.object({
 
 export type PlatformAccount = z.infer<typeof platformAccountSchema>;
 
+const memberName = z.string().trim().min(1).max(120);
+export const qqMemberInputSchema = z.object({
+  externalPersonId: z.string().trim().regex(/^[1-9][0-9]{0,19}$/),
+  displayName: memberName,
+}).strict();
+
 /** Who a platform account's inbound sender is inside EAC. The host stores this mapping; a message cannot set it. */
 export const platformIdentitySchema = z.object({
   accountId: z.string().uuid(),
   externalPersonId: z.string().trim().min(1).max(200),
   personId: z.string().trim().min(1).max(200),
   role: z.enum(["owner", "member"]),
+  /** A local label. Only the account and the sender's platform ID identify a member. */
+  displayName: memberName.optional(),
   createdAt: instant,
 }).strict();
 
 export type PlatformIdentity = z.infer<typeof platformIdentitySchema>;
+export type PlatformMember = Pick<PlatformIdentity, "externalPersonId" | "displayName">;
 
 export const platformBotBindingSchema = z.object({
   accountId: z.string().uuid(),

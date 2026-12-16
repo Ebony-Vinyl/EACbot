@@ -66,6 +66,27 @@ describe("platform accounts and inbound routing", () => {
     expect(reopened.resolveInbound(event(other.accountId, { platform: "xianyu" }))).toMatchObject({ action: "delivered", known: false });
   });
 
+  it("preserves member names without sharing rights by name or reviving an old grant after re-registration", () => {
+    const { store, folder } = makeStore();
+    const qq = account(store);
+    store.bind(qq.accountId, "bot-a", "existing");
+    const member = { externalPersonId: "1001", displayName: "Same" };
+    const added = store.addQqMember(qq.accountId, member);
+    const other = store.addQqMember(qq.accountId, { ...member, externalPersonId: "1002" });
+    expect(added.role).toBe("member");
+    expect(added.personId).not.toEqual(other.personId);
+    const loaded = new PlatformAccountStore(folder);
+    expect(loaded.identities(qq.accountId)).toEqual([added, other]);
+    expect(loaded.resolveInbound(event(qq.accountId, { sender: { id: "1001" } }))).toMatchObject({
+      action: "delivered", known: true, principal: { kind: "guest", personId: added.personId },
+    });
+    expect(loaded.removeIdentity(qq.accountId, "1001", "member")).toBe(true);
+    expect(loaded.addQqMember(qq.accountId, member).personId).not.toBe(added.personId);
+    loaded.upsertIdentity(qq.accountId, { externalPersonId: " 1002 ", personId: "owner", role: "owner" });
+    expect(loaded.removeIdentity(qq.accountId, "1002", "member")).toBe(false);
+    expect(loaded.identities(qq.accountId).filter(row => row.externalPersonId === "1002")).toMatchObject([{ role: "owner" }]);
+  });
+
   it("routes one event to one bot and consumes duplicates when QQ guests are allowed", () => {
     const { store } = makeStore();
     const qq = account(store);
