@@ -1,3 +1,4 @@
+import type { InboxView } from "../../../shared/inbox";
 import type { Dispatch } from "react";
 import type { Action, AppState } from "@/state/store";
 import { api } from "@/state/api";
@@ -26,6 +27,19 @@ export function projectMissionWork(snapshot: MissionStoreSnapshot): DaozaiWorkIt
       source: "mission", title: safeDaozaiText(mission.title, 160), summary: "", rawStatus: status, displayStatus,
       startedAt: mission.acceptedAt, updatedAt: mission.updatedAt, execution: { revision: mission.revision, ...(mission.activeRunId ? { runId: mission.activeRunId } : {}) },
       capabilities: ["open", ...(!terminal && mission.activeRunId ? ["stop", "cancel"] : []), ...(status === "interrupted" ? ["continue"] : [])] });
+    return parsed.success ? [parsed.data] : [];
+  });
+}
+
+export function projectInboxPending(view: InboxView | null): DaozaiNeedsYouItem[] {
+  return (view?.rows ?? []).filter(row => row.tab === "needs-you").flatMap(row => {
+    const card = row.card;
+    if (card && (card.answered || card.dismissed || card.expired || card.stopped)) return [];
+    const kind = row.secret ? "secret" : row.signIn || row.connector ? "sign-in" : card?.requestType === "question" ? "question" : "complex-review";
+    const requestId = card?.requestId ?? row.id;
+    const parsed = daozaiNeedsYouItemSchema.safeParse({ id: `inbox:${row.id}`, source: "inbox", target: { kind: "inbox", rowId: row.id },
+      kind, title: kind === "secret" ? "Private information requested" : kind === "sign-in" ? "Sign-in required" : "EACbot needs your decision",
+      summary: "", createdAt: new Date(row.at).toISOString(), request: { requestId, state: "pending", authoritative: true }, actions: ["open"] });
     return parsed.success ? [parsed.data] : [];
   });
 }

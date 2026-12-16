@@ -5,7 +5,7 @@ import { DAOZAI_LIMITS, boundedList, daozaiSnapshotSchema, type DaozaiSnapshot, 
 import type { MissionStoreSnapshot } from "../../../packages/client-runtime/mission-store";
 import type { HerdrStoreSnapshot } from "@/next/workbench/herdr-store";
 import { projectBotWork, safeDaozaiText, workDomain } from "./work";
-import { projectMissionPending, projectMissionWork } from "./attention-adapter";
+import { projectInboxPending, projectMissionPending, projectMissionWork } from "./attention-adapter";
 import { projectHerdrWork } from "./attention-adapter";
 import { projectMusic } from "./music";
 import { projectRoutines } from "./tasks";
@@ -43,13 +43,16 @@ export function buildDaozaiSnapshot(input: DaozaiSnapshotInput): DaozaiSnapshot 
     rawStatus: run.status, displayStatus: run.status === "running" ? "running" : "waiting", updatedAt: new Date(run.createdAt).toISOString(), execution: { runId: run.id }, capabilities: ["open"],
   }));
   const work = [...botWork, ...missionWork, ...herdrWork, ...routineWork];
-  const needsYou = projectMissionPending(missions);
+  const coreReady = missions.pendingState === "ready" || missions.pendingState === "empty";
+  const legacy = projectInboxPending(inbox);
+  const current = coreReady || !legacy.length ? projectMissionPending(missions) : [];
+  const needsYou = [...new Map([...legacy, ...current].map(item => [item.source + ":" + item.id, item])).values()];
   const domains = {
     work: workDomain(work, !state.connected),
-    needsYou: needsYou.length ? { state: missions.pendingState === "ready" || missions.pendingState === "empty" ? "ready" as const : "stale" as const, ...boundedList(needsYou) }
+    needsYou: needsYou.length ? { state: coreReady || legacy.length > 0 ? "ready" as const : "stale" as const, ...boundedList(needsYou) }
       : missions.pendingState === "error" ? { state: "error" as const, items: [], error: { code: "desktop_unavailable" as const, message: "Mission requests are unavailable." } }
       : missions.pendingState === "forbidden" || missions.pendingState === "unsupported" ? { state: missions.pendingState, items: [] }
-      : { state: missions.pendingState === "loading" ? "loading" as const : "empty" as const, items: [] },
+      : { state: inbox === null || missions.pendingState === "loading" ? "loading" as const : "empty" as const, items: [] },
     routines: state.routinesLoadState === "error" ? { state: "error" as const, items: [], error: { code: "desktop_unavailable" as const, message: "Routines could not be loaded." } }
       : state.routinesLoadState === "loading" ? { state: "loading" as const, items: [] } : projectRoutines(state.routines, state.routineRuns),
     tasks: input.tasks, music: projectMusic(input.playback), files: projectFileReferences(state.bots, now), usage: input.usage,
