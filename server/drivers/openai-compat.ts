@@ -72,6 +72,11 @@ export function isOpenAIChatModel(id: string): boolean {
 }
 
 export interface OpenAICompatConfig {
+  legacySource?: string;
+  check?: () => void;
+  computer?: boolean;
+  images?: boolean;
+  extraImages?: boolean;
   tools?: boolean;
   url: string;
   apiKeyEnv: string;
@@ -193,11 +198,12 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
             : [{ id: config.model, label: config.model, custom: true }, ...seeded.options],
         }
       : seeded;
-    const openRouter = Boolean(apiKey) && !config.managedModels && isOpenRouterOrigin(config.url);
+    const openRouter = !config.legacySource && Boolean(apiKey) && !config.managedModels && isOpenRouterOrigin(config.url);
     const gemini = isGeminiOrigin(config.url);
     const freeTier = () => openRouter ? openRouterFreeTier(apiKey, config.url) : Promise.resolve(null);
 
     const fetchModels = async () => {
+      if (config.legacySource) return;
       if (config.managedModels) return;
       if (!apiKey) return;
       try {
@@ -278,22 +284,24 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
             if (window && option) option.contextWindow = window;
           } catch {}
         }
-        const freeTools = await freeTier() ? freeToolModels(rows) : [];
+        const tier = await freeTier();
+        const freeTools = tier ? freeToolModels(rows) : [];
         const ordered = freeToolsFirst(options, freeTools);
         if (config.model && !ordered.some((model) => model.id === config.model)) {
           ordered.unshift({ id: config.model, label: config.model, custom: true });
         }
-        catalog = { default: config.model ?? freeDefault(freeTools) ?? ordered[0].id, options: ordered };
+        catalog = { default: config.model ?? freeDefault(freeTools) ?? (openRouter && tier !== false ? freeFallbackCatalog(seeded).default : ordered[0].id), options: ordered };
       } catch {}
     };
     const loading = apiKey ? Promise.all([
       config.model ? null : freeTier().then((free) => {
-        if (free && catalog === seeded) catalog = freeFallbackCatalog(seeded);
+        if (openRouter && free !== false && catalog === seeded) catalog = freeFallbackCatalog(seeded);
       }),
       fetchModels(),
     ]) : null;
 
-    const origin = onThisNetwork(config.url) ? config.url.replace(/\/v1$/, "") : null;
+    const legacy = config.legacySource;
+    const origin = !legacy && onThisNetwork(config.url) ? config.url.replace(/\/v1$/, "") : null;
     const servedModel = origin ? async (model: string) => {
       if (!await isOllama(origin)) return model;
       const served = await serveWithWindow(origin, model);
@@ -309,7 +317,17 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
       apiKey,
       apiUrl: config.url,
       tools: config.tools,
-      computerUse: true,
+      computerUse: config.computer ?? true,
+      allowAttachments: config.extraImages,
+      check: config.check,
+      ...(legacy ? { imageInput: (model: string) => {
+        if (config.extraImages) return true;
+        if (!config.images) return false;
+        if (legacy === "meta") return /^muse-/i.test(model);
+        if (legacy === "cerebras") return !/^(?:gpt-oss|llama3\.1-8b|llama-3\.3-70b)/i.test(model);
+        return false;
+      } } : {}),
+      ...(legacy === "groq" || legacy === "cerebras" ? { reasoningReplayField: "reasoning" as const } : {}),
       nudgeAnnouncedAction: true,
       models: () => catalog,
       refreshModels: fetchModels,
@@ -326,7 +344,7 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
       missingKeyError: missingKey,
       unavailableReason: missingKey,
       timeoutMs: config.replyWaitMinutes ? config.replyWaitMinutes * 60_000 : idleTimeoutMs(),
-      ...(onThisNetwork(config.url) ? { livenessEveryMs: livenessEveryMs(), localModel: true } : {}),
+      ...(!legacy && onThisNetwork(config.url) ? { livenessEveryMs: livenessEveryMs(), localModel: true } : {}),
       reasoning: true,
       billing: "metered",
       includeUsageInCompleted: true,

@@ -1,3 +1,4 @@
+import { LegacyAccess } from "./LegacyAccess";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Blocks, Check, Loader2, RefreshCw, TriangleAlert } from "lucide-react";
 
@@ -580,6 +581,7 @@ export function EnginesSettings({ simple = false, more }: { simple?: boolean; mo
 
   return (
     <div className="flex min-w-0 flex-col gap-6 pb-2">
+      <LegacyAccess />
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1 basis-60 space-y-2 px-4">
           <h1 className="text-[22px] font-semibold tracking-tight text-ink">{t("settings.engines.title")}</h1>

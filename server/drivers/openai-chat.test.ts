@@ -8,10 +8,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ensureDirs, NATIVE_DIR } from "../config.ts";
 import { discardNativeLog, flushNativeLog } from "./native.ts";
 import type { RuntimeEvent, SendTurnInput } from "../contracts.ts";
-import { GrokDriver } from "./grok.ts";
-import { MinimaxDriver } from "./minimax.ts";
+import { GrokDriver } from "../testing/direct-driver.ts";
+import { MinimaxDriver } from "../testing/direct-driver.ts";
 import { OpenAICompatDriver } from "./openai-compat.ts";
-import { MistralDriver } from "./mistral.ts";
+import { MistralDriver } from "../testing/direct-driver.ts";
 import { startFakeHttpMcp } from "../testing/fake-http-mcp-server.ts";
 import { whopLikeCatalog } from "../testing/whop-like-catalog.ts";
 

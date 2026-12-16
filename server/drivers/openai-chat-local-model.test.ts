@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { ProviderInstance, SendTurnInput } from "../contracts.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { recordEvents } from "../testing/events.ts";
-import { GrokDriver } from "./grok.ts";
+import { GrokDriver } from "../testing/direct-driver.ts";
 import { OpenAICompatDriver } from "./openai-compat.ts";
 
 interface ChatRequest { messages: Array<{ role: string; content: unknown; tool_call_id?: string; tool_calls?: Array<{ id: string; function: { name: string; arguments: string } }> }> }

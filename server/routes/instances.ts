@@ -1,3 +1,4 @@
+import { legacyAccess } from "./legacy-access.ts";
 import { userError, userErrorFields } from "../user-errors.ts";
 import { randomUUID } from "node:crypto";
 import { providerIconError } from "../../shared/provider-icon.ts";
@@ -36,7 +37,8 @@ import { PASS, type RouteHandler } from "./table.ts";
 export interface InstanceRouteDeps {
   store: Pick<Store, "bots" | "tasks">;
   cfg: AppConfig;
-  registry: Pick<ProviderRegistry, "get" | "refreshModels" | "installRuntime" | "cliTarget" | "forgetSnapshots" | "onWrongCli">;
+  refreshMigratedInstance?: (id:string)=>Promise<void>;
+  registry: Partial<Pick<ProviderRegistry,"paused">> & Pick<ProviderRegistry, "get" | "refreshModels" | "installRuntime" | "cliTarget" | "forgetSnapshots" | "onWrongCli">;
   sessions: Pick<SessionRegistry, "isLive">;
   providerAuthSessions: Pick<ProviderAuthSessions, "status" | "start" | "revokeOwner" | "signOut" | "complete" | "cancel">;
   hostedModels: boolean;
@@ -95,7 +97,14 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
   registry?.onWrongCli?.((instanceId, cli) => useAppCopy(instanceId, cli));
   // One updater per executable: Claude instances can share an install, and two self-updates would race its files.
   const claudeUpdatesInFlight = new Set<string>();
-  return async ({ req, res, url, path, method, auth, json, readBody }) => {
+  return async (ctx) => {
+    const { req,res,url,path,method,auth,json,readBody }=ctx;
+    if(path==="/api/instances/legacy-access" && deps.refreshMigratedInstance && !hostedModels){
+      return legacyAccess(cfg,id=>registry.paused?.(id)??true,async id=>{
+        providerConfigBusy.set(true);
+        try { await deps.refreshMigratedInstance!(id); } finally { providerConfigBusy.set(false); }
+      },()=>providerConfigBusy.get()||busyProviderSelections().length>0)(ctx);
+    }
     if (method === "GET" && path === "/api/instances/hidden") {
       const hidden = Object.entries(persistableInstanceConfigs(cfg)).filter(([, entry]) => entry.hidden === true);
       return json(res, 200, { instances: hidden.map(([instanceId, entry]) => ({ instanceId, driverKind: entry.driver, displayName: entry.displayName ?? BUILT_IN_DRIVERS.find((driver) => driver.driverKind === entry.driver)?.metadata.displayName ?? instanceId })) });
