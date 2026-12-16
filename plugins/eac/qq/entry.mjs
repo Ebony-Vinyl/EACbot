@@ -246,15 +246,22 @@ async function flushOutbox() {
 async function claimReceipt(action, ticket = {}) {
   const response = await fetch(`${config.serverUrl}/api/platforms/accounts/${config.accountId}/outbox/claim`, {
     method: "POST", headers: headers(), redirect: "error",
-    body: JSON.stringify({ protocol: 1, action, ...ticket }), signal: AbortSignal.timeout(20000),
+    body: JSON.stringify({ protocol: 2, action, ...ticket }), signal: AbortSignal.timeout(20000),
   });
   if (!response.ok) throw Error("QQ 回执未确认，请在 EACbot 查看");
   return response.json();
 }
 
+function maySend(kind,id) {
+  const latest = readConfig();
+  return latest && latest.accountId === config.accountId && latest.onebotUrl === config.onebotUrl &&
+    allowedConversation(latest.allow,{kind,id});
+}
+
 async function flushOutboxOnce() {
+  const account = config.accountId;
   const query = state.lastAckedId ? `?since=${encodeURIComponent(state.lastAckedId)}` : "";
-  const response = await fetch(`${config.serverUrl}/api/platforms/accounts/${config.accountId}/outbox${query}${query ? "&" : "?"}claim=1`, {
+  const response = await fetch(`${config.serverUrl}/api/platforms/accounts/${config.accountId}/outbox${query}${query ? "&" : "?"}claim=2`, {
     headers: headers(),
     signal: AbortSignal.timeout(20_000),
   });
@@ -264,12 +271,22 @@ async function flushOutboxOnce() {
     return;
   }
   const listed = await response.json().catch(() => null);
-  if (listed?.claim === 1) {
+  if (account !== config.accountId) return;
+  if (listed?.claim === 2) {
     const {message} = await claimReceipt("claim");
     if (message) {
       const plan = toAction(message);
       if (plan.unsupported || !Number.isSafeInteger(Number(message.conversationId))) return note("QQ 会话无法安全寻址");
+      const ticket = { id: message.id, lease: message.lease };
+      if (config.accountId !== account || !maySend(message.conversationKind,message.conversationId)) {
+        await claimReceipt("revoke", ticket);
+        return note("QQ 会话已撤销，未发送");
+      }
       const answer = await sendAction(plan.action, {...plan.params,auto_escape:true});
+      if (Number.isInteger(answer?.retcode) && answer.retcode !== 0) {
+        await claimReceipt("reject", ticket);
+        return note("QQ 拒绝发送");
+      }
       if (refusedByOneBot(answer)) return note("QQ 发送未确认");
       await claimReceipt("ack",{id:message.id,lease:message.lease});
       status.outboundSent += 1;
@@ -289,6 +306,10 @@ async function flushOutboxOnce() {
       continue;
     }
     try {
+      if (config.accountId !== account || !maySend(message.conversationKind,message.conversationId)) {
+        note("QQ 会话不在允许列表，未发送");
+        continue;
+      }
       const answer = await sendAction(plan.action, plan.params);
       const refusal = refusedByOneBot(answer);
       if (refusal) {
@@ -548,6 +569,7 @@ const TOOLS = {
     if (!text) throw new ToolError("invalid-text", "text is required", false);
     if (text.length > 20_000) throw new ToolError("invalid-text", "text is limited to 20000 characters", false);
     if (!status.connected) throw new ToolError("disconnected", "the OneBot connection is not open; nothing was sent", true);
+    if (!maySend(conversationKind,conversationId)) throw new ToolError("not-allowed", "QQ 会话不在允许列表", false);
     const plan = toAction({ conversationId, conversationKind, text });
     if (plan.unsupported) throw new ToolError("unsupported", plan.unsupported, false);
     const answer = await sendAction(plan.action, plan.params);
