@@ -15,7 +15,7 @@ async function run<T>(action: () => Promise<T> | T) {
 
 export function registerWorkspaceRoutes(router: Router, service: Workspaces) {
   const path = "/api/v1/workspaces";
-  router.get(path, "owner", () => ({ status: 200, body: { workspaces: service.list() } }));
+  router.get(path, "owner", () => ({ status: 200, body: { workspaces: service.list(), failures: service.failures() } }));
   router.post(path, "owner", async ctx => {
     const body = requireObject(await readJsonBody(ctx.req));
     const root = requireString(body, "path");

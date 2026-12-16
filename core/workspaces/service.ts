@@ -1,3 +1,4 @@
+import { lstatSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, realpath, stat } from "node:fs/promises";
 import { join } from "node:path";
@@ -22,7 +23,38 @@ export class Workspaces {
     this.storage = storage;
     db.exec(`CREATE TABLE IF NOT EXISTS managed_worktrees (
       workspace_id TEXT PRIMARY KEY REFERENCES workspaces(id), branch TEXT NOT NULL, base_commit TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS setup_approvals (
+      project_id TEXT PRIMARY KEY REFERENCES projects(id), digest TEXT NOT NULL
     )`);
+    const rows = db.prepare(`SELECT w.id,m.branch FROM managed_worktrees m JOIN workspaces w ON w.id=m.workspace_id
+      WHERE w.kind='worktree' AND w.directory IS NULL`).all();
+    for (const row of rows) {
+      const id = String(row.id);
+      if (!/^[a-f0-9-]{36}$/.test(id)) continue;
+      let error = "工作区创建中断，请预览后移除";
+      try {
+        lstatSync(join(storage, id));
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code === "ENOENT") {
+          inTransaction(db, () => {
+            db.prepare("DELETE FROM managed_worktrees WHERE workspace_id=?").run(id);
+            db.prepare("DELETE FROM workspaces WHERE id=? AND directory IS NULL AND NOT EXISTS (SELECT 1 FROM threads WHERE workspace_id=?)").run(id,id);
+          });
+          continue;
+        }
+        error = "工作区路径无法读取，已保留记录";
+      }
+      this.jobs.set(id, {id,branch:String(row.branch),step:"failed",error});
+    }
+  }
+
+  failures() {
+    return this.db.prepare(`SELECT w.id, p.environment_id AS environmentId FROM managed_worktrees m JOIN workspaces w ON m.workspace_id=w.id
+      JOIN projects p ON p.id=w.project_id WHERE w.directory IS NULL`).all().flatMap(row => {
+      const job = this.jobs.get(String(row.id));
+      return job?.step === "failed" ? [{ ...job, environmentId: row.environmentId }] : [];
+    });
   }
 
   async register(path: string, environment: string, folder = false) {
