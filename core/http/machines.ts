@@ -75,7 +75,7 @@ export function machines(
     const body = requireObject(await readJsonBody(ctx.req));
     const host = requireString(body, "host", { maxLength: 253 });
     const sshPort = requireInteger(body, "port", { min: 1 });
-    if (sshPort > 65535 || !/^[a-zA-Z0-9:][a-zA-Z0-9:.\-]*$/.test(host))
+    if (sshPort > 65535 || !/^[a-zA-Z0-9:][a-zA-Z0-9:.-]*$/.test(host))
       throw new ApiError("invalid_request", "请填写单个主机名或 IP", 400);
     const { fingerprints } = await discoverHostKeys(defaultSshRunner, {
       host,
