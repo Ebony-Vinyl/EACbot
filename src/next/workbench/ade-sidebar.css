@@ -1,0 +1,41 @@
+.ade-tree {
+  color: var(--color-ink);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.ade-tree [role="group"] {
+  display: flex;
+  gap: 4px;
+}
+.ade-tree [role="group"] button {
+  justify-content: center;
+}
+.ade-tree button,
+.ade-tree summary {
+  min-height: 36px;
+  padding: 6px;
+  cursor: pointer;
+  border-radius: 8px;
+}
+.ade-tree button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  text-align: start;
+}
+.ade-tree svg {
+  flex: none;
+}
+.ade-tree details details {
+  padding-inline-start: 10px;
+}
+.ade-tree button:hover,
+.ade-tree summary:hover,
+.ade-tree [aria-pressed="true"] {
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.ade-tree :focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
