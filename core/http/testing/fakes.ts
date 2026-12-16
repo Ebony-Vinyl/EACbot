@@ -44,6 +44,8 @@ export class FakeMissionPort implements MissionPort {
     return result;
   }
 
+  workspaceCwd(): string { return "/fixture/workspace"; }
+
   getMission(id: string): Mission | undefined {
     return this.state.missions.get(id);
   }

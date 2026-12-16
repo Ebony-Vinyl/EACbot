@@ -1,5 +1,5 @@
 import type { MissionResumePage } from "../../packages/contracts/events.ts";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createHttpFixture, type HttpFixture } from "./testing/fixture.ts";
 import { CommandError } from "../../packages/contracts/commands.ts";
@@ -560,6 +560,23 @@ describe("starting an agent terminal", () => {
     expect(body.terminal.kind).toBe("nativeTui");
     expect(body.terminal.missionId).toBe("m1");
     expect(body.terminal.id).not.toBe("r1");
+  });
+
+  it("binds only owner terminals to the registered mission directory", async () => {
+    const f = await fixture();
+    const base = mission("m1");
+    f.missions.state.missions.set("m1", { ...base, agent: "codex", environment: { ...base.environment, kind: "local" }, workspaceId: "ws" });
+    const start = vi.spyOn(f.terminals, "start");
+    const openTerminal = (scope: "device" | "owner", extra = {}) => f.request("/api/v1/terminals", {
+      method: "POST", token: f.session(scope).token, headers: { "content-type": "application/json" },
+      body: JSON.stringify({ environmentId: "env-1", tool: "codex", missionId: "m1", ...extra }),
+    });
+    expect((await openTerminal("device")).status).toBe(403);
+    expect((await openTerminal("owner", { environmentId: "other" })).status).toBe(400);
+    expect((await openTerminal("owner", { cwd: "/other" })).status).toBe(400);
+    expect(start).not.toHaveBeenCalled();
+    expect((await openTerminal("owner")).status).toBe(201);
+    expect(start).toHaveBeenCalledWith(expect.objectContaining({ cwd: "/fixture/workspace", missionId: "m1" }));
   });
 
   it("refuses an unknown tool before a terminal exists", async () => {
