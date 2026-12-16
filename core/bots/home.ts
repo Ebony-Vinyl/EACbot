@@ -33,12 +33,14 @@ function read(path: string) {
 
 export class BotHomes {
   readonly db: DatabaseSync;
+  readonly dataRoot: string;
   private root: string;
   private mirrors: string;
   private readonly resolve: (kind: AgentKind, id: string) => string | undefined;
   constructor(dataDir: string, resolve: (kind: AgentKind, id: string) => string | undefined) {
     this.resolve = resolve;
     const base = realpathSync(dataDir);
+    this.dataRoot=base;
     this.mirrors = directory(join(base, "soul-mirrors"));
     this.root = directory(join(base, "bot-homes"));
     const file = join(base, "eac.db");

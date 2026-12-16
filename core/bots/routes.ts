@@ -1,3 +1,4 @@
+import { registerLegacy } from "./legacy-import.ts";
 import { registerItems } from "./items.ts";
 import { AGENT_KINDS } from "../../packages/contracts/agents.ts";
 import { readJsonBody } from "../http/body.ts";
@@ -8,12 +9,14 @@ import type { BotHomes } from "./home.ts";
 
 export function registerBots(router: Router, bots: BotHomes) {
   registerItems(router,bots);
+  registerLegacy(router,bots);
   const root = "/api/v1/bots";
   router.get(root, "owner", () => ({ status: 200, body: { bots: bots.list() } }));
   for (const suffix of ["", "/:id"]) {
     router.post(root + suffix, "owner", async (ctx) => {
       const input = requireObject(await readJsonBody(ctx.req));
-      rejectUnknownFields(input, ["name", "agent", "instanceId", "skills", ...(suffix ? ["revision"] : [])]);
+      rejectUnknownFields(input, ["name", "agent", "instanceId", "skills", ...(suffix ? ["revision"] : ["preset"])]);
+      if(input.preset!==undefined&&(input.preset!=="hermes"||!["claudeCode","codex"].includes(String(input.agent))))throw new ApiError("invalid_request","请选择 Claude 或 Codex 实例",400);
       const skills = input.skills;
       const name = requireString(input, "name", { maxLength: 128 }).trim();
       if (
