@@ -1,3 +1,4 @@
+import { checkClock } from "./check-clock.ts";
 import {registerQuota} from "./quota.ts";
 import { randomUUID } from "node:crypto";
 import {
@@ -95,6 +96,7 @@ export function registerAutomations(
  CREATE INDEX IF NOT EXISTS fires_rule ON bot_fires(rule,at);
  UPDATE bot_fires SET state=CASE WHEN EXISTS(SELECT 1 FROM commands WHERE command_id=bot_fires.id) THEN 'sent' ELSE 'unknown' END WHERE state='claimed'`);
   const quota = registerQuota(router,r,bots);
+  const checks = checkClock(db,Date.now());
   const path = "/api/v1/bots/:id/automations";
   const launch = process.env.EAC_CORE_LAUNCH_ID || randomUUID();
   db.exec(
@@ -190,6 +192,7 @@ export function registerAutomations(
   function tick(startup = false) {
     const now = Date.now();
     quota(now);
+    checks(now);
     for (const rule of db
       .prepare(
         "SELECT * FROM bot_rules WHERE enabled=1 AND (due<=? OR (?=1 AND startup=1))",
