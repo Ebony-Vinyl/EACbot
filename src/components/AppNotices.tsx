@@ -115,7 +115,7 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
   const trialDue = cloudTrialNotice(plan);
   // What's new: This computer's page of a desktop that sells EACbot Cloud, once per person; never on a branded build or a
   // desktop an organization runs.
-  const whatsNewHere = Boolean(bridge && desktop) && brandStatus().source !== "file";
+  const whatsNewHere = Boolean(bridge?.offer && desktop) && brandStatus().source !== "file";
   const whatsNewSeen = noticeSeen(record, WHATS_NEW_NOTICE);
   const whatsNewDue = !whatsNewHere || whatsNewSeen || organization === true ? false : !desktopState || organization === null ? null
     : desktopState.cloud && !desktopState.seen.includes(WHATS_NEW_NOTICE);

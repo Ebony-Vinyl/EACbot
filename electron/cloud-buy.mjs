@@ -3,7 +3,6 @@
 // address or account leaves main (Copy link writes the clipboard from here).
 import { deflateSync } from "node:zlib";
 import environments from "./environments.cjs";
-import { CHECKOUT_SOURCES } from "./cloud-account.mjs";
 import { CLOUD_HOME_NAME } from "./cloud-home.mjs";
 import nativeText from "./native-text.cjs";
 
@@ -139,7 +138,7 @@ export function createCloudReadyNotice({ Notification, focused, sheetOpen, name,
 
 const plain = value => (typeof value === "string" ? value : "");
 /** The sheet's own channels, each behind main's local-window guard. */
-export function installCloudBuy({ ipcMain, guard, client, offersReady, clipboard, look }) {
+export function installCloudBuy({ ipcMain, guard, client, look }) {
   let sheetOpen = false;
   // A page that navigates away (Open {name} loads the Cloud) never says it closed: that navigation closes it.
   const watched = new WeakSet();
@@ -147,20 +146,6 @@ export function installCloudBuy({ ipcMain, guard, client, offersReady, clipboard
   handle("signInStart", (_event, email) => client().emailStart(plain(email)));
   handle("signInVerify", (_event, code) => client().emailVerify(plain(code)));
   handle("signInCancel", () => { client().emailCancel(); });
-  handle("reopenCheckout", async (_event, plan, source) => {
-    if (!(await offersReady())) throw new Error("EACbot Cloud isn't offered in this app.");
-    const account = client();
-    if (account.checkoutLink()) return account.reopenCheckout();
-    if (typeof plan !== "string" || !CHECKOUT_SOURCES.includes(source)) throw new Error("Choose a plan to continue.");
-    const offer = await account.offer();
-    if (!offer?.plans.some(entry => entry.tier === plan)) throw new Error("Choose a plan to continue.");
-    return account.reopenCheckout(plan, source);
-  });
-  handle("copyCheckoutLink", () => {
-    const url = client().checkoutLink();
-    if (url) clipboard.writeText(url);
-    return Boolean(url);
-  });
   handle("interest", () => client().interest("another_cloud"));
   handle("look", () => look.current());
   handle("setLook", (_event, name, color) => look.save(plain(name), plain(color)));

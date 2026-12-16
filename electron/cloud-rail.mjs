@@ -9,7 +9,6 @@ import nativeText from "./native-text.cjs";
 // rail stands beside it. A circle names a saved place by its id; main opens or removes only an id it listed itself, and
 // the Cloud it acts on is main's own word for that circle (`cloudId`, which the page never sees).
 import environments from "./environments.cjs";
-import { CHECKOUT_SOURCES } from "./cloud-account.mjs";
 import { cleanCloudListName, CLOUD_SWATCHES, cloudSetupProgress, cloudState, olderRelease, otherOwnClouds, ownCloud, signedInServers, stepProgress, swatchColor } from "./cloud-list.mjs";
 import { machineSetup } from "./cloud-home.mjs";
 import { listedLook, placeLook, railPaint, SIGNED_IN } from "./place-look.mjs";
@@ -158,7 +157,7 @@ const CHOICES = Object.freeze(["cloud", "link", "address"]);
  * `openProfile(id)`: the window shows that workspace of this computer's own (local-profiles.mjs `open`). `local`: those
  * workspaces' ＋, names, colours and removal (local-profiles.mjs), and the end of a switch still waiting when another place opens.
  */
-export function installCloudRail({ ipcMain, guard, trusted, lists = trusted, beside = () => false, places, open, add, account, clipboard, openCloud, targets, makeHome = null, forget = null, switchAccount = null, openProfile = null, local = null, t = nativeText.englishText.t }) {
+export function installCloudRail({ ipcMain, guard, trusted, lists = trusted, beside = () => false, places, open, add, account, openCloud, targets, makeHome = null, forget = null, switchAccount = null, openProfile = null, local = null, t = nativeText.englishText.t }) {
   let sheetOpen = false, sent = "";
   const allowed = (channel, handler) => guard((event, ...args) => {
     if (!trusted(event)) throw new Error(`${channel} is only available in this app's window`);
@@ -238,15 +237,6 @@ export function installCloudRail({ ipcMain, guard, trusted, lists = trusted, bes
     return pasted ? add.run(choice, pasted) : add.run(choice);
   });
   handle("cloud-add:state", () => view());
-  handle("cloud-add:start", async (_event, tier, name, color, source) => {
-    const client = account();
-    if (!client) throw new Error(t("native.cloud.addSignIn"));
-    const plans = (await client.offer().catch(() => null))?.plans ?? [];
-    const cleanName = cleanCloudListName(plain(name)), swatch = CLOUD_SWATCHES.includes(color) ? color : null;
-    if (!plans.some(plan => plan.tier === plain(tier)) || !cleanName) throw new Error(t("native.cloud.addPlanAndName"));
-    const result = await client.addCloud({ tier: plain(tier), interval: "month", name: cleanName, color: swatch, ...(CHECKOUT_SOURCES.includes(source) ? { source } : {}) });
-    return result.outcome === "blocked" ? { outcome: "blocked", blocked: result.blocked } : { outcome: result.outcome };
-  });
   handle("cloud-add:organization", async (_event, name, color) => {
     const client = account();
     if (!client) throw new Error(t("native.cloud.addSignIn"));
@@ -254,12 +244,6 @@ export function installCloudRail({ ipcMain, guard, trusted, lists = trusted, bes
     if (!cleanName) throw new Error(t("native.cloud.addOrganizationName"));
     const result = await client.addOrganization({ name: cleanName, color: swatch });
     return result.outcome === "blocked" ? { outcome: "blocked", blocked: result.blocked } : { outcome: result.outcome };
-  });
-  handle("cloud-add:reopen", () => account()?.reopenAdd() ?? false);
-  handle("cloud-add:copy-link", () => {
-    const url = account()?.addLink() ?? null;
-    if (url) clipboard.writeText(url);
-    return Boolean(url);
   });
   handle("cloud-add:open", async () => {
     const adding = account()?.state().adding;
