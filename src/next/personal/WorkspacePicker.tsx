@@ -12,6 +12,8 @@ export function WorkspacePicker({ environmentId, selected, change }: {
   environmentId: string; selected: string; change: (id: string, busy: boolean) => void;
 }) {
   const [rows, setRows] = useState<Workspace[]>([]);
+  const [failures, setFailures] = useState<(Job & { branch:string; environmentId:string })[]>([]);
+  const [removalId, setRemovalId] = useState("");
   const [path, setPath] = useState("");
   const [branch, setBranch] = useState("");
   const [base, setBase] = useState("");
@@ -29,7 +31,8 @@ export function WorkspacePicker({ environmentId, selected, change }: {
   }, []);
   const post = <T,>(suffix: string, body: unknown) => apiClient().request<T>("/workspaces" + suffix, { method: "POST", body });
   async function load() {
-    const list = await apiClient().request<{ workspaces: Workspace[] }>("/workspaces");
+    const list = await apiClient().request<{ workspaces: Workspace[]; failures?: typeof failures }>("/workspaces");
+    setFailures((list.failures ?? []).filter(row => row.environmentId === environmentId));
     setRows(list.workspaces.filter(row => row.environmentId === environmentId));
   }
   async function perform(action: () => Promise<string>) {
@@ -59,6 +62,7 @@ export function WorkspacePicker({ environmentId, selected, change }: {
     if (job.step === "ready") {
       void load().then(() => { if (mounted.current) callback.current(job.id, false); }, () => setError("请重新加载工作区"));
     } else if (job.step === "failed") {
+      void load().catch(() => {});
       setError(job.error ?? "工作区创建失败");
       callback.current(selected, false);
     } else callback.current(selected, true);
@@ -96,23 +100,32 @@ export function WorkspacePicker({ environmentId, selected, change }: {
           })}>创建独立工作区</Button>
         </>}
         {current?.kind === "worktree" && <Button variant="ghost" size="sm" onClick={() => void perform(async () => {
+          setRemovalId(selected);
           setReview(await apiClient().request<Review>("/workspaces/" + selected + "/removal"));
           return selected;
         })}>预览删除影响</Button>}
+        {failures.map(failed => <div key={failed.id} className="break-all">
+          <p>{failed.branch} · {failed.error}</p>
+          <Button size="sm" variant="ghost" onClick={() => void perform(async () => {
+            setRemovalId(failed.id);
+            setReview(await apiClient().request<Review>("/workspaces/" + failed.id + "/removal"));
+            return selected;
+          })}>预览删除未完成工作区</Button>
+        </div>)}
         {review && <div className="break-all text-ink">
           <p>未推送提交 {review.unpushed} 个，分支会保留。下列本地改动和忽略文件将丢失。</p>
           <pre className="max-h-40 overflow-auto whitespace-pre-wrap">{[...review.changed, ...review.atRisk].join("\n") || "无"}</pre>
           <Button size="sm" variant="danger" onClick={() => void perform(async () => {
-            await post("/" + selected + "/remove", { confirmation: review.confirmation });
+            await post("/" + removalId + "/remove", { confirmation: review.confirmation });
             setJob(undefined);
             await load();
-            return "";
+            return removalId === selected ? "" : selected;
           })}>确认删除工作区</Button>
         </div>}
       </fieldset>
       {job && <p role="status">{steps[job.step]}</p>}
       {job?.step === "approval" && job.approval && <>
-        <p>仓库请求执行以下命令，仅在信任它时批准。</p>
+        <p>批准后，同一项目的相同初始化命令会自动运行。命令调用的脚本可能变化，请仅批准可信项目。</p>
         <pre className="whitespace-pre-wrap break-all">{JSON.stringify(job.approval.argv)}</pre>
         {[false, true].map(skip => <Button key={String(skip)} size="sm" disabled={busy} onClick={() => void perform(async () => {
           setJob(await post<Job>("/" + job.id + "/approve", { digest: job.approval!.digest, skip }));

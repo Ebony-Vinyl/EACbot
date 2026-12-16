@@ -182,3 +182,50 @@ it("allows clean removal after push while retaining the branch and original repo
   expect(existsSync(job.path)).toBe(false);
   expect(await readFile(join(root, "hello"), "utf8")).toBe("main");
 });
+
+it("reconciles incomplete rows without removing any directories or losing inaccessible records", async () => {
+  const {db, managed, create, dir} = await fixture();
+  const kept = await create("kept");
+  const gone = await create("gone");
+  await rm(gone.path,{recursive:true});
+  db.exec("UPDATE workspaces SET directory=NULL WHERE kind='worktree'");
+  const unreadable = new Workspaces(db,join(dir,"main","hello"));
+  expect(unreadable.failures()).toHaveLength(2);
+  const restarted = new Workspaces(db,managed);
+  expect(restarted.failures()).toMatchObject([{id:kept.id,step:"failed"}]);
+  expect(db.prepare("SELECT id FROM workspaces WHERE id=?").get(gone.id)).toBeUndefined();
+  expect(existsSync(kept.path)).toBe(true);
+  const preview = await restarted.preview(kept.id);
+  await restarted.remove(kept.id,preview.confirmation);
+  expect(restarted.failures()).toEqual([]);
+});
+
+it("does not grant on skip, reuses approval after restart and reports the timed out command", async () => {
+  const {db, managed, create, root, service, project} = await fixture();
+  const config = join(root,".eac-setup.json");
+  await writeFile(config,JSON.stringify([process.execPath,"-e","setTimeout(()=>{},3000)"]));
+  await git(root,"add",".eac-setup.json");
+  await git(root,"commit","-m","setup");
+  const skipped = await create("skip");
+  await service.approve(skipped.id,skipped.approval!.digest,true);
+  expect(db.prepare("SELECT * FROM setup_approvals").all()).toHaveLength(0);
+  const start = async (instance:Workspaces, branch:string) => {
+    const {id} = instance.start(project.projectId,branch);
+    for(let i=0;i<500;i++) {
+      const job = instance.status(id);
+      if (["approval","failed","ready"].includes(job.step)) return job;
+      await wait(10);
+    }
+    throw Error("timeout");
+  };
+  const first = new Workspaces(db,managed,50);
+  const job = await start(first,"approve");
+  const failed = await first.approve(job.id,job.approval!.digest);
+  expect(failed.error).toContain("初始化超时");
+  expect(failed.error).toContain("setTimeout");
+  const second = new Workspaces(db,managed,50);
+  expect((await start(second,"reuse")).error).toContain("初始化超时");
+  await writeFile(config,JSON.stringify([process.execPath,"--version"]));
+  await git(root,"commit","-am","changed");
+  expect((await start(second,"changed")).step).toBe("approval");
+});

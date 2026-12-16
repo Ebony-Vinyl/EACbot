@@ -18,7 +18,10 @@ export class Workspaces {
   private readonly db: Database;
   private readonly storage: string;
 
-  constructor(db: Database, storage: string) {
+  private readonly setupTimeout: number;
+
+  constructor(db: Database, storage: string, setupTimeout = 120_000) {
+    this.setupTimeout = setupTimeout;
     this.db = db;
     this.storage = storage;
     db.exec(`CREATE TABLE IF NOT EXISTS managed_worktrees (
@@ -154,7 +157,13 @@ export class Workspaces {
       job.step = "setup";
       const env: NodeJS.ProcessEnv = {};
       for (const key of ["PATH", "HOME", "USERPROFILE", "SystemRoot", "TEMP", "TMP", "TMPDIR", "LANG"]) env[key] = process.env[key];
-      await execute(argv[0], argv.slice(1), { cwd: directory, env, timeout: 120_000, maxBuffer: 1024 * 1024 });
+      try {
+        await execute(argv[0], argv.slice(1), { cwd: directory, env, timeout: this.setupTimeout, killSignal: "SIGKILL", maxBuffer: 1024 * 1024 });
+      } catch (e) {
+        const reason = (e as {killed?:boolean;signal?:string}).killed && (e as {signal?:string}).signal === "SIGKILL"
+          ? "初始化超时（" + this.setupTimeout / 1000 + " 秒）" : "初始化命令失败";
+        throw new Error(reason + " " + JSON.stringify(argv));
+      }
     }
     this.db.prepare("UPDATE workspaces SET directory=? WHERE id=?").run(directory, job.id);
     job.step = "ready";
@@ -172,9 +181,9 @@ export class Workspaces {
         this.db.prepare("UPDATE workspaces SET directory=? WHERE id=?").run(target.directory, id);
         job.step = "ready";
       } else await this.initialize(job, target.directory, digest);
-    } catch {
+    } catch (e) {
+      job.error = job.step as Step === "setup" && e instanceof Error ? e.message : "初始化失败";
       job.step = "failed";
-      job.error = "初始化失败";
     }
     return this.status(id);
   }
