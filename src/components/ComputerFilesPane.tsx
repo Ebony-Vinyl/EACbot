@@ -1,5 +1,6 @@
+import { summaryFor } from "../../packages/client-runtime/threads";
 import { FileText, FolderOpen } from "lucide-react";
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { useStore, visibleMessages, type Bot } from "@/state/store";
 import { useDesktopCapabilities } from "./DesktopCapabilities";
 import { collectMessageFiles, fileIdentity, splitMessageAttachments, type GalleryFile } from "./AttachmentGallery";
@@ -76,7 +77,16 @@ function splitPath(path: string): { name: string; folder: string } {
   return cut < 0 ? { name: path, folder: "" } : { name: path.slice(cut + 1), folder: path.slice(0, cut) };
 }
 
+export function useFileHistory(bot: Bot) {
+  const { dispatch } = useStore();
+  const summary = summaryFor(bot);
+  useEffect(() => {
+    if (summary && bot.hasMore) dispatch({type:"loadOlderMessages", threadId:bot.threadId});
+  }, [summary, bot.threadId, bot.hasMore, dispatch]);
+}
+
 export function ComputerFilesPane({ bot }: { bot: Bot }) {
+  useFileHistory(bot);
   const { dispatch } = useStore();
   const { capabilities } = useDesktopCapabilities();
   const home = capabilities.host.homeDir;
