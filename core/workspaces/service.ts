@@ -1,3 +1,4 @@
+import { lstatSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, realpath, stat } from "node:fs/promises";
 import { join } from "node:path";
@@ -17,12 +18,46 @@ export class Workspaces {
   private readonly db: Database;
   private readonly storage: string;
 
-  constructor(db: Database, storage: string) {
+  private readonly setupTimeout: number;
+
+  constructor(db: Database, storage: string, setupTimeout = 120_000) {
+    this.setupTimeout = setupTimeout;
     this.db = db;
     this.storage = storage;
     db.exec(`CREATE TABLE IF NOT EXISTS managed_worktrees (
       workspace_id TEXT PRIMARY KEY REFERENCES workspaces(id), branch TEXT NOT NULL, base_commit TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS setup_approvals (
+      project_id TEXT PRIMARY KEY REFERENCES projects(id), digest TEXT NOT NULL
     )`);
+    const rows = db.prepare(`SELECT w.id,m.branch FROM managed_worktrees m JOIN workspaces w ON w.id=m.workspace_id
+      WHERE w.kind='worktree' AND w.directory IS NULL`).all();
+    for (const row of rows) {
+      const id = String(row.id);
+      if (!/^[a-f0-9-]{36}$/.test(id)) continue;
+      let error = "工作区创建中断，请预览后移除";
+      try {
+        lstatSync(join(storage, id));
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code === "ENOENT") {
+          inTransaction(db, () => {
+            db.prepare("DELETE FROM managed_worktrees WHERE workspace_id=?").run(id);
+            db.prepare("DELETE FROM workspaces WHERE id=? AND directory IS NULL AND NOT EXISTS (SELECT 1 FROM threads WHERE workspace_id=?)").run(id,id);
+          });
+          continue;
+        }
+        error = "工作区路径无法读取，已保留记录";
+      }
+      this.jobs.set(id, {id,branch:String(row.branch),step:"failed",error});
+    }
+  }
+
+  failures() {
+    return this.db.prepare(`SELECT w.id, p.environment_id AS environmentId FROM managed_worktrees m JOIN workspaces w ON m.workspace_id=w.id
+      JOIN projects p ON p.id=w.project_id WHERE w.directory IS NULL`).all().flatMap(row => {
+      const job = this.jobs.get(String(row.id));
+      return job?.step === "failed" ? [{ ...job, environmentId: row.environmentId }] : [];
+    });
   }
 
   async register(path: string, environment: string, folder = false) {
@@ -108,16 +143,27 @@ export class Workspaces {
       const argv: unknown = JSON.parse(text);
       if (!Array.isArray(argv) || !argv.length || !argv.every(value => typeof value === "string") || !argv[0]) throw new Error("初始化配置应为命令参数数组");
       const digest = createHash("sha256").update(text).digest("hex");
-      if (digest !== approved) {
+      const project = this.db.prepare("SELECT project_id FROM workspaces WHERE id=?").get(job.id)?.project_id;
+      if (typeof project !== "string") throw Error("找不到项目");
+      const previous = this.db.prepare("SELECT digest FROM setup_approvals WHERE project_id=?").get(project);
+      if (digest !== approved && (approved !== undefined || previous?.digest !== digest)) {
         job.step = "approval";
         job.approval = { argv, digest };
         return;
       }
+      if (approved === digest) this.db.prepare(`INSERT INTO setup_approvals VALUES (?,?)
+        ON CONFLICT(project_id) DO UPDATE SET digest=excluded.digest`).run(project,digest);
       delete job.approval;
       job.step = "setup";
       const env: NodeJS.ProcessEnv = {};
       for (const key of ["PATH", "HOME", "USERPROFILE", "SystemRoot", "TEMP", "TMP", "TMPDIR", "LANG"]) env[key] = process.env[key];
-      await execute(argv[0], argv.slice(1), { cwd: directory, env, timeout: 120_000, maxBuffer: 1024 * 1024 });
+      try {
+        await execute(argv[0], argv.slice(1), { cwd: directory, env, timeout: this.setupTimeout, killSignal: "SIGKILL", maxBuffer: 1024 * 1024 });
+      } catch (e) {
+        const reason = (e as {killed?:boolean;signal?:string}).killed && (e as {signal?:string}).signal === "SIGKILL"
+          ? "初始化超时（" + this.setupTimeout / 1000 + " 秒）" : "初始化命令失败";
+        throw new Error(reason + " " + JSON.stringify(argv));
+      }
     }
     this.db.prepare("UPDATE workspaces SET directory=? WHERE id=?").run(directory, job.id);
     job.step = "ready";
@@ -135,9 +181,9 @@ export class Workspaces {
         this.db.prepare("UPDATE workspaces SET directory=? WHERE id=?").run(target.directory, id);
         job.step = "ready";
       } else await this.initialize(job, target.directory, digest);
-    } catch {
+    } catch (e) {
+      job.error = job.step as Step === "setup" && e instanceof Error ? e.message : "初始化失败";
       job.step = "failed";
-      job.error = "初始化失败";
     }
     return this.status(id);
   }
