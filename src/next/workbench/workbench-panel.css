@@ -376,3 +376,15 @@
   outline: 2px solid var(--color-focus);
   outline-offset: 1px;
 }
+
+.wb-snapshot {
+  overflow-wrap: anywhere;
+  max-height: 50vh;
+  overflow: auto;
+}
+
+.wb-snapshot pre {
+  white-space: pre-wrap;
+  padding: 6px;
+  border: 1px solid var(--color-edge);
+}

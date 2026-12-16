@@ -51,6 +51,7 @@ Use only mapped, tested commands:
 - [Conversation context compaction](context-compaction.md)
 - [Work summaries and engine hooks](digests.md)
 - [Claude 与 Codex 会话契约](agent-session-contract.md)
+- [工作区回合快照](turn-snapshots.md)
 - [本地独立工作区](managed-worktrees.md)
 - [OpenAI-compatible structured tools](openai-tools.md)
 - [Per-bot tool selection and local-model checks](tool-selection.md)
