@@ -61,6 +61,7 @@ export function AdeSidebar({
   onOpenMission,
 }: Pick<WorkbenchSidebarProps, "missions" | "onOpenMission">) {
   const app = useContext(StoreContext);
+  const [botCount,setBotCount]=useState(0);
   const [bot, setBot] = useState(false);
   const [rows, setRows] = useState<Workspace[]>([]);
   const [failed, setFailed] = useState(false);
@@ -88,7 +89,7 @@ export function AdeSidebar({
     };
   }, [key]);
   const tasks = sortMissions(missions).filter((m) =>
-    ["waiting_input", "interrupted", "failed"].includes(m.status),
+    !m.botId && !m.workerBotId && ["waiting_input", "interrupted", "failed"].includes(m.status),
   );
   const reviews = useContext(ReviewContext);
   const candidates = [...(reviews?.results ?? [])].flatMap(([workspace, result]) => {
@@ -121,8 +122,8 @@ export function AdeSidebar({
         </button>
       </div>
       <details open>
-        <summary>需要我 · {tasks.length + attention.length + requested.length}</summary>
-        <Workers missions={missions} open={onOpenMission} />
+        <summary>需要我 · {botCount + tasks.length + attention.length + requested.length}</summary>
+        <Workers onCount={setBotCount} missions={missions} open={onOpenMission} />
         {tasks.map(item)}
         {requested.map(p => <button key={p.repo + "#" + p.number} type="button" onClick={() => onOpenMission(p.mission.id)}>
           <CircleHelp size={15} />待我审查 · {p.repo} #{p.number} {p.title}

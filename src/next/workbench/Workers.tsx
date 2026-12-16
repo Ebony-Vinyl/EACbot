@@ -3,6 +3,7 @@ import { apiClient } from "../../../packages/client-runtime/api";
 import type { Mission } from "../../../packages/contracts/mission";
 import { ApprovalQueue } from "./ApprovalQueue";
 
+type Attention = { id: string; bot: string; reason: string; title: string };
 type Job = {
   id: string;
   origin: string;
@@ -27,14 +28,22 @@ const update = () => window.dispatchEvent(new Event("worker-update"));
 export function Workers({
   mission,
   bot,
+  onCount,
   missions = [],
   open,
 }: {
   mission?: Mission;
   bot?: string;
+  onCount?: (count: number) => void;
   missions?: readonly Mission[];
   open?: (id: string) => void;
 }) {
+  const [facts, setFacts] = useState<Attention[]>([]);
+  const statusKey = JSON.stringify(
+    missions
+      .filter((m) => m.status === "waiting_input" || m.status === "interrupted")
+      .map((m) => [m.id, m.status, m.approvalIds]),
+  );
   const [jobs, setJobs] = useState<Job[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
   const [error, report] = useState("");
@@ -46,12 +55,17 @@ export function Workers({
     const refresh = () => reload((v) => v + 1);
     window.addEventListener("worker-update", refresh);
     void Promise.all([
-      apiClient().request<{ jobs: Job[] }>("/workers"),
+      apiClient().request<{ jobs: Job[]; attention: Attention[] }>("/workers"),
       apiClient().request<{ workspaces: Project[] }>("/workspaces"),
     ]).then(
       ([data, spaces]) => {
         if (live) {
           setJobs(data.jobs);
+          setFacts(data.attention);
+          onCount?.(
+            data.attention.length +
+              data.jobs.filter((j) => j.phase === "pending").length,
+          );
           setProjects(spaces.workspaces.filter((w) => w.kind === "main"));
         }
       },
@@ -65,7 +79,7 @@ export function Workers({
       clearTimeout(timer);
       window.removeEventListener("worker-update", refresh);
     };
-  }, [key, version]);
+  }, [key, version, statusKey, onCount]);
   async function send(action: string, body: Record<string, unknown> = {}) {
     lock(true);
     report("");
@@ -81,8 +95,9 @@ export function Workers({
   const list = jobs.filter((j) =>
     mission ? j.origin === mission.id : bot ? j.bot === bot : true,
   );
-  const pending = missions.filter(
-    (m) => m.status === "waiting_input" && list.some((j) => j.worker === m.id),
+  const attention = facts.filter((f) => !mission && (!bot || bot === f.bot));
+  const pending = missions.filter((m) =>
+    attention.some((f) => f.id === m.id && f.reason === "approval"),
   );
   return (
     <div className="bot-home">
@@ -195,11 +210,23 @@ export function Workers({
             )}
           </details>
         ))}
+      {(bot || attention.length > 0) && (
+        <details open>
+          <summary>等你 · {attention.length}</summary>
+          {attention.map((f) => (
+            <button key={f.id} onClick={() => open?.(f.id)}>
+              {f.reason === "interrupted" ? "中断待处理" : "待回答"} · {f.title}
+            </button>
+          ))}
+        </details>
+      )}
       {pending.length > 0 && (
         <details open>
-          <summary>等你 · worker 审批</summary>
+          <summary>审批与提问</summary>
           <ApprovalQueue
-            key={pending.map((m) => m.revision).join()}
+            key={JSON.stringify(
+              pending.map((m) => [m.id, ...m.approvalIds]).sort(),
+            )}
             missions={pending}
             refresh={update}
             onlyListed
