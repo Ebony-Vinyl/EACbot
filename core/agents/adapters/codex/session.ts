@@ -75,8 +75,10 @@ class CodexSession implements AgentSession {
   }
 
   async start(): Promise<this> {
-    const child = this.options.spawn(this.options.cli ?? "codex", this.input.worker ? ["-c", "sandbox_workspace_write.network_access=false", "app-server"] : ["app-server"], {
-      env: { ...this.input.env, HOME: this.options.home },
+    const proposals=this.input.proposals;
+    const proposalArgs=proposals?["-c","mcp_servers.eac_proposals.url="+JSON.stringify(proposals.url),"-c",'mcp_servers.eac_proposals.bearer_token_env_var="EAC_PROPOSAL_TOKEN"']:[];
+    const child = this.options.spawn(this.options.cli ?? "codex", this.input.worker ? ["-c", "sandbox_workspace_write.network_access=false", "app-server"] : [...proposalArgs,"app-server"], {
+      env: { ...this.input.env, ...(proposals?{EAC_PROPOSAL_TOKEN:proposals.token}:{}), HOME: this.options.home },
       ...(this.input.cwd ? { cwd: this.input.cwd } : {}),
     });
     const rpc = new JsonRpcPeer(this.agentId, child, {

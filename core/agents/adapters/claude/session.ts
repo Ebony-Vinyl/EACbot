@@ -88,12 +88,14 @@ class ClaudeSession implements AgentSession {
       ...(this.input.system ? { systemPrompt: this.input.system } : {}),
     });
     if (this.input.readOnlyResume) args.push("--strict-mcp-config", "--tools", "Read,Glob,Grep");
+    const proposals=this.input.proposals;
+    if(proposals)args.push("--strict-mcp-config","--mcp-config",JSON.stringify({mcpServers:{eac_proposals:{type:"http",url:proposals.url,headers:{Authorization:"Bearer ${EAC_PROPOSAL_TOKEN}"}}}}));
     if (this.input.worker) {
       if (!this.input.readOnlyResume) args.push("--strict-mcp-config");
       args.push("--disallowedTools", "Bash(git push:*)", "Bash(gh:*)");
     }
     const child = this.options.spawn(this.options.cli ?? "claude", args, {
-      env: { ...this.input.env, HOME: this.options.home },
+      env: { ...this.input.env, ...(proposals?{EAC_PROPOSAL_TOKEN:proposals.token}:{}), HOME: this.options.home },
       ...(this.input.cwd ? { cwd: this.input.cwd } : {}),
     });
     this.child = child;

@@ -185,7 +185,11 @@ export class CoreAgentBridge implements ProtocolAdapter {
   ): Promise<AdapterHandle> {
     const model = toCoreModel(request.model);
     const cwd = agentDirectory(request.policy?.cwd ?? this.options.cwd, request.missionId);
-    const session = await this.options.adapter.create({
+    const proposals = extra.readOnlyResume || request.worker ? undefined : await request.openProposals?.(request.missionId,request.runId);
+    let session: AgentSession;
+    try {
+    session = await this.options.adapter.create({
+      ...(proposals ? {proposals} : {}),
       sessionId: request.runId,
       worker: request.worker === true,
       prompt: request.prompt,
@@ -195,21 +199,31 @@ export class CoreAgentBridge implements ProtocolAdapter {
       ...(model !== undefined ? { model } : {}),
       ...extra,
     });
+    } catch(error) {
+      proposals?.close();
+      if(proposals) throw Error("无法启动 Bot 会话");
+      throw error;
+    }
     const pump = new AbortController();
+    if(proposals)pump.signal.addEventListener("abort",()=>proposals.close(),{once:true});
     this.sessions.set(request.runId, { session, pump, declinable: new Set(), requests: new Map() });
     this.options.onSession?.(request.runId, session);
-    void this.pump(request, session, sink, pump.signal);
+    void this.pump(request, session, sink, pump.signal,proposals);
     return { runId: request.runId, ...(session.nativeSessionId !== null ? { nativeSessionId: session.nativeSessionId } : {}) };
   }
 
   /** Drains the session's async event iterator into protocol events. A failure
    * of the iterator is a typed run failure, never a silent stop. */
-  private async pump(request: AdapterStartRequest, session: AgentSession, sink: AdapterSink, signal: AbortSignal): Promise<void> {
+  private async pump(request: AdapterStartRequest, session: AgentSession, sink: AdapterSink, signal: AbortSignal, proposals?:{token:string;close():void}): Promise<void> {
     try {
       for await (const event of session.events()) {
         if (signal.aborted) break;
         if (event.type === "error" && event.terminal !== true && this.kind === "codex") continue;
-        for (const mapped of this.map(event, request)) sink.emit(mapped);
+        if(proposals && JSON.stringify(event).includes(proposals.token))throw Error("敏感输出");
+        for (const mapped of this.map(event, request)) {
+          sink.emit(mapped);
+          if (["run.completed","run.failed","run.cancelled"].includes(mapped.type)) proposals?.close();
+        }
         if (event.type === "error" && event.terminal === true) break;
       }
     } catch (error) {
@@ -218,9 +232,10 @@ export class CoreAgentBridge implements ProtocolAdapter {
         type: "run.failed",
         at: new Date().toISOString(),
         code: "event_stream_failed",
-        message: error instanceof Error ? error.message : String(error),
+        message: proposals ? "Bot 会话事件异常" : error instanceof Error ? error.message : String(error),
       }));
     } finally {
+      proposals?.close();
       if (this.sessions.get(request.runId)?.session === session) this.sessions.delete(request.runId);
     }
   }
