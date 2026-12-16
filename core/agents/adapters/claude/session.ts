@@ -89,6 +89,7 @@ class ClaudeSession implements AgentSession {
     });
     if (this.input.readOnlyResume) args.push("--strict-mcp-config", "--tools", "Read,Glob,Grep");
     const proposals=this.input.proposals;
+    if(this.input.botSession && !proposals && !this.input.readOnlyResume) args.push("--strict-mcp-config");
     if(proposals)args.push("--strict-mcp-config","--mcp-config",JSON.stringify({mcpServers:{eac_proposals:{type:"http",url:proposals.url,headers:{Authorization:"Bearer ${EAC_PROPOSAL_TOKEN}"}}}}));
     if (this.input.worker) {
       if (!this.input.readOnlyResume) args.push("--strict-mcp-config");

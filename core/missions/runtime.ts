@@ -67,7 +67,7 @@ export class MissionRuntime {
   readonly records: RecordStore;
   readonly registry: CommandRegistry;
   readonly snapshots: Snapshots;
-  proposalFactory?: (id:string,run:string)=>Promise<{url:string;token:string;close():void}|undefined>;
+  proposalFactory?: (id:string,run:string)=>Promise<{url:string;token:string;revoke():void;close():void}|undefined>;
   private readonly db: Database;
   private readonly options: MissionRuntimeOptions;
   private readonly context: MissionContext;
