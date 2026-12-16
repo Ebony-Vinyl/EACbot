@@ -52,6 +52,7 @@ Use only mapped, tested commands:
 - [Work summaries and engine hooks](digests.md)
 - [Claude 与 Codex 会话契约](agent-session-contract.md)
 - [工作区回合快照](turn-snapshots.md)
+- [工作区提交、推送和创建 PR](workspace-delivery.md)
 - [本地独立工作区](managed-worktrees.md)
 - [OpenAI-compatible structured tools](openai-tools.md)
 - [Per-bot tool selection and local-model checks](tool-selection.md)
