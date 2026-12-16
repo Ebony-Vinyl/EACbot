@@ -51,7 +51,12 @@ export function createAdapter(instance: AgentInstanceConfig, options: CreateAdap
     agentId: adapter.agentId,
     transport: adapter.transport,
     capabilities: adapter.capabilities,
-    create: (input) => adapter.create({ ...input, env }),
+    create: (input) => {
+      if (!input.worker) return adapter.create({ ...input, env });
+      const filtered = Object.fromEntries(Object.entries(env).filter(([key]) =>
+        !/^(GH_TOKEN|GITHUB_TOKEN|GH_ENTERPRISE_TOKEN|GITHUB_ENTERPRISE_TOKEN|SSH_AUTH_SOCK|GIT_TERMINAL_PROMPT)$/i.test(key)));
+      return adapter.create({ ...input, env: { ...filtered, GIT_TERMINAL_PROMPT: "0" } });
+    },
   };
 }
 

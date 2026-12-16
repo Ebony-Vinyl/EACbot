@@ -51,6 +51,7 @@ export interface AgentImage {
 }
 
 export interface SessionCreateInput {
+  readonly worker?: boolean;
   readonly readOnlyResume?: boolean;
   /** The caller's conversation id; every event carries it back. */
   sessionId: string;

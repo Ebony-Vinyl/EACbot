@@ -5,6 +5,7 @@ import type { AdapterEvent } from "./events.ts";
 import type { ModelRef } from "./agents.ts";
 
 export interface AdapterStartRequest {
+  readonly worker?: boolean;
   readonly readOnlyResume?: boolean;
   readonly afterSequence?: number;
   readonly agentInstanceId?: string;
