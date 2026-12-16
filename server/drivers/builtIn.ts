@@ -2,7 +2,6 @@ import type { AnyProviderDriver } from "../contracts.ts";
 import { AntigravityDriver } from "./antigravity.ts";
 import { ClaudeDriver } from "./claude.ts";
 import { CodexDriver } from "./codex.ts";
-import { GrokDriver } from "./grok.ts";
 import { GrokAgentDriver } from "./acp/grok.ts";
 import { GeminiAgentDriver } from "./acp/gemini.ts";
 import { KimiAgentDriver } from "./acp/kimi.ts";
@@ -18,16 +17,10 @@ import { CopilotAgentDriver } from "./acp/copilot.ts";
 import { CommandCodeAgentDriver } from "./acp/command-code.ts";
 import { OpenAICompatDriver } from "./openai-compat.ts";
 import { PiDriver } from "./pi.ts";
-import { MistralDriver } from "./mistral.ts";
-import { CerebrasDriver } from "./cerebras.ts";
-import { GroqDriver } from "./groq.ts";
-import { GreenferenceDriver } from "./greenference.ts";
-import { MetaDriver } from "./meta.ts";
 import { MuseCodeDriver } from "./muse-code.ts";
 import { MinimaxDriver } from "./minimax.ts";
 
 export const BUILT_IN_DRIVERS: readonly AnyProviderDriver[] = [
-  GrokDriver,
   GrokAgentDriver,
   GeminiAgentDriver,
   KimiAgentDriver,
@@ -46,11 +39,6 @@ export const BUILT_IN_DRIVERS: readonly AnyProviderDriver[] = [
   CodexDriver,
   AntigravityDriver,
   MinimaxDriver,
-  MistralDriver,
-  CerebrasDriver,
-  GroqDriver,
-  GreenferenceDriver,
-  MetaDriver,
   MuseCodeDriver,
   DeepSeekAgentDriver,
 ];

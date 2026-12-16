@@ -1,4 +1,5 @@
 // Provider instance registry — port of upstream's ProviderInstanceRegistryLive behavior, minus Effect.
+import { compatibleInstance } from "../drivers/direct-compat.ts";
 import { findCliCandidates } from "../env-path.ts";
 import { installNpmEngine, npmAvailable, serverInstallFor, standaloneLookupPath } from "../engine-install.ts";
 import { installStandaloneEngine, isAppStandaloneCopy, type StandaloneInstalled } from "../engine-standalone.ts";
@@ -157,21 +158,25 @@ export class ProviderRegistry {
     decorate?: (instance: ProviderInstance) => ProviderInstance,
   ): Promise<RegistryEntry> {
     await this.dispose(instanceId);
-    const driver = this.driversByKind.get(entry.driver);
-    if (!driver) {
-      return {
-        instanceId,
-        shadow: {
-          instanceId,
-          driverKind: entry.driver,
-          displayName: entry.displayName,
-          cli: cliOfRaw(entry.config),
-          shadow: true,
-          reason: `unknown driver "${entry.driver}" — kept as configured, unavailable here`,
-        },
-      };
-    }
+    const original = entry;
     try {
+      if (!this.driversByKind.has(entry.driver) && this.driversByKind.has("openai-compat")) {
+        entry = compatibleInstance(entry);
+      }
+      const driver = this.driversByKind.get(entry.driver);
+      if (!driver) {
+        return {
+          instanceId,
+          shadow: {
+            instanceId,
+            driverKind: entry.driver,
+            displayName: entry.displayName,
+            cli: cliOfRaw(entry.config),
+            shadow: true,
+            reason: `unknown driver "${entry.driver}" — kept as configured, unavailable here`,
+          },
+        };
+      }
       const config = entry.config === undefined ? driver.defaultConfig() : driver.decodeConfig(entry.config);
       // The RAW config: decodeConfig fills in the driver default, which would flag every instance as overridden.
       const rawCli = cliOfRaw(entry.config);
@@ -181,7 +186,7 @@ export class ProviderRegistry {
         displayName: entry.displayName ?? driver.metadata.displayName,
         environment: entry.environment ?? {},
         enabled: entry.enabled ?? true,
-        config,
+        config: original === entry ? config : { ...config as object, legacySource: original.driver },
       })))));
       this.shareSnapshot(live);
       return { instanceId, live: decorate ? decorate(live) : live };
@@ -191,7 +196,7 @@ export class ProviderRegistry {
         shadow: {
           instanceId,
           driverKind: entry.driver,
-          displayName: entry.displayName ?? driver.metadata.displayName,
+          displayName: entry.displayName ?? this.driversByKind.get(entry.driver)?.metadata.displayName ?? instanceId,
           cli: cliOfRaw(entry.config),
           shadow: true,
           reason: e instanceof Error ? e.message : String(e),

@@ -72,6 +72,7 @@ export function isOpenAIChatModel(id: string): boolean {
 }
 
 export interface OpenAICompatConfig {
+  legacySource?: string;
   tools?: boolean;
   url: string;
   apiKeyEnv: string;
@@ -293,7 +294,8 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
       fetchModels(),
     ]) : null;
 
-    const origin = onThisNetwork(config.url) ? config.url.replace(/\/v1$/, "") : null;
+    const legacy = config.legacySource;
+    const origin = !legacy && onThisNetwork(config.url) ? config.url.replace(/\/v1$/, "") : null;
     const servedModel = origin ? async (model: string) => {
       if (!await isOllama(origin)) return model;
       const served = await serveWithWindow(origin, model);
@@ -309,7 +311,13 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
       apiKey,
       apiUrl: config.url,
       tools: config.tools,
-      computerUse: true,
+      computerUse: !legacy || ["groq", "meta", "greenference", "cerebras"].includes(legacy),
+      ...(legacy ? { imageInput: (model: string) => {
+        if (legacy === "meta") return /^muse-/i.test(model);
+        if (legacy === "cerebras") return !/^(?:gpt-oss|llama3\.1-8b|llama-3\.3-70b)/i.test(model);
+        return false;
+      } } : {}),
+      ...(legacy === "groq" || legacy === "cerebras" ? { reasoningReplayField: "reasoning" as const } : {}),
       nudgeAnnouncedAction: true,
       models: () => catalog,
       refreshModels: fetchModels,
