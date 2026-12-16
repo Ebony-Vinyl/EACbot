@@ -1,3 +1,4 @@
+import { adoptAppSession } from "./next/foundation/http";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -43,6 +44,7 @@ async function chooseRoot(): Promise<React.ReactNode> {
     return <PairPage initialCode={takePairingCodeFromLocation()} initialEmail={takeInvitedEmailFromLocation()} />;
   }
   const session = await readSessionState();
+  adoptAppSession(session);
   if (session.kind === "unauthenticated") {
     await pageLanguage;
     const pair = <PairPage initialCode={null} reason={endedBeforeReload() ? t("pair.sessionEnded") : session.error} />;

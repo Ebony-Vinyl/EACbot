@@ -13,8 +13,8 @@ export interface EnvironmentDescriptor {
 export interface TeamSession { id: string; name: string; role: string }
 
 export type SessionState =
-  | { kind: "loopback"; trust?: "service" }
-  | { kind: "session"; id: string; label: string; email?: string; scopes: string[]; expiresAt: number; cloudGuest?: true; openedThreads?: string[]; reactor?: string; team?: TeamSession }
+  | { kind: "loopback"; coreAccess?: boolean; trust?: "service" }
+  | { kind: "session"; coreAccess?: boolean; id: string; label: string; email?: string; scopes: string[]; expiresAt: number; cloudGuest?: true; openedThreads?: string[]; reactor?: string; team?: TeamSession }
   | { kind: "unauthenticated"; error: string }
   | { kind: "unreachable"; error: string };
 
@@ -44,10 +44,11 @@ export async function readSessionState(fetchImpl: typeof fetch = fetch): Promise
     return { kind: "unauthenticated", error: typeof record.error === "string" ? record.error : `${res.status}` };
   }
   if (!res.ok) return { kind: "unreachable", error: `${res.status} ${res.statusText}` };
+  const core = typeof record.coreAccess === "boolean" ? { coreAccess: record.coreAccess } : {};
   if (record.kind === "session" && typeof record.id === "string") {
     return {
       kind: "session",
-      id: record.id,
+      ...core, id: record.id,
       label: typeof record.label === "string" ? record.label : "",
       ...(typeof record.email === "string" ? { email: record.email } : {}),
       scopes: Array.isArray(record.scopes) ? record.scopes.filter((s): s is string => typeof s === "string") : [],
@@ -60,7 +61,7 @@ export async function readSessionState(fetchImpl: typeof fetch = fetch): Promise
       } : {}),
     };
   }
-  return record.trust === "service" ? { kind: "loopback", trust: "service" } : { kind: "loopback" };
+  return record.trust === "service" ? { kind: "loopback", trust: "service", ...core } : { kind: "loopback", ...core };
 }
 
 function teamSessionOf(value: unknown): TeamSession | null {

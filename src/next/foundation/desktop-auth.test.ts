@@ -1,21 +1,33 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from "vitest";
-import { apiClient, authSnapshot, connectDesktopCore } from "./http";
+import { readSessionState } from "../../lib/session";
+import { adoptAppSession, apiClient, authSnapshot, clearSession, saveSession } from "./http";
 
-afterEach(() => { delete window.ogb; vi.unstubAllGlobals(); });
+afterEach(() => { clearSession(); vi.unstubAllGlobals(); });
 
-it("uses desktop credentials only in memory and adopts a restarted core before the next request", async () => {
-  const connection = { baseUrl: "http://127.0.0.1:18001/api/v1", token: "desktop-first-token", session: { id: "desktop", label: "Desktop", scope: "owner" as const, expiresAt: "2099-01-01T00:00:00.000Z" } };
-  window.ogb = { taskCore: { connect: vi.fn(async () => connection) } } as unknown as NonNullable<Window["ogb"]>;
-  const stored = localStorage.getItem("eacbot.workbench.session.v1");
-  const fetcher = vi.fn(async () => new Response('{"agents":[]}', { status: 200 }));
+it.each([
+  { kind: "loopback", coreAccess: true },
+  { kind: "session", id: "admin", label: "Browser", scopes: ["admin"], expiresAt: 1900000000000, coreAccess: true },
+])("uses the existing $kind without sending or replacing a stored device token", async state => {
+  saveSession("old-device", { id: "other", label: "Other", scope: "device", expiresAt: "2099-01-01T00:00:00Z" });
+  const key = "eacbot.workbench.session.v1";
+  const stored = localStorage.getItem(key);
+  const fetcher = vi.fn().mockResolvedValueOnce(Response.json(state)).mockResolvedValueOnce(Response.json({ agents: [] }));
   vi.stubGlobal("fetch", fetcher);
-  await connectDesktopCore();
-  expect(authSnapshot().status).toBe("paired");
-  expect(localStorage.getItem("eacbot.workbench.session.v1")).toBe(stored);
-  connection.baseUrl = "http://127.0.0.1:18002/api/v1";
-  connection.token = "desktop-after-restart";
+  adoptAppSession(await readSessionState());
+  expect(authSnapshot()).toMatchObject({ status: "paired", sameOrigin: true, token: null, session: { scope: "owner" } });
   await apiClient().request("/agents");
-  expect(fetcher).toHaveBeenCalledWith("http://127.0.0.1:18002/api/v1/agents", expect.objectContaining({ headers: expect.objectContaining({ authorization: "Bearer desktop-after-restart" }) }));
-  expect(apiClient().baseUrl).toBe(connection.baseUrl);
+  expect(fetcher.mock.calls.map(call => call[0])).toEqual(["/api/auth/session", "/api/v1/agents"]);
+  expect(fetcher.mock.calls[1][1].headers).not.toHaveProperty("authorization");
+  expect(localStorage.getItem(key)).toBe(stored);
+});
+
+it("does not treat a restricted session as a standalone device after access changes", async () => {
+  adoptAppSession({ kind: "loopback", coreAccess: true });
+  adoptAppSession({ kind: "session", id: "client", label: "Phone", scopes: ["client"], expiresAt: 0, coreAccess: false });
+  expect(authSnapshot()).toMatchObject({ status: "anonymous", sameOrigin: true, token: null });
+  adoptAppSession({ kind: "loopback", coreAccess: true });
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ code: "core_owner_required", error: "Denied" }, { status: 403 })));
+  await expect(apiClient().request("/agents")).rejects.toMatchObject({ status: 403 });
+  expect(authSnapshot()).toMatchObject({ status: "anonymous", sameOrigin: true });
 });

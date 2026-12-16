@@ -40,7 +40,7 @@ export function CommandPageView({ page, onBackToChat }: { readonly page: Command
           <h1 className="text-[22px] font-semibold tracking-tight">{t(`sidebar.nav.${page}`)}</h1>
           <Button onClick={onBackToChat}>返回聊天</Button>
         </header>
-        {window.ogb?.taskCore ? <div role={auth.error ? "alert" : "status"} className="m-auto p-6 text-ink-secondary">{auth.error ?? "正在连接本机任务服务…"}</div> : <PairingGate key={page} />}
+        {auth.sameOrigin ? <div role={auth.error ? "alert" : "status"} className="m-auto p-6 text-ink-secondary">{auth.error ?? "正在连接本机任务服务…"}</div> : <PairingGate key={page} />}
       </PageFrame>
     );
   }

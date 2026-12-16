@@ -6,7 +6,8 @@
  * `core/identity/scopes.ts` (`PermissionScope`), which are not part of
  * `packages/contracts`. */
 
-import { useEffect, useSyncExternalStore } from "react";
+import type { SessionState } from "../../lib/session.ts";
+import { useSyncExternalStore } from "react";
 
 export const API_BASE = "/api/v1";
 
@@ -27,7 +28,7 @@ export interface AuthSession {
   readonly id: string;
   readonly label: string;
   readonly scope: PermissionScope;
-  readonly expiresAt: string;
+  readonly expiresAt: string | null;
 }
 
 /** `contract_missing` is this client's own code for a server behaviour it
@@ -60,25 +61,10 @@ export function contractMissing(contract: string): ApiError {
   return new ApiError(CONTRACT_MISSING, `the workbench has no published contract for ${contract}`, 0);
 }
 
-let desktopBaseUrl: string | undefined;
-let desktopConnection: Promise<void> | undefined;
-
-export function connectDesktopCore(): Promise<void> {
-  const bridge = globalThis.window?.ogb?.taskCore;
-  if (!bridge) return Promise.resolve();
-  desktopConnection ??= bridge.connect().then(connection => {
-    desktopBaseUrl = connection.baseUrl;
-    if (snapshot?.token !== connection.token) {
-      snapshot = { status: "paired", token: connection.token, session: connection.session, error: null };
-      notify();
-    }
-  }).finally(() => { desktopConnection = undefined; });
-  return desktopConnection;
-}
-
 const SESSION_KEY = "eacbot.workbench.session.v1";
 
 export interface AuthSnapshot {
+  readonly sameOrigin?: boolean;
   readonly status: "anonymous" | "paired";
   readonly token: string | null;
   readonly session: AuthSession | null;
@@ -89,6 +75,18 @@ const ANONYMOUS: AuthSnapshot = { status: "anonymous", token: null, session: nul
 
 const sessionListeners = new Set<() => void>();
 let snapshot: AuthSnapshot | undefined;
+
+export function adoptAppSession(state: SessionState): void {
+  if ((state.kind !== "loopback" && state.kind !== "session") || state.coreAccess === undefined) return;
+  const local = state.kind === "loopback";
+  snapshot = state.coreAccess && (local ? state.trust !== "service" : state.scopes.includes("admin") && !state.team && !state.cloudGuest)
+    ? { status: "paired", sameOrigin: true, token: null, error: null, session: {
+      id: local ? "loopback" : state.id, label: local ? "Desktop" : state.label, scope: "owner",
+      expiresAt: local ? null : new Date(state.expiresAt).toISOString(),
+    } }
+    : { ...ANONYMOUS, sameOrigin: true, error: "任务服务仅限本机主人或个人自托管管理员使用。" };
+  notify();
+}
 
 function storage(): Storage | undefined {
   try {
@@ -232,7 +230,12 @@ function buildUrl(baseUrl: string, path: string, query: RequestOptions["query"])
 async function readEnvelope(response: Response): Promise<ErrorEnvelope | undefined> {
   try {
     const body = (await response.json()) as unknown;
-    if (body !== null && typeof body === "object" && "error" in body) return body as ErrorEnvelope;
+    if (body !== null && typeof body === "object" && "error" in body) {
+      if (typeof body.error === "string" && "code" in body && typeof body.code === "string") {
+        return { error: { code: body.code, message: body.error } };
+      }
+      if (body.error && typeof body.error === "object") return body as ErrorEnvelope;
+    }
   } catch {}
   return undefined;
 }
@@ -243,7 +246,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
   const fetchImpl = options.fetchImpl ?? ((...args: Parameters<typeof fetch>) => fetch(...args));
 
   async function request<T>(path: string, requestOptions: RequestOptions = {}): Promise<T> {
-    if (options.baseUrl === undefined && globalThis.window?.ogb?.taskCore) await connectDesktopCore();
+    const session = read();
     const bearer = token();
     const headers: Record<string, string> = { accept: "application/json", ...requestOptions.headers };
     if (bearer !== null) headers.authorization = `Bearer ${bearer}`;
@@ -251,7 +254,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
 
     let response: Response;
     try {
-      response = await fetchImpl(buildUrl(options.baseUrl ?? desktopBaseUrl ?? baseUrl, path, requestOptions.query), {
+      response = await fetchImpl(buildUrl(baseUrl, path, requestOptions.query), {
         method: requestOptions.method ?? "GET",
         headers,
         ...(requestOptions.body !== undefined ? { body: JSON.stringify(requestOptions.body) } : {}),
@@ -264,6 +267,10 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
 
     if (!response.ok) {
       const envelope = await readEnvelope(response);
+      if (session.sameOrigin && session === snapshot && options.baseUrl === undefined && (response.status === 401 || envelope?.error.code === "core_owner_required")) {
+        snapshot = { ...ANONYMOUS, sameOrigin: true, error: "任务服务访问受限，请重新登录或检查权限。" };
+        notify();
+      }
       if (response.status === 401 && bearer !== null && requestOptions.keepSessionOnUnauthorized !== true) clearSession();
       throw new ApiError(
         envelope?.error.code ?? `http_${response.status}`,
@@ -283,7 +290,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     }
   }
 
-  return { get baseUrl() { return options.baseUrl ?? desktopBaseUrl ?? baseUrl; }, request };
+  return { baseUrl, request };
 }
 
 const defaultClient = createApiClient();
@@ -329,16 +336,6 @@ export async function claimPairing(
 }
 
 export function useAuth(): AuthState {
-  useEffect(() => {
-    if (!globalThis.window?.ogb?.taskCore) return;
-    let active = true;
-    const refresh = () => void connectDesktopCore().catch(error => {
-      if (active) setAuthError(error instanceof Error ? error.message : "任务服务连接失败");
-    });
-    refresh();
-    const timer = setInterval(refresh, 2000);
-    return () => { active = false; clearInterval(timer); };
-  }, []);
   const state = useSyncExternalStore(subscribeAuth, authSnapshot, () => ANONYMOUS);
   return {
     ...state,

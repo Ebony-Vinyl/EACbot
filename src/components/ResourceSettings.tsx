@@ -25,7 +25,7 @@ type Resource = typeof tabs[number]["id"];
 function CoreResource({ children }: { children: ReactNode }) {
   const auth = useAuth();
   if (auth.status === "paired") return children;
-  return window.ogb?.taskCore
+  return auth.sameOrigin
     ? <p role={auth.error ? "alert" : "status"} className="p-4 text-sm text-ink-secondary">{auth.error ?? "正在连接本机任务服务…"}</p>
     : <PairingGate />;
 }

@@ -2510,10 +2510,6 @@ const taskCore = createCoreService({
   origin: rendererOrigin,
   source: !app.isPackaged,
 });
-ipcMain.handle("task-core:connect", localWorkspaceOnly("task-core:connect", async event => {
-  if (desktopRemoteAccess || event.senderFrame !== event.sender.mainFrame) throw new Error("本机任务服务仅供桌面主窗口使用");
-  return taskCore.connect(await commandPath());
-}));
 app.on("before-quit", () => { taskCore.stop(); musicWindows.destroy(); });
 
 // No renderer-supplied address, token, paid flag or callback can choose an account or activate Pro.

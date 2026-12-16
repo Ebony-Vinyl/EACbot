@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from "vitest";
 const fixture = vi.hoisted(() => ({ request: vi.fn(async (path: string) => path === "/missions" ? { missions: [] } : { approvals: [] }), close: vi.fn(), open: vi.fn(), notify: undefined as undefined | ((event: { kind: string }) => void) }));
-vi.mock("./http", () => ({ apiClient: () => ({ request: fixture.request }), authSnapshot: () => ({ status: "paired", session: { id: "fixture-session" } }), subscribeAuth: () => () => {}, connectDesktopCore: vi.fn(async () => {}) }));
+vi.mock("./http", () => ({ apiClient: () => ({ request: fixture.request }), authSnapshot: () => ({ status: "paired", session: { id: "fixture-session" } }), subscribeAuth: () => () => {} }));
 vi.mock("./live", () => ({ connectLiveEvents: (options: { onEvent: (event: { kind: string }) => void }) => { fixture.notify = options.onEvent; fixture.open(); return { close: fixture.close }; } }));
 const { missionStore, retainMissionStore } = await import("./mission-store");
 let release: (() => void) | undefined;
