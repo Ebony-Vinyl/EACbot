@@ -1,3 +1,4 @@
+import { modelRef } from "../../packages/contracts/model.ts";
 /**
  * Builds the real composition: the agent instances `core.json` describes, the
  * adapters they become, and the runtime those adapters serve.
@@ -215,21 +216,13 @@ function buildInstances(config: CoreConfig, options: ProductionDependencies, onE
       continue;
     }
     if (!kinds.includes(agent.agentId)) kinds.push(agent.agentId);
-    const model = agent.model === undefined ? undefined : modelRefOf(agent.agentId, agent.model);
+    const model = agent.model === undefined ? undefined : modelRef(agent.agentId, agent.model);
     if (model !== undefined) defaultModels.set(agent.agentId, model);
     probeTargets.set(agent.agentId, instance);
     instanceFor.set(agent.agentId, agent.id);
     adapters.set(agent.agentId, withDefaultModel(new CoreAgentBridge({ adapter: core, kind: agent.agentId }), model));
   }
   return { adapters, kinds, instanceFor, probeTargets, defaultModels, skipped };
-}
-
-function modelRefOf(kind: AgentKind, model: NonNullable<CoreConfigAgent["model"]>): ModelRef {
-  return {
-    agent: kind,
-    model: `${model.providerId}/${model.modelId}`,
-    ...(model.variant !== undefined ? { variant: model.variant } : {}),
-  };
 }
 
 /** Maps one configuration entry onto the adapter facade's input, resolving any

@@ -1,19 +1,14 @@
+import type { AgentKind } from "../../packages/contracts/agents.ts";
+import type { ProviderModel } from "../../packages/contracts/model.ts";
+export type { ProviderModel };
+
 /** The native agent adapter contract. Every agent EACbot drives implements exactly this; a
  * capability an engine does not have is reported as `unsupported`, never emulated.
  *
  * `sessionId` is always the caller's own id. Native engines keep their own ids as resume
  * cursors, but no adapter treats a CLI-private session store as the conversation's identity. */
 
-/** The agents this layer drives, named exactly as `packages/contracts`'s `AgentKind` names
- * them, so no mapping table sits between the two. A person-configured ACP agent is `custom`. */
-export type AgentId =
-  | "hermes"
-  | "claudeCode"
-  | "codex"
-  | "openCode"
-  | "pi"
-  | "ohMyPi"
-  | "custom";
+export type AgentId = AgentKind;
 
 export type TransportKind = "stdio-jsonl" | "stdio-json-rpc" | "stdio-stream-json" | "http";
 
@@ -65,7 +60,7 @@ export interface SessionCreateInput {
   /** Extra environment for this instance only, already vetted by `buildAgentEnv`. */
   env?: Record<string, string>;
   /** Model this session starts on, when the caller picked one. */
-  model?: ModelRef;
+  model?: ProviderModel;
   /** Resume cursor from a previous session of the same agent, when resuming. */
   resumeCursor?: string;
   /** Caller-chosen system prompt; adapters deliver it the engine's own way. */
@@ -77,14 +72,6 @@ export interface SessionCreateInput {
   idempotencyKey?: string;
 }
 
-/** A provider/model pair kept separate from the billing identity that can serve it. */
-export interface ModelRef {
-  providerId: string;
-  modelId: string;
-  /** Engine-native variant or effort label, when the engine names one. */
-  variant?: string;
-}
-
 export interface AgentEventBase {
   eventId: string;
   sessionId: string;
@@ -94,7 +81,7 @@ export interface AgentEventBase {
 
 export type AgentEvent = AgentEventBase &
   (
-    | { type: "session.started"; nativeSessionId: string | null; model: ModelRef | null; rebuilt?: boolean }
+    | { type: "session.started"; nativeSessionId: string | null; model: ProviderModel | null; rebuilt?: boolean }
     | { type: "session.resumed"; nativeSessionId: string | null }
     | { type: "session.exited"; reason: string }
     | { type: "turn.started" }

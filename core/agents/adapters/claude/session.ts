@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import type {
   AgentAdapter, AgentCapabilities, AgentEvent, AgentImage, AgentSession, ApprovalDecision, ApprovalOutcome,
-  ModelRef, NativeTuiDescriptor, ResumeInput, ResumeOutcome, SessionCreateInput, SteerOutcome,
+  ProviderModel, NativeTuiDescriptor, ResumeInput, ResumeOutcome, SessionCreateInput, SteerOutcome,
 } from "../../contracts.ts";
 import { AgentTransportError, UnsupportedCapabilityError } from "../../errors.ts";
 import { eventFactory, EventQueue } from "../../events/queue.ts";
@@ -107,7 +107,7 @@ class ClaudeSession implements AgentSession {
     return this.input.prompt;
   }
 
-  private modelArg(model: ModelRef): string {
+  private modelArg(model: ProviderModel): string {
     return model.variant ? `${model.modelId}` : model.modelId;
   }
 

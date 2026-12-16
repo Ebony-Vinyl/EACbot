@@ -6,6 +6,7 @@ import type {
   SteerOutcome,
 } from "../agents/contracts.ts";
 import type { AgentAdapter as ProtocolAdapter, AdapterHandle, AdapterStartRequest, AdapterSink, NativeApprovalDecision, NativeResponseDelivery } from "../../packages/contracts/adapter.ts";
+import { providerModel, modelRef, type ProviderModel } from "../../packages/contracts/model.ts";
 import type { AgentDescriptor, AgentKind, ModelRef } from "../../packages/contracts/agents.ts";
 import type { AdapterEvent } from "../../packages/contracts/events.ts";
 import { capabilitiesFor } from "./capabilities.ts";
@@ -41,28 +42,12 @@ export function agentKindOf(coreId: CoreAgentAdapter["agentId"]): AgentKind {
   return coreId;
 }
 
-/** The protocol's `ModelRef` to the engine's provider/model pair. The protocol
- * treats `model` as the adapter's own identifier; core/agents splits it into a
- * provider and a model, so `provider/model` is the wire form and a bare id
- * keeps the agent kind as its provider. */
 export function toCoreModel(ref: ModelRef | undefined): SessionCreateInput["model"] {
-  if (!ref) return undefined;
-  const slash = ref.model.indexOf("/");
-  const providerId = slash > 0 ? ref.model.slice(0, slash) : ref.agent;
-  const modelId = slash > 0 ? ref.model.slice(slash + 1) : ref.model;
-  return { providerId, modelId, ...(ref.variant !== undefined ? { variant: ref.variant } : {}) };
+  return ref && providerModel(ref);
 }
 
-export function fromCoreModel(
-  model: { providerId: string; modelId: string; variant?: string } | null,
-  agent: AgentKind,
-): ModelRef | undefined {
-  if (!model) return undefined;
-  return {
-    agent,
-    model: `${model.providerId}/${model.modelId}`,
-    ...(model.variant !== undefined ? { variant: model.variant } : {}),
-  };
+export function fromCoreModel(model: ProviderModel | null, agent: AgentKind): ModelRef | undefined {
+  return model ? modelRef(agent, model) : undefined;
 }
 
 /** The caller's run id is the core session id: one run is one native session,

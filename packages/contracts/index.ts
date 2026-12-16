@@ -10,3 +10,4 @@ export * from "./artifact.ts";
 export * from "./commands.ts";
 export * from "./adapter.ts";
 export * from "./guards.ts";
+export * from "./model.ts";

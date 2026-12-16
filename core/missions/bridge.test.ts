@@ -62,6 +62,10 @@ describe("the core/agents bridge", () => {
   it("splits and rejoins a model ref the engine can read", () => {
     expect(toCoreModel({ agent: "hermes", model: "openrouter/qwen/qwen3" })).toEqual({ providerId: "openrouter", modelId: "qwen/qwen3" });
     expect(toCoreModel({ agent: "codex", model: "gpt-5" })).toEqual({ providerId: "codex", modelId: "gpt-5" });
+    const choice = { agent: "openCode", model: "custom/team/model", variant: "fast" } as const;
+    const native = toCoreModel({ ...choice, label: "Test", effort: "high" });
+    expect(native).toEqual({ providerId: "custom", modelId: "team/model", variant: "fast" });
+    expect(fromCoreModel(native ?? null, choice.agent)).toEqual(choice);
     expect(toCoreModel(undefined)).toBeUndefined();
     expect(fromCoreModel({ providerId: "anthropic", modelId: "sonnet" }, "claudeCode")).toEqual({ agent: "claudeCode", model: "anthropic/sonnet" });
     expect(fromCoreModel(null, "hermes")).toBeUndefined();

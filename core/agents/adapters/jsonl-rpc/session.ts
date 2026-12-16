@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import type {
-  AgentAdapter, AgentCapabilities, AgentEvent, AgentImage, AgentSession, ModelRef,
+  AgentAdapter, AgentCapabilities, AgentEvent, AgentImage, AgentSession, ProviderModel,
   NativeTuiDescriptor, ResumeInput, ResumeOutcome, SessionCreateInput, SteerOutcome, ApprovalDecision,
   ApprovalOutcome,
 } from "../../contracts.ts";
@@ -164,7 +164,7 @@ class JsonlRpcSession implements AgentSession {
     }
   }
 
-  private async setModel(model: ModelRef | undefined): Promise<void> {
+  private async setModel(model: ProviderModel | undefined): Promise<void> {
     if (!model) return;
     const pair = modelPair(model);
     try {

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import type {
-  AgentAdapter, AgentCapabilities, AgentEvent, AgentSession, ApprovalDecision, ApprovalOutcome, ModelRef,
+  AgentAdapter, AgentCapabilities, AgentEvent, AgentSession, ApprovalDecision, ApprovalOutcome, ProviderModel,
   NativeTuiDescriptor, ResumeInput, ResumeOutcome, SessionCreateInput, SteerOutcome,
 } from "../../contracts.ts";
 import { AgentRpcError, AgentTransportError, UnsupportedCapabilityError } from "../../errors.ts";
@@ -323,6 +323,6 @@ function readTurnId(result: unknown): string | null {
 }
 
 /** A model picked for this session, kept as a ref so the billing identity stays separate. */
-export function codexModel(model: ModelRef | undefined): string | undefined {
+export function codexModel(model: ProviderModel | undefined): string | undefined {
   return model?.modelId;
 }
