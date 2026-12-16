@@ -36,3 +36,29 @@ it("requires explicit confirmation, hides unsafe continuation and warns before a
     expect(request).toHaveBeenLastCalledWith("/missions/m/reconcile",expect.objectContaining({body:expect.objectContaining({action:"abandon",confirmed:true})}));
   } finally { await act(async()=>root.unmount());host.remove(); }
 });
+
+it("requires new text and shows the normal-permission warning after inspection",async () => {
+  request.mockClear();
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const click = (label:string) => act(async () => [...host.querySelectorAll("button")].find(b=>b.textContent===label)!.click());
+  try {
+    await act(async () => root.render(h(RecoveryActions,{mission:{id:"m",status:"succeeded",revision:7,prompt:"old",recovery:{runId:"r",normal:true}} as Mission,refresh:()=>{}})));
+    expect(host.textContent).not.toContain("从头重来");
+    await click("继续");
+    expect(host.textContent).toContain("这次续接会恢复正常权限");
+    const input = host.querySelector("textarea")!;
+    expect(input.value).toBe("");
+    await click("确认继续");
+    expect(request).not.toHaveBeenCalled();
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value")!.set!.call(input,"update the file");
+      input.dispatchEvent(new Event("input",{bubbles:true}));
+    });
+    await click("确认继续");
+    expect(request).toHaveBeenCalledWith("/missions/m/resume",expect.objectContaining({body:expect.objectContaining({
+      normalPermissions:true,confirmed:true,message:"update the file",
+    })}));
+  } finally { await act(async()=>root.unmount());host.remove(); }
+});
