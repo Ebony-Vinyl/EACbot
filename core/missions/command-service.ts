@@ -16,6 +16,9 @@ export function executeCommand(ctx: MissionContext, command: MissionCommand): Co
   const environment = command.type === "mission.create" ? command.environment : ctx.store.getMission(command.missionId)?.environment;
   const cleanup = command.type === "run.interrupt" ||
     (command.type === "run.reconcile" && (command.action === "cancel" || command.action === "abandon"));
+  if (command.type !== "mission.create" && command.type !== "mission.cancel" && !cleanup &&
+      ctx.store.runsFor(command.missionId)[0]?.acceptedCommandId.startsWith("qq-guest:"))
+    throw new CommandError("invalid_request", "访客回合不接受续接或控制");
   if (!cleanup && environment && (environment.kind !== "local" || environment.id !== "local"))
     throw new CommandError("invalid_request", "请先切换到远端 core，本机不能执行 SSH 任务");
   const hash = requestHash(command.type, command);

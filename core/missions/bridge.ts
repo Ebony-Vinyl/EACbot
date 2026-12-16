@@ -184,7 +184,10 @@ export class CoreAgentBridge implements ProtocolAdapter {
     extra: Pick<SessionCreateInput, "resumeCursor" | "readOnlyResume">,
   ): Promise<AdapterHandle> {
     const model = toCoreModel(request.model);
-    const cwd = agentDirectory(request.policy?.cwd ?? this.options.cwd, request.missionId);
+    if (request.qqGuest && (this.kind !== "claudeCode" || extra.resumeCursor || request.openProposals ||
+        !request.guestKey || !/^[a-f0-9]{64}$/.test(request.guestKey))) throw Error("访客回合不可用");
+    const cwd = request.qqGuest ? agentDirectory(undefined,"qq:"+request.guestKey)
+      : agentDirectory(request.policy?.cwd ?? this.options.cwd, request.missionId);
     const proposals = extra.readOnlyResume || request.worker ? undefined : await request.openProposals?.(request.missionId,request.runId);
     let session: AgentSession;
     try {
@@ -192,11 +195,12 @@ export class CoreAgentBridge implements ProtocolAdapter {
       ...(proposals ? {proposals} : {}),
       sessionId: request.runId,
       botSession: !!request.openProposals,
+      qqGuest: request.qqGuest === true,
       worker: request.worker === true,
       prompt: request.prompt,
       cwd,
       ...(this.options.env !== undefined ? { env: this.options.env } : {}),
-      ...(this.options.system !== undefined ? { system: this.options.system } : {}),
+      ...(!request.qqGuest && this.options.system !== undefined ? { system: this.options.system } : {}),
       ...(model !== undefined ? { model } : {}),
       ...extra,
     });

@@ -63,6 +63,7 @@ export function registerWorkers(
     const m = r.store.requireMission(id);
     const run = r.store.latestRun(id);
     if (
+      r.store.runsFor(id)[0]?.acceptedCommandId.startsWith("qq-guest:") ||
       m.environment.kind !== "local" ||
       !m.botId ||
       !m.agentInstanceId ||
