@@ -1,3 +1,4 @@
+import { deviceRoute } from "../../companion/src/device-routes.ts";
 import type { IdentityService, DeviceGrant } from "../identity/service.ts";
 import type { MissionPort } from "./ports.ts";
 import type { Caller, Route } from "./context.ts";
@@ -12,23 +13,11 @@ import {
 import { readJsonBody } from "./body.ts";
 import type { MissionTreeNode } from "../../packages/contracts/mission.ts";
 
-const deviceRoutes = new Set([
-  "DELETE api/v1/sessions/:sessionId",
-  "GET api/v1/events",
-  "POST api/v1/events/ticket",
-  "GET api/v1/missions",
-  "GET api/v1/missions/pending-approvals",
-  "GET api/v1/missions/:missionId",
-  "GET api/v1/missions/:missionId/tree",
-  "GET api/v1/missions/:missionId/history",
-  "GET api/v1/missions/:missionId/diff/:run",
-  "POST api/v1/missions/:missionId/approvals/:approvalId/resolve",
-]);
 export function restrictDevice(route: Route, caller?: Caller) {
   if (
     caller &&
     caller.scope !== "owner" &&
-    !deviceRoutes.has(route.method + " " + route.pattern.join("/"))
+    !deviceRoute(route.method, route.pattern)
   )
     throw new ApiError("forbidden", "此操作仅限主人", 403);
 }

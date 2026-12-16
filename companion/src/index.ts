@@ -5,6 +5,7 @@
 //   :8811  127.0.0.1  you         pairing and revocation, never off-machine
 //   :8799  127.0.0.1  the harness spoken to as this machine, unmodified
 //   UDS/pipe            one Electron-owned sidecar generation, never TCP
+import { randomUUID as portRequestId } from "node:crypto";
 import { createServer } from "node:http";
 
 import { createAddressWatcher } from "./advertise-watch.ts";
@@ -42,6 +43,22 @@ const parentPort = (process as NodeJS.Process & {
     postMessage(message: unknown): void;
   };
 }).parentPort;
+const portRequests = new Map<string, (port: unknown) => void>();
+function devicePort(): Promise<number | null> {
+  if (!parentPort || portRequests.size >= 64) return Promise.resolve(null);
+  const parent = parentPort;
+  return new Promise(resolve => {
+    const id = portRequestId();
+    const finish = (port: unknown) => {
+      clearTimeout(timer);
+      portRequests.delete(id);
+      resolve(typeof port === "number" && Number.isSafeInteger(port) && port > 0 && port <= 65535 ? port : null);
+    };
+    const timer = setTimeout(() => finish(null), 5000);
+    portRequests.set(id, finish);
+    try { parent.postMessage({type:"device-core-port",id}); } catch { finish(null); }
+  });
+}
 let mutationToken: string | null = null;
 let controlToken = initialControlToken(process.env, Boolean(parentPort));
 let controlTokenReceived = (): void => {};
@@ -49,6 +66,7 @@ const controlReady = controlToken ? Promise.resolve() : new Promise<void>((resol
 parentPort?.on("message", ({ data }) => {
   if (!data || typeof data !== "object") return;
   const message = data as Record<string, unknown>;
+  if (message.type === "device-core-port" && typeof message.id === "string") return portRequests.get(message.id)?.(message.port);
   if (message.type === "eacbot:companion-e2e") return void configureE2E(message);
   if (message.type === "eacbot:companion-e2e-redial") return void relay?.redial();
   if (message.type !== "eacbot:companion-mutation-token") return;
@@ -144,6 +162,7 @@ const service = (): ServiceInfo => ({
 
 const connectedDevices = createConnectedDeviceTracker();
 const proxy = createProxyHandler({
+    devicePort,
     harnessPort: HARNESS_PORT,
     mutationToken: parentPort ? () => mutationToken : undefined,
     // Also stamps lastSeenAt.
