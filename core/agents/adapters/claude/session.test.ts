@@ -92,6 +92,9 @@ describe("Claude adapter", () => {
   it("takes the resume cursor from the caller and does not announce a new session", async () => {
     const fake = fakeSpawn();
     const session = await adapter(fake).create({ sessionId: "conv-3", prompt: "hi", resumeCursor: "prior-native" });
+    const resumedArgs = fake.calls[0]!.args;
+    expect(resumedArgs[resumedArgs.indexOf("--permission-mode")+1]).toBe("default");
+    expect(resumedArgs[resumedArgs.indexOf("--permission-prompt-tool")+1]).toBe("stdio");
     expect(fake.calls[0]!.args).toEqual(expect.arrayContaining(["--resume", "prior-native"]));
     const child = fake.children[0]!;
     init(child, "prior-native");

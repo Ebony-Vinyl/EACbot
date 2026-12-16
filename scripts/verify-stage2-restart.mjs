@@ -15,6 +15,7 @@ async function backend(dir, restart) {
     const original = adapter[method].bind(adapter);
     adapter[method] = async (request, sink) => {
       if (method === "resume") {
+        assert.equal(request.readOnlyResume,true);
         assert.notEqual(request.prompt,"isolated");
         assert.match(request.prompt,/不要重复/);
         assert.equal(request.resumeFromSessionId,restart.cursor);
