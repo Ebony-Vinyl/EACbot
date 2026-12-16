@@ -342,10 +342,10 @@ describe("approvals and questions", () => {
     const api = actions();
     wire.history = {
       status: "ready",
-      data: { events: [entry("run.approval_requested", { approvalId: "ap-1", action: "choose a branch", detail: "" })], nextSeq: 1 },
+      data: { events: [entry("run.approval_requested", { approvalId: "ap-1", action: "choose a branch", detail: "", kind: "question" })], nextSeq: 1 },
     };
     render(h(HermesView, { missionId: "m-1", actions: api as unknown as MissionActions }));
-    click(button("改为回答"));
+    expect(button("允许")).toBeUndefined();
     const field = host.querySelector("textarea")!;
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field, "use staging");
     flushSync(() => field.dispatchEvent(new Event("input", { bubbles: true })));

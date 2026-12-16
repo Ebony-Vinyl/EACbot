@@ -58,8 +58,8 @@ export async function handleMissionAction(action: DaozaiActionRequest, snapshot 
     case "continue": result = await missionActions.resume(mission.id, command); break;
     case "resolve": {
       const pending = snapshot.pending.find(candidate => candidate.missionId === mission.id && candidate.approvalId === action.approvalId && candidate.revision === revision);
-      if (snapshot.pendingState !== "ready" || !pending || pending.kind !== "approval") return actionFailure("precondition_mismatch", "This approval is no longer pending.");
-      result = await missionActions.resolve({ ...command, missionId: mission.id, approvalId: pending.approvalId, decision: action.decision === "allow-once" ? "allow" : action.decision, ...(action.answer ? { answer: action.answer } : {}) });
+      if (snapshot.pendingState !== "ready" || !pending || pending.kind !== "approval" || action.decision === "answer" || action.answer !== undefined) return actionFailure("precondition_mismatch", "This approval is no longer pending.");
+      result = await missionActions.resolve({ ...command, missionId: mission.id, approvalId: pending.approvalId, decision: action.decision === "allow-once" ? "allow" : action.decision });
       break;
     }
     case "submit-input": {

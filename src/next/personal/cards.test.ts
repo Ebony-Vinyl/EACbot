@@ -43,11 +43,18 @@ const click = (node: Element | undefined) => {
 };
 
 describe("an approval card", () => {
-  it("offers allow, deny and answer while it is pending", () => {
+  it("offers only allow and deny while it is pending", () => {
     render(h(ApprovalCard, { approval: approval(), onDecide: () => {} }));
     expect(button("允许")).toBeDefined();
     expect(button("拒绝")).toBeDefined();
-    expect(button("改为回答")).toBeDefined();
+    expect(button("改为回答")).toBeUndefined();
+    expect(host.querySelector("textarea")).toBeNull();
+  });
+
+  it("does not offer actions for unsupported request shapes", () => {
+    render(h(ApprovalCard, { approval: approval({ requestKind: "unsupported" }), onDecide: vi.fn() }));
+    expect(host.textContent).toContain("不支持");
+    expect(host.querySelector("button, textarea")).toBeNull();
   });
 
   it("sends allow from the allow button", () => {
@@ -66,8 +73,9 @@ describe("an approval card", () => {
 
   it("opens the answer field and keeps the send button closed until there is text", () => {
     const onDecide = vi.fn();
-    render(h(ApprovalCard, { approval: approval(), onDecide }));
-    click(button("改为回答"));
+    render(h(ApprovalCard, { approval: approval({ requestKind: "question" }), onDecide }));
+    expect(button("允许")).toBeUndefined();
+    expect(button("拒绝")).toBeUndefined();
     const send = button("发送回答");
     expect(send).toBeDefined();
     expect(isDisabled(send)).toBe(true);
@@ -76,8 +84,9 @@ describe("an approval card", () => {
 
   it("sends the answer text once it is typed", () => {
     const onDecide = vi.fn();
-    render(h(ApprovalCard, { approval: approval(), onDecide }));
-    click(button("改为回答"));
+    render(h(ApprovalCard, { approval: approval({ requestKind: "question" }), onDecide }));
+    expect(button("允许")).toBeUndefined();
+    expect(button("拒绝")).toBeUndefined();
     const field = host.querySelector("textarea")!;
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field, "  use staging  ");
     flushSync(() => field.dispatchEvent(new Event("input", { bubbles: true })));
@@ -108,7 +117,7 @@ describe("an approval card", () => {
     render(h(ApprovalCard, { approval: approval(), onDecide, isBusy: true }));
     expect(isDisabled(button("允许"))).toBe(true);
     expect(isDisabled(button("拒绝"))).toBe(true);
-    expect(isDisabled(button("改为回答"))).toBe(true);
+    expect(button("改为回答")).toBeUndefined();
   });
 });
 
