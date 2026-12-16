@@ -16,7 +16,7 @@
 | 界面 | `index.html` 加载 `src/main.tsx`。现有应用壳通过 `activeView` 和 `CommandPageView` 承载工作台功能 | `src/App.tsx`、`src/state/store.tsx`、`src/next/pages/CommandPageView.tsx` |
 | 现有服务 | Bot、记忆、外部平台、审批、电脑等仍走原有 `/api`，旧服务约 26 万行非测试代码 | `server/index.ts`、`server/host/`、`server/routes/`、`server/plugins/` |
 | 任务服务 | `core` 已有 Mission、Agent 适配器、Herdr 会话和终端。桌面经独立子进程、随机本地端口和 IPC 取得连接，仍有自己的鉴权与 `/api/v1` | `electron/core-service.mjs`、`core/bootstrap/main.ts`、`core/http/routes.ts` |
-| 协议 | 目前使用 `packages/contracts/` 与 `src/next/foundation/`。计划中的 client-runtime、统一 Thread 和发件箱尚待落地 | `core/ARCHITECTURE.md`、`core/missions/`、`core/orchestration/`、`core/terminal/stream.ts` |
+| 协议 | 使用 `packages/contracts/` 与 `packages/client-runtime/`。统一 Thread 和发件箱尚待落地 | `core/ARCHITECTURE.md`、`core/missions/`、`core/orchestration/`、`core/terminal/stream.ts` |
 
 保留一个 HTML 入口。阶段 3 通过应用内开关逐步切换布局，现有皮肤、背景、语义颜色和减弱动效设置继续生效。勿为新工作台再建一套根页面。引入新组件前按 [AGENTS.md](../AGENTS.md) 及用户的组件规则核实并确认。
 
