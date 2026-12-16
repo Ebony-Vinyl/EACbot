@@ -353,6 +353,8 @@ tracks the prerequisites. Do not treat mock coverage as real-account verificatio
 
 ## Client and desktop verification
 
+The [phase 0 baseline](restructure-baseline.md) records server readiness, renderer first paint, installer bytes, and local checks for core imports and source sizes.
+
 - [安卓客户端中文化](android-chinese.md)
 - [Android 连接已有 EACbot 后端](android-legacy.md)
 - [产品界面中文化](chinese-interface.md)
