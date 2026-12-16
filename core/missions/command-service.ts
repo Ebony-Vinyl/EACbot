@@ -1,3 +1,4 @@
+import { enqueueEffect } from "./outbox.ts";
 import type { AgentCapabilities, AgentKind } from "../../packages/contracts/agents.ts";
 import type { CommandResult, MissionCommand } from "../../packages/contracts/commands.ts";
 import { CommandError } from "../../packages/contracts/commands.ts";
@@ -26,6 +27,7 @@ export function executeCommand(ctx: MissionContext, command: MissionCommand): Co
       requestHash: hash,
       result,
     });
+    enqueueEffect(ctx.db, result);
     return result;
   });
 }

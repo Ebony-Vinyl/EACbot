@@ -1,5 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 
+import { migrateThreads } from "./thread-store.ts";
 import { SCHEMA_STATEMENTS } from "./schema.ts";
 
 export type Database = DatabaseSync;
@@ -19,7 +20,10 @@ export function openDatabase(path: string): Database {
 }
 
 export function migrate(db: Database): void {
-  for (const statement of SCHEMA_STATEMENTS) db.exec(statement);
+  inTransaction(db, () => {
+    for (const statement of SCHEMA_STATEMENTS) db.exec(statement);
+    migrateThreads(db);
+  });
 }
 
 /** Runs `fn` atomically. Nested calls use savepoints so a command handler can

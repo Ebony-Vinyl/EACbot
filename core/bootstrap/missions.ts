@@ -1,3 +1,4 @@
+import { threadItems } from "../missions/thread-store.ts";
 import type { MissionLogEntry } from "../../packages/contracts/events.ts";
 import type { Mission, MissionTreeNode } from "../../packages/contracts/mission.ts";
 import type { MissionRuntime } from "../missions/runtime.ts";
@@ -52,8 +53,10 @@ export function missionPort(
     getMission: (id: string): Mission | undefined => runtime.store.getMission(id),
     listMissions: (): Mission[] => runtime.store.listMissions(),
     missionTree: (rootMissionId: string): MissionTreeNode | undefined => runtime.store.missionTree(rootMissionId),
-    events: (missionId: string, options?: { sinceSeq?: number; limit?: number }): MissionLogEntry[] =>
-      runtime.log.events(missionId, options ?? {}),
+    events: (missionId: string, options?: { sinceSeq?: number; limit?: number }): MissionLogEntry[] => {
+      const thread = runtime.store.getMission(missionId)?.threadId;
+      return thread ? threadItems(runtime.contextValue.db, thread, options?.sinceSeq, options?.limit) : runtime.log.events(missionId, options);
+    },
     pendingApprovals: (caller) => {
       if (!canReadMission || access.canAccessMissions?.(caller) === false) {
         throw new ApiError("forbidden", "pending approval access has not been granted by this workspace", 403);

@@ -146,7 +146,7 @@ export class EventLog {
   }
 }
 
-function entryFromRow(row: Row): MissionLogEntry {
+export function entryFromRow(row: Row): MissionLogEntry {
   const runId = nullableText(row, "run_id");
   const adapterSeq = nullableInteger(row, "adapter_seq");
   return {

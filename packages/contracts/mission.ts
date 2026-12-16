@@ -29,6 +29,9 @@ export interface MissionError {
 /** A mission is one unit of delegated work. It is durable and revisioned;
  * every mutation a client makes names the revision it saw. */
 export interface Mission {
+  readonly threadId?: string;
+  readonly workspaceId?: string;
+  readonly agentInstanceId?: string;
   readonly protocolVersion: 1;
   readonly id: string;
   /** The mission that owns the whole tree. A root mission's id is its own. */

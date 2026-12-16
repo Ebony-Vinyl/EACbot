@@ -130,4 +130,30 @@ export const SCHEMA_STATEMENTS: readonly string[] = [
     exit_code INTEGER
   )`,
   `CREATE INDEX IF NOT EXISTS terminals_mission ON terminals(mission_id)`,
+  `CREATE TABLE IF NOT EXISTS projects (
+    id TEXT PRIMARY KEY, environment_id TEXT NOT NULL, root_path TEXT, created_at TEXT NOT NULL,
+    UNIQUE(environment_id, root_path)
+  )`,
+  `CREATE TABLE IF NOT EXISTS workspaces (
+    id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id),
+    kind TEXT NOT NULL CHECK(kind IN ('main','worktree','folder')), directory TEXT, created_at TEXT NOT NULL,
+    UNIQUE(project_id, directory)
+  )`,
+  `CREATE TABLE IF NOT EXISTS threads (
+    id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL REFERENCES workspaces(id),
+    mission_id TEXT UNIQUE REFERENCES missions(id), agent_instance_id TEXT, title TEXT NOT NULL, created_at TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS turn_items (
+    thread_id TEXT NOT NULL REFERENCES threads(id), event_seq INTEGER NOT NULL REFERENCES mission_events(seq),
+    run_id TEXT, kind TEXT NOT NULL, PRIMARY KEY(thread_id, event_seq)
+  )`,
+  `CREATE TRIGGER IF NOT EXISTS project_turn_item AFTER INSERT ON mission_events BEGIN
+    INSERT INTO turn_items(thread_id, event_seq, run_id, kind)
+    SELECT id, NEW.seq, NEW.run_id, NEW.type FROM threads WHERE mission_id = NEW.mission_id;
+  END`,
+  `CREATE TABLE IF NOT EXISTS effect_outbox (
+    command_id TEXT PRIMARY KEY REFERENCES commands(command_id),
+    state TEXT NOT NULL CHECK(state IN ('pending','claimed','completed','indeterminate'))
+  )`,
+  `CREATE INDEX IF NOT EXISTS unresolved_effects ON effect_outbox(state) WHERE state != 'completed'`,
 ];
