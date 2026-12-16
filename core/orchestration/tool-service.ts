@@ -467,7 +467,7 @@ export class ToolService {
     rejectUnknownKeys(args, APPROVALS_ALLOWED);
     const missionId = optionalString(args, "missionId");
     const statuses = optionalStringArray(args, "status", APPROVAL_STATUSES);
-    const pool: Approval[] = missionId !== undefined
+    const pool: readonly Approval[] = missionId !== undefined
       ? this.#runtime.records.approvalsFor(this.#requireScopedMission(args, scope).id)
       : this.#missionsInScope(scope).flatMap((mission) => this.#runtime.records.approvalsFor(mission.id));
     const filtered = statuses && statuses.length > 0 ? pool.filter((approval) => statuses.includes(approval.status)) : pool;

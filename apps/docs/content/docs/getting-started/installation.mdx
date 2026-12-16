@@ -14,15 +14,17 @@ Choose the installer for your operating system and processor.
 | macOS Intel | [Download `.dmg`](https://github.com/Ebony-Vinyl/EACbot/releases/latest/download/EACbot-intel.dmg) | Drag EACbot to Applications. |
 | Windows x64 | [Download installer](https://github.com/Ebony-Vinyl/EACbot/releases/latest/download/EACbot-setup.exe) | Per-user installer. |
 
-Ubuntu desktop packages are not available yet. To self-host on Linux, use the [GHCR container image](https://github.com/Ebony-Vinyl/EACbot/pkgs/container/eacbot) or install the [EACbot CLI tarball](https://github.com/Ebony-Vinyl/EACbot/releases/download/v0.2.0/eacbot-0.2.0.tgz). See [Deploy on a VPS](../self-hosting/deploy-vps.mdx) for setup.
+For Ubuntu 24.04 x64, check the [release assets](https://github.com/Ebony-Vinyl/EACbot/releases/latest) for a DEB or AppImage. Version 0.2.0 has neither. To self-host on Linux, use the [GHCR container image](https://github.com/Ebony-Vinyl/EACbot/pkgs/container/eacbot) or install the [EACbot CLI tarball](https://github.com/Ebony-Vinyl/EACbot/releases/download/v0.2.0/eacbot-0.2.0.tgz). See [Deploy on a VPS](../self-hosting/deploy-vps.mdx) for setup.
 
 <Callout type="warn" title="First launch on macOS or Windows">
-  Compare the downloaded file's SHA-256 with its filename in [SHA256SUMS.txt](https://github.com/Ebony-Vinyl/EACbot/releases/latest/download/SHA256SUMS.txt) before opening it. On macOS, try to open EACbot from Applications first. If macOS cannot verify the developer, choose **System Settings → Privacy & Security → Open Anyway**. If Windows SmartScreen warns about an unrecognized installer, choose **More info → Run anyway**. [Manual installation guide](https://github.com/Ebony-Vinyl/EACbot/blob/v0.2.0/docs/manual-install.md)
+  Compare the downloaded file's SHA-256 with its filename in [SHA256SUMS.txt](https://github.com/Ebony-Vinyl/EACbot/releases/latest/download/SHA256SUMS.txt) before opening it. On macOS, try to open EACbot from Applications first. If macOS cannot verify the developer, choose **System Settings → Privacy & Security → Open Anyway**. If Windows SmartScreen warns about an unrecognized installer, choose **More info → Run anyway**. [Manual installation guide](https://github.com/Ebony-Vinyl/EACbot/blob/main/docs/manual-install.md)
 </Callout>
 
 ## Update a 0.2.x desktop app
 
-Quit EACbot, back up your data, and manually download the installer for your platform from [GitHub Releases](https://github.com/Ebony-Vinyl/EACbot/releases/latest). Verify its checksum and install it over your current copy.
+Back up your data, quit EACbot, and manually download the installer for your platform from [GitHub Releases](https://github.com/Ebony-Vinyl/EACbot/releases/latest). Verify its checksum and install it over your current copy. On macOS, replace EACbot in Applications using the new DMG. Use the DMG for the ad hoc builds distributed here.
+
+If you use QQ, save a separate copy of `platforms/accounts.json` before upgrading. Version 0.2.1 restricts incoming messages to registered senders by default. After you add a named member or turn that restriction off, version 0.2.0 reports the file as corrupt. It leaves the file intact. To downgrade, quit the app, preserve the newer file, and restore your pre-upgrade copy.
 
 ## Install an agent CLI
 

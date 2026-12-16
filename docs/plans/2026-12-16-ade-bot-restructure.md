@@ -210,7 +210,7 @@ B 站、抖音、小红书、闲鱼、贴吧维持可选插件安排。插件进
 
 ### 0.2.1 提前发版
 
-[QQ 登记开关](https://github.com/Ebony-Vinyl/EACbot/pull/44) 已合入主线。先完成阶段 0 守卫，再在同一 QQ 账户卡片补普通成员管理，随后单独提 0.2.1 版本号和发布说明。此次维护版不等待阶段 6，也不引入新渠道。
+[QQ 登记开关](https://github.com/Ebony-Vinyl/EACbot/pull/44)、[阶段 0 守卫](https://github.com/Ebony-Vinyl/EACbot/pull/46)、[普通成员管理](https://github.com/Ebony-Vinyl/EACbot/pull/47)和[审批回归](https://github.com/Ebony-Vinyl/EACbot/pull/48)已合入主线。此次维护版不等待阶段 6，也不引入新渠道。升级和回退注意事项见[发布说明](../releases/v0.2.1.md)。
 
 1. 确认目标提交含 QQ 修复，记录完整 SHA。手动运行 `release.yml`，将 `ref` 指向该提交，设置 `publish=false`、`verify_only=false`、`ship_without_ci=true`。主线版本变动触发的自动运行仍走 CI 门禁，保留现有守卫。
 2. 只组装草稿，核对 macOS 两种架构、Windows 安装包、Ubuntu DEB 与 AppImage、各平台 `latest*.yml`、对应 blockmap、`SHA256SUMS.txt` 和固定名副本。确认清单与文件匹配，固定名与版本名同字节，更新文件指向真实资产。
@@ -235,7 +235,9 @@ B 站、抖音、小红书、闲鱼、贴吧维持可选插件安排。插件进
 | 0.2 | 消除 `core/herdr/images.ts` 对 `server/message-file.ts` 的引用，在本地推送前禁止 `core/` 依赖 `server/`。新前端代码面向 `/api/v1`，旧页面按阶段 1 过渡 |
 | 0.3 | 在单文件和路由上限之外增加 `server/` 总行数上限，统计纳入 `core/`、`packages/`。超限优先抽取职责，不能通过提高阈值消除失败 |
 | 0.4 | 重写 [交接文档](../HANDOFF.md)，保留产品约束，移除旧的整体切换方案 |
-| QQ 补项 | 登记开关已合入。边界与行数检查之后，单独补“添加成员”（平台 ID、名称）、成员列表和移除。当前 UI 只登记主人，普通成员仅能通过 API 登记。隔离验证同账户登记后可用、移除后被忽略、跨账户不生效、主人身份不变 |
+| QQ 补项 | 已在同一账户卡片提供添加成员（QQ 号、名称）、列表和移除。已用隔离数据检查登记后可用、移除后被忽略、跨账户不生效和主人保护 |
+
+**阶段 0 后续项**（本轮不改检查入口）。默认 `pnpm typecheck` 没有覆盖 `core/**/*.test.ts`。单独补齐测试文件的类型检查，保持生产打包范围。验收时在隔离检出给一份 core 测试加一处类型错误，确认默认命令会失败，撤回后再确认通过。
 
 **通过条件**：故意加一条越界引用会被本地检查拦下；记录启动耗时、首屏耗时、安装包大小，作为之后的对比值。
 

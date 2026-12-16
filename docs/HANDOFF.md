@@ -6,7 +6,7 @@
 
 1. 新工作从最新 `origin/main` 新建独立分支。保留 `work/stage1-acceptance` 和用户现有检出，不清理本地文件或分支。
 2. 本地推送已检查 `core/` 引用和源码行数。复测口径见[阶段 0 基线](verification/restructure-baseline.md)。超限时抽取职责，保留原有上限。
-3. 核对 QQ 成员管理和编排审批测试，再准备 0.2.1 草稿。发布前检查的完整范围见[提前发版](plans/2026-12-16-ade-bot-restructure.md#021-提前发版)。不发布 npm，不移动或删除 tag，不做正式签名和公证，草稿转正式版另行确认。
+3. QQ 成员管理和编排审批测试已合入。按[提前发版](plans/2026-12-16-ade-bot-restructure.md#021-提前发版)核验 0.2.1 草稿，特别注意[账户备份和降级](releases/v0.2.1.md#升级与回退)。不发布 npm，不移动或删除 tag，不做正式签名和公证，草稿转正式版另行确认。
 4. 阶段 1 先让现有服务代理 `core`，统一来源、身份、订阅和重连。阶段 2 跑通两个 Agent 在同仓库独立工作区并行改动、审批、恢复、审查与 PR。两种真实 Agent 通过后再推进新外壳和 Bot 迁移。
 
 ## 当前运行路径
@@ -71,7 +71,7 @@ HOME="$fixture_home" EAC_CORE_DATA_DIR="$fixture_home/core" EAC_CORE_FAKE_AGENTS
 
 记录实际命令、退出码、代表性状态和隔离日志路径。界面变更带截图。不要把假引擎结果写成真机结论。云电脑硬件和跨网验收按[自有云电脑清单](verification/owned-cloud-computers.md) 单独取证。
 
-**审批测试的已知基线**（`7410e14` 和 `cbab142`）。`core/orchestration/tools.test.ts` 与 `idempotency.test.ts` 各有一个成功审批用例在模拟运行结束后才发答复。复测时检查模拟请求是否仍活跃、适配器是否确认送达，保留生产代码拒绝过期回复的约束。
+审批测试已区分活跃请求与过期请求，校验适配器确认送达和答复原文不进入事件日志。默认类型检查暂未覆盖 core 测试，后续验收见[阶段 0](plans/2026-12-16-ade-bot-restructure.md#阶段-0定基线止住增长)。
 
 ## 数据、许可与长期约束
 
