@@ -15,6 +15,8 @@ import { userErrorFields, userErrorThrown } from "./user-errors.ts";
 import { WORKSPACE_BACKUP_CLIENT_KEYS } from "../shared/workspace-backup-client.ts";
 import { INSTRUCTION_FILE, restorePaths, validRelative } from "./workspace-backup-paths.ts";
 import { ephemeralWorkspaceTokenPath, excludedWorkspaceAuthPath, liveDataEnginePath, managedTaskSkillLink, portableWorkspaceConfig, redownloadedOrgLibraryPath, restoredWorkspaceConfig } from "./workspace-backup-policy.ts";
+import { teamRoleScopes } from "./cloud-team.ts";
+import { TEAM_PEOPLE_FILE, teamPeopleFile } from "./team-people.ts";
 import { omittedAsTeamPrivate, stripTeamPrivate, TEAM_PRIVATE_NOTE, teamPrivateAttachments, teamPrivateThreads, withoutTeamPrivate } from "./workspace-backup-team-private.ts";
 import type { WorkspaceBackupClientState, WorkspaceBackupPrivateMetadata, WorkspaceBackupSummary, WorkspaceLeftBehind } from "../shared/workspace-backup.ts";
 
@@ -59,6 +61,7 @@ const RESTORE_WARNING = "Restoring pauses routines, webhooks and calendar calls,
 
 type Entry = { path: string; type: "file" | "directory"; size: number; mode: number; sha256?: string };
 interface Manifest extends WorkspaceBackupPrivateMetadata {
+  pairedMembers?: {email:string;role:string;scopes:string[]}[];
   sourceDataDir: string;
   entries: Entry[];
 }
@@ -420,7 +423,12 @@ export async function createWorkspaceBackupSnapshot(dataDir: string, options: Cr
       ...databaseCounts(join(snapshot, "data", "messages.db")),
       exclusions: EXCLUSION_NOTES, warnings,
     };
+    const people = join(snapshot,"data",TEAM_PEOPLE_FILE);
+    const pairedMembers = privacy && existsSync(people) ? teamPeopleFile.parse(privateJson(people)).people
+      .filter(p=>p.leftAt===undefined).map(({email,role})=>({email,role,scopes:teamRoleScopes(role)})) : [];
+    if(privacy) warnings.push("已在此配对的成员 "+pairedMembers.length+" 人，完整名册及权限请另从 Admin 导出。");
     const manifest: Manifest = {
+      ...(privacy?{pairedMembers}:{}),
       summary, sourceDataDir: resolve(dataDir), clientState: options.clientState ?? {}, entries,
     };
     writeJson(join(snapshot, "manifest.json"), manifest);

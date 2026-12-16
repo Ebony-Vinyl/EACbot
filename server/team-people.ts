@@ -19,7 +19,7 @@ const personSchema = z.object({
   lastSeenAt: z.number().finite().nonnegative(),
   leftAt: z.number().finite().nonnegative().optional(),
 });
-const fileSchema = z.object({ version: z.literal(1), people: z.array(personSchema).max(MAX_PEOPLE) });
+export const teamPeopleFile = z.object({ version: z.literal(1), people: z.array(personSchema).max(MAX_PEOPLE) });
 
 export type TeamPerson = z.infer<typeof personSchema>;
 
@@ -27,7 +27,7 @@ export function createTeamPeople(dataDir: string, now: () => number = Date.now) 
   const file = join(dataDir, TEAM_PEOPLE_FILE);
   let people: TeamPerson[] = [];
   try {
-    const parsed = fileSchema.safeParse(JSON.parse(readFileSync(file, "utf8")));
+    const parsed = teamPeopleFile.safeParse(JSON.parse(readFileSync(file, "utf8")));
     if (parsed.success) people = parsed.data.people;
     else console.warn(`team people: ${file} is not a people file; starting fresh`);
   } catch (error) {
