@@ -1,3 +1,4 @@
+import { registerReview } from "../review/routes.ts";
 import { registerSnapshots } from "../snapshots/routes.ts";
 import type { Snapshots } from "../snapshots/outbox.ts";
 import type { Workspaces } from "../workspaces/service.ts";
@@ -80,6 +81,7 @@ export function composeServer(composition: ServerComposition): ComposedServer {
   registerRoutes(deps);
   if (composition.snapshots) registerSnapshots(router, composition.snapshots);
   if (composition.workspaces) registerWorkspaceRoutes(router, composition.workspaces);
+  if (composition.workspaces) registerReview(router, composition.workspaces, composition.snapshots);
   if (composition.herdr) registerHerdrRoutes(router, composition.herdr);
   registerEventsRoute(router, { events, now, missions: composition.missions });
   registerTerminalStreamRoute(router, { terminals: composition.terminals, handler: composition.terminalStreams });

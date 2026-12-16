@@ -81,6 +81,13 @@ export class Snapshots {
       WHERE w.directory=? AND r.status NOT IN ${ended} LIMIT 1`).get(row.root);
   }
 
+  images(workspace: string, run: string) {
+    const row = this.row(run);
+    if (!row || row.workspace !== workspace || row.state !== "ready") throw Error("本回合快照不可用");
+    const shadow = this.shadow(row);
+    return { before: shadow.read(run, "before"), after: shadow.read(run, "after") };
+  }
+
   view(run: string) {
     const row = this.row(run);
     if (!row || (row.state !== "ready" && row.state !== "missing")) return { state: row?.state ?? "missing" };

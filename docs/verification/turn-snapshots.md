@@ -13,3 +13,10 @@ corepack pnpm exec vitest run src/next/workbench/TurnSnapshots.test.ts
 2. 查看期间再编辑一个文件，应拒绝覆盖。并发回合只读，活动回合阻止整个工作区回退。设备账号读写接口均应返回 403。
 3. 检查应用数据目录的 `turn-snapshots/<工作区 ID 的 SHA-256>`。影子仓库的 `refs/eac/<回合 ID 的 SHA-256>/` 下保存 before、after、backup 和 undo-backup。备份在首次写入前创建，部分失败时按逆序恢复，无法恢复的路径应在错误中列出。强杀写入进程不保证跨文件原子性，勿手动修改影子仓库。
 4. 单侧快照序列化上限 16 MiB，最多 10000 个纳入文件。忽略项与非普通文件不提供恢复。重启时未完成的快照标为缺失。每个工作区按创建顺序保留最近 30 个已结束回合，过期回合保留状态，不再提供恢复和撤销。快照可能包含工作区私有内容，不要对外分享影子仓库。
+
+## 差异面板
+
+在 Git 工作区的任务面板展开「查看差异」。整条分支比较所选本地或远程跟踪分支与 HEAD 的共同祖先到 HEAD 的已提交内容，不访问远端，也不包含未提交的工作区修改。单个回合使用当时的两份快照，回合后来发生的编辑和回退不会改写历史。点击文件才读取补丁，超过 256 KiB 会截断并提示。非 Git 文件夹隐藏差异入口。
+
+- `corepack pnpm exec vitest run --config core/vitest.config.ts core/review` 覆盖临时 Git 仓库、独立工作树、基准分支继续前进、特殊文件名、二进制、过大补丁和隔离 HTTP 权限。
+- `corepack pnpm exec vitest run src/next/workbench/ReviewPanel.test.ts` 验证普通文件夹隐藏入口，切换到回合后迟到的分支响应不覆盖当前内容。

@@ -2,8 +2,8 @@ import { chmodSync, linkSync, renameSync, unlinkSync, writeFileSync } from "node
 import { randomUUID } from "node:crypto";
 import { digest, type Entry, type Image, type Shadow } from "./shadow.ts";
 
-const same = (a?: Entry, b?: Entry) => a?.bytes === b?.bytes && a?.mode === b?.mode;
-function blocked(image: Image, name: string) {
+export const same = (a?: Entry, b?: Entry) => a?.bytes === b?.bytes && a?.mode === b?.mode;
+export function blocked(image: Image, name: string) {
   const parts = name.split("/");
   return parts.some((_, i) => image.get(parts.slice(0, i + 1).join("/"))?.mode === -1);
 }
