@@ -19,6 +19,7 @@ function setup(options: { names?: string[]; share?: number; recent?: Array<{ rol
   const outbox = new PlatformOutboxStore(folder);
   const account = accounts.addAccount({ platform: "qq", externalAccountId: "self-1", displayName: "EAC QQ" });
   accounts.bind(account.accountId, "bot-1", "existing");
+  accounts.upsertIdentity(account.accountId, { externalPersonId: "friend-1", personId: "person-1", role: "member" });
   const createdTasks: Array<{ botId: string; title?: string }> = [];
   const liveThreads = new Set<string>(["known-thread"]);
   let threadCounter = 0;
@@ -61,6 +62,44 @@ function setup(options: { names?: string[]; share?: number; recent?: Array<{ rol
 }
 
 describe("platform inbound turns", () => {
+  it("admits registered QQ owners and members but consumes strangers before creating a thread or turn", async () => {
+    const { host, event, accounts, account, turns, createdTasks, outbox } = setup();
+    accounts.upsertIdentity(account.accountId, { externalPersonId: "owner-1", personId: "owner", role: "owner" });
+    accounts.setConversationRoute(account.accountId, "group-1", "bot-2");
+    const conversation = { id: "group-1", kind: "group" };
+    const stranger = event({ conversation, sender: { id: "stranger", name: "owner-1" } });
+    expect(await host.deliver(stranger)).toMatchObject({
+      status: 200, body: { route: { action: "ignored", reason: "unregistered-sender" } },
+    });
+    expect(createdTasks).toHaveLength(0);
+    expect(turns).toHaveLength(0);
+    expect(outbox.list(account.accountId)).toHaveLength(0);
+    expect(await host.deliver(event({ conversation, sender: { id: "owner-1" } }))).toMatchObject({
+      status: 202, body: { route: { known: true, principal: { kind: "owner" } } },
+    });
+    expect(await host.deliver(event({ conversation }))).toMatchObject({
+      status: 202, body: { route: { known: true, principal: { kind: "guest", role: "member" } } },
+    });
+    accounts.removeIdentity(account.accountId, "friend-1");
+    expect(await host.deliver(event({ conversation }))).toMatchObject({ body: { route: { action: "ignored", reason: "unregistered-sender" } } });
+    accounts.setRegisteredSendersOnly(account.accountId, false);
+    expect(await host.deliver(stranger)).toMatchObject({ body: { route: { action: "ignored", reason: "duplicate" } } });
+    expect(turns.map((turn) => turn.botId)).toEqual(["bot-2", "bot-2"]);
+    expect(outbox.list(account.accountId)).toHaveLength(2);
+  });
+
+  it("suppresses a stranger's pending reply when the QQ account goes back to registered senders", async () => {
+    const { host, event, accounts, account, turns, outbox } = setup({ defer: true });
+    accounts.setRegisteredSendersOnly(account.accountId, false);
+    expect(await host.deliver(event({ sender: { id: "stranger" } }))).toMatchObject({
+      status: 202, body: { route: { known: false, principal: { kind: "guest" } } },
+    });
+    accounts.setRegisteredSendersOnly(account.accountId, true);
+    const settle = turns[0]!.opts.onSettled as (result: { ok: boolean; text: string }) => void;
+    settle({ ok: true, text: "late" });
+    expect(outbox.list(account.accountId)).toHaveLength(0);
+  });
+
   it("keeps group and direct conversations with the same id on different threads", async () => {
     const { host, event, turns } = setup();
     await host.deliver(event({ conversation: { id: "123", kind: "direct" } }));

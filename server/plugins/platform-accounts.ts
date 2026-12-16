@@ -62,7 +62,7 @@ export type PlatformRoute =
     overridden: boolean;
   }
   | { action: "unbound"; event: PlatformInboundEvent; account: PlatformAccount }
-  | { action: "ignored"; event: PlatformInboundEvent; reason: "duplicate" | "echo" | "account-not-connected" }
+  | { action: "ignored"; event: PlatformInboundEvent; reason: "duplicate" | "echo" | "account-not-connected" | "unregistered-sender" }
   | { action: "unknown-account"; event: PlatformInboundEvent };
 
 export interface PlatformAccountStoreOptions {
@@ -136,6 +136,15 @@ export class PlatformAccountStore {
     state.accounts[index] = parsed.data;
     this.persist(state);
     return structuredClone(parsed.data);
+  }
+
+  setRegisteredSendersOnly(accountId: string, registeredSendersOnly: boolean): PlatformAccount {
+    const account = this.requireAccount(accountId);
+    if (account.platform !== "qq") throw new PlatformAccountError("invalid", "Only QQ supports a sender policy.");
+    const updated = { ...account, registeredSendersOnly, updatedAt: this.now() };
+    const state = this.load();
+    this.persist({ ...state, accounts: state.accounts.map((row) => row.accountId === accountId ? updated : row) });
+    return structuredClone(updated);
   }
 
   removeAccount(accountId: string): PlatformAccount {
@@ -278,6 +287,11 @@ export class PlatformAccountStore {
       if (remember) this.persist(state);
       return { action: "ignored", event, reason: "account-not-connected" };
     }
+    const derivation = derivePlatformPrincipal(event, state.identities);
+    if (account.platform === "qq" && account.registeredSendersOnly !== false && !derivation.known) {
+      if (remember) this.persist(state);
+      return { action: "ignored", event, reason: "unregistered-sender" };
+    }
     const override = state.routes.find(
       (route) => route.accountId === event.accountId && route.conversationId === event.conversation.id,
     );
@@ -287,7 +301,6 @@ export class PlatformAccountStore {
       if (remember) this.persist(state);
       return { action: "unbound", event, account };
     }
-    const derivation = derivePlatformPrincipal(event, state.identities);
     if (remember) this.persist(state);
     return {
       action: "delivered",
@@ -353,7 +366,9 @@ export class PlatformAccountStore {
   private persist(state: z.infer<typeof fileSchema>): void {
     this.assertCapacity(state);
     mkdirSync(dirname(this.file), { recursive: true, mode: 0o700 });
-    writeFileAtomic(this.file, JSON.stringify(state, null, 2) + "\n", { mode: 0o600 });
+    // Older v1 readers reject unknown keys. Only an explicit opt-out needs a new field on disk.
+    const json = JSON.stringify(state, (key, value) => key === "registeredSendersOnly" && value === true ? undefined : value, 2);
+    writeFileAtomic(this.file, json + "\n", { mode: 0o600 });
     this.state = state;
   }
 }

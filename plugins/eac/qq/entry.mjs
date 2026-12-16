@@ -126,12 +126,16 @@ async function deliver(entry) {
     note(error);
     return false;
   }
+  const body = response.status === 202 ? null : await response.json().catch(() => null);
+  if (response.status === 200 && body?.route?.action === "ignored" && body.route.reason === "unregistered-sender") {
+    status.inboundSkipped += 1;
+    return true;
+  }
   if (response.status === 202 || response.status === 200) {
     status.inboundDelivered += 1;
     status.lastInboundAt = new Date().toISOString();
     return true;
   }
-  const body = await response.json().catch(() => null);
   if (response.status === 409) {
     // Busy or out of threads: the host did not consume the event, so it stays queued for a later attempt.
     note(`inbound refused: ${body?.error ?? response.status}`);

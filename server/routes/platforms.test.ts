@@ -80,6 +80,24 @@ describe("/api/platforms and /api/memory-spaces", () => {
     expect((await call(base, "GET", "/api/memory-spaces")).status).toBe(403);
   });
 
+  it("only lets an administrator set a boolean sender policy on a QQ account", async () => {
+    const { base, accounts, setAuth } = await serve();
+    const qq = accounts.addAccount({ platform: "qq", externalAccountId: "100", displayName: "QQ" });
+    const other = accounts.addAccount({ platform: "xianyu", externalAccountId: "200", displayName: "Shop" });
+    const path = (id: string) => `/api/platforms/accounts/${id}/sender-policy`;
+    const allow = { registeredSendersOnly: false };
+    setAuth(client);
+    expect((await call(base, "POST", path(qq.accountId), allow)).status).toBe(403);
+    setAuth(owner);
+    for (const value of ["false", null, 0, undefined]) {
+      expect((await call(base, "POST", path(qq.accountId), { registeredSendersOnly: value })).status).toBe(400);
+    }
+    expect(accounts.account(qq.accountId)?.registeredSendersOnly).toBe(true);
+    expect((await call(base, "POST", path(other.accountId), allow)).status).toBe(400);
+    expect(await call(base, "POST", path(qq.accountId), allow)).toMatchObject({ status: 200, body: { account: allow } });
+    expect((await call(base, "GET", "/api/platforms/accounts")).body.accounts).toMatchObject([allow, { platform: "xianyu" }]);
+  });
+
   it("connects an account, creates a dedicated bot and routes an event", async () => {
     const { base, bots } = await serve();
     const created = await call(base, "POST", "/api/platforms/accounts", {

@@ -15,8 +15,14 @@
 
 - 去重按 `eventId`（`qq-<message_id>`），同一事件重投只会被当成 duplicate；
 - 回声按 `sender.id === 账户的 externalAccountId` 识别，桥自己不做这个判断；
-- 未在宿主登记身份的人一律是 guest，桥不传任何“我是主人”的声明；
+- 每个 QQ 账户默认开启「只回应登记过的人」。宿主按账户和发送者的 QQ 号查找登记，群名片和昵称不能代替登记。
 - 每个 QQ 会话对应宿主里一个持久线程，群与私聊互不相通。
+
+## 谁可以向 Bot 发消息
+
+在「设置 → 资源与连接 → 平台 → 连接账户」找到 QQ 账户。先填写自己的 QQ 号并点「保存主人」。普通成员由主人或管理员通过 `POST /api/platforms/accounts/:id/identities` 登记，正文示例为 `{"externalPersonId":"10002","personId":"member-10002","role":"member"}`。普通成员保留访客权限，切勿用「保存主人」给他们登记。
+
+新旧账户都默认开启保护。私聊和群聊先要在桥的 `allow` 列表里，宿主再核对具体发言人。未登记者返回 `ignored / unregistered-sender`，桥将其计为跳过，不重试。关闭开关会允许该账户的未登记者以访客身份触发模型，可能产生用量。已经跳过的事件不会补发。
 
 ## 三种结果必须分清
 
@@ -38,11 +44,13 @@
   "accountId": "<宿主里这个 QQ 平台账户的 id>",
   "onebotToken": "<OneBot 的 access_token，可选>",
   "serverUrl": "http://127.0.0.1:8799",
+  "allow": [{ "kind": "direct", "id": "10001" }, { "kind": "group", "id": "20001" }],
   "serverToken": "<EACbot 访问令牌，可选>"
 }
 ```
 
 - **`accountId` 必填**：先在「应用面板 → 平台账户」建一个 `qq` 账户并绑定 Bot，再把它的 id 填进来。
+- **`allow`** 填允许转发的私聊 QQ 号和群号。示例号码请替换为自己的号码，未配置时桥不转发任何会话。
 - **`serverToken`**：本机自建服务器（`eacbot serve`，loopback 即 owner）可省略。**Electron 桌面应用与远程部署必须填**，用 `eacbot token create NAME --scope admin --out FILE` 生成——`/api/platforms/*` 需要 admin 权限，client 令牌会被 403。
 - **`onebotToken`**：同时以 `?access_token=` 查询参数和 `Authorization: Bearer` 头发送，兼容大多数 OneBot 实现的两种取法。
 

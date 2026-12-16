@@ -4887,6 +4887,7 @@
   "platforms.ownerExternalId": "主人在该平台的 ID",
   "platforms.readOnly": "只读",
   "platforms.readWrite": "读写",
+  "platforms.registeredSendersOnly": "只回应登记过的人",
   "platforms.removeMember": "移除成员",
   "platforms.revoke": "撤销缓存",
   "platforms.saveOwner": "保存主人",

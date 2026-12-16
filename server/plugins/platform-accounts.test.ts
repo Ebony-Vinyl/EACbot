@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -43,9 +43,33 @@ describe("platform accounts and inbound routing", () => {
     expect(new PlatformAccountStore(folder).listAccounts()).toMatchObject([{ accountId: added.accountId }]);
   });
 
-  it("routes one event to one bot and consumes duplicates", () => {
+  it("protects pre-setting QQ accounts, persists opt-out, and keeps other accounts independent", () => {
+    const { folder, store } = makeStore();
+    const qq = account(store);
+    expect(qq.registeredSendersOnly).toBe(true);
+    store.bind(qq.accountId, "bot-a", "existing");
+    expect(JSON.parse(readFileSync(store.file, "utf8")).accounts[0]).not.toHaveProperty("registeredSendersOnly");
+    const loaded = new PlatformAccountStore(folder);
+    expect(loaded.account(qq.accountId)?.registeredSendersOnly).toBe(true);
+    expect(loaded.resolveInbound(event(qq.accountId))).toMatchObject({ action: "ignored", reason: "unregistered-sender" });
+    loaded.setRegisteredSendersOnly(qq.accountId, false);
+    const reopened = new PlatformAccountStore(folder);
+    expect(reopened.account(qq.accountId)?.registeredSendersOnly).toBe(false);
+    expect(reopened.resolveInbound(event(qq.accountId))).toMatchObject({ action: "ignored", reason: "duplicate" });
+    reopened.setRegisteredSendersOnly(qq.accountId, true);
+    expect(readFileSync(store.file, "utf8")).not.toContain("registeredSendersOnly");
+    const second = reopened.addAccount({ platform: "qq", externalAccountId: "bot-2", displayName: "Second QQ" });
+    reopened.bind(second.accountId, "bot-b", "existing");
+    expect(reopened.resolveInbound(event(second.accountId))).toMatchObject({ action: "ignored", reason: "unregistered-sender" });
+    const other = reopened.addAccount({ platform: "xianyu", externalAccountId: "shop-1", displayName: "Shop" });
+    reopened.bind(other.accountId, "bot-c", "existing");
+    expect(reopened.resolveInbound(event(other.accountId, { platform: "xianyu" }))).toMatchObject({ action: "delivered", known: false });
+  });
+
+  it("routes one event to one bot and consumes duplicates when QQ guests are allowed", () => {
     const { store } = makeStore();
     const qq = account(store);
+    store.setRegisteredSendersOnly(qq.accountId, false);
     store.bind(qq.accountId, "bot-a", "existing");
     const first = store.resolveInbound(event(qq.accountId));
     expect(first).toMatchObject({ action: "delivered", botId: "bot-a", known: false });
@@ -78,6 +102,7 @@ describe("platform accounts and inbound routing", () => {
     expect(store.resolveInbound(event(qq.accountId, { eventId: "paused-1" })))
       .toMatchObject({ action: "ignored", reason: "account-not-connected" });
     store.setStatus(qq.accountId, "connected");
+    store.upsertIdentity(qq.accountId, { externalPersonId: "member-7", personId: "registered", role: "member" });
     expect(store.resolveInbound(event(qq.accountId, { eventId: "after-1" }))).toMatchObject({ action: "delivered" });
   });
 
@@ -85,6 +110,7 @@ describe("platform accounts and inbound routing", () => {
     const { store } = makeStore();
     const qq = account(store);
     store.bind(qq.accountId, "bot-a", "existing");
+    store.upsertIdentity(qq.accountId, { externalPersonId: "member-7", personId: "registered", role: "member" });
     store.setConversationRoute(qq.accountId, "group-42", "bot-b");
     expect(store.resolveInbound(event(qq.accountId, { eventId: "one" }))).toMatchObject({ action: "delivered", botId: "bot-b", overridden: true });
     expect(store.resolveInbound(event(qq.accountId, { eventId: "two", conversation: { id: "group-9", kind: "group" } })))
@@ -94,6 +120,7 @@ describe("platform accounts and inbound routing", () => {
   it("reports unbound accounts and rejects a second binding", () => {
     const { store } = makeStore();
     const qq = account(store);
+    store.upsertIdentity(qq.accountId, { externalPersonId: "member-7", personId: "registered", role: "member" });
     expect(store.resolveInbound(event(qq.accountId))).toMatchObject({ action: "unbound" });
     store.bind(qq.accountId, "bot-a", "existing");
     expect(() => store.bind(qq.accountId, "bot-b", "existing")).toThrow(/already has a bot/);

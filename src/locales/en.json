@@ -6488,6 +6488,7 @@
   "platforms.ownerExternalId": "Owner's id on this platform",
   "platforms.readOnly": "Read only",
   "platforms.readWrite": "Read and write",
+  "platforms.registeredSendersOnly": "Reply only to registered senders",
   "platforms.removeMember": "Remove member",
   "platforms.revoke": "Revoke caches",
   "platforms.saveOwner": "Save owner",
