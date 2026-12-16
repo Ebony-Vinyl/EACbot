@@ -1,3 +1,4 @@
+import { summaryFor } from "../../packages/client-runtime/threads";
 import { approvalCardOutcome } from "./ApprovalCard";
 import type { Bot, Group, InstanceInfo, Message } from "@/state/store";
 import type { RoutineRunCardData } from "../../shared/routine-run";
@@ -43,6 +44,8 @@ function quotedLine(messages: readonly Message[], last: Message, advanced: boole
 
 /** The conversation's newest line as a preview shows it, whatever the bot is doing now. */
 export function lastLine(bot: Bot, visible: Message[], instances: InstanceInfo[], advanced: boolean): string {
+  const preview = summaryFor(bot)?.preview;
+  if (preview && (!bot.activeLeafId || !bot.messages.some(row=>row.id===bot.activeLeafId) || visible[0]===bot.messages[0])) visible = [...preview,...visible];
   const newest = lastPreviewable(visible);
   if (!newest) return "";
   const last = quotedLine(visible, newest, advanced);
@@ -80,9 +83,10 @@ export function groupPreview(group: Group, bots: Bot[], instances: InstanceInfo[
   const working = roomWorkingPreview(group, (botId) => bots.find((b) => b.id === botId)?.name);
   if (working) return working;
   if (group.working) return t("sidebar.preview.teamWorking");
-  const newest = lastPreviewable(group.messages);
+  const messages = [...(summaryFor(group)?.preview ?? []), ...group.messages];
+  const newest = lastPreviewable(messages);
   if (!newest) return t("sidebar.preview.noMessages");
-  const last = quotedLine(group.messages, newest, advanced);
+  const last = quotedLine(messages, newest, advanced);
   if (last.kind === "text" && last.role !== "user" && isClientCancellation(last.text ?? "")) {
     const stopped = t("chat.turnStopped");
     return last.from ? `${last.from.name}: ${stopped}` : stopped;

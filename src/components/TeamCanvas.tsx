@@ -1,3 +1,4 @@
+import { summaryFor } from "../../packages/client-runtime/threads";
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { ArrowRight, BookOpen, Brain, Crown, MessageCircle, Minus, Monitor, MoreHorizontal, Pencil, Plus, Trash2, Users } from "lucide-react";
 import { api, openBot, useStore, type Bot } from "@/state/store";
@@ -91,7 +92,7 @@ const NO_COMPUTERS: MapComputer[] = [];
 function currentActivity(bot: Bot | undefined, instances: ReturnType<typeof useStore>["state"]["instances"]): string | undefined {
   if (!bot?.busy) return undefined;
   const open = bot.tasks?.find((task) => task.threadId === bot.threadId);
-  const last = !open || open.busy ? bot.messages.findLast((message) => message.kind === "activity" && message.tool) : undefined;
+  const last = !open || open.busy ? bot.messages.findLast((message) => message.kind === "activity" && message.tool) ?? summaryFor(bot)?.activity : undefined;
   if (last?.tool) return computerStepLine(last.tool) ?? activityPreview(last.tool, botEngine(bot, instances), last.dataResult);
   return bot.tasks?.find((task) => task.busy && task.threadId !== bot.threadId && task.title.trim())?.title;
 }

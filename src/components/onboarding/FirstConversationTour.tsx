@@ -1,3 +1,4 @@
+import { summaryFor } from "../../../packages/client-runtime/threads";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { hintSeenPatch, welcomeDue } from "@/lib/onboarding";
 import { useAdvancedMode } from "@/lib/interface-mode";
@@ -45,14 +46,15 @@ export function FirstConversationTour({ quiet = false }: { quiet?: boolean }) {
     !welcomeDue(state.config, { remoteClient, legacyDone: emailGateDone() }) &&
     !tourComplete(seen);
 
+  const summary = bot && summaryFor(bot);
   const observation: ChatObservation = {
     replyStarted: busy,
     replyFinished,
     approvalVisible: Boolean(
-      bot?.messages.some((m) => m.kind === "options" && m.card?.requestId && m.card.tool && !m.card.answered && !m.card.dismissed),
+      summary?.pendingApproval || bot?.messages.some((m) => m.kind === "options" && m.card?.requestId && m.card.tool && !m.card.answered && !m.card.dismissed),
     ),
     connectorVisible: Boolean(
-      bot?.messages.some((m) => m.kind === "connector" && m.connector && !m.connector.dismissed && m.connector.status !== "connected"),
+      summary?.pendingConnector || bot?.messages.some((m) => m.kind === "connector" && m.connector && !m.connector.dismissed && m.connector.status !== "connected"),
     ),
   };
 
