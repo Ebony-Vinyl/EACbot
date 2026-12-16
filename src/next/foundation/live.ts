@@ -13,7 +13,7 @@
 
 import type { Notification, NotificationKind } from "./notifications.ts";
 import { isNotification } from "./notifications.ts";
-import { ApiError, apiClient, authToken, type ApiClient } from "./http.ts";
+import { ApiError, apiClient, authSnapshot, type ApiClient } from "./http.ts";
 
 export const EVENTS_PATH = "/events";
 
@@ -87,7 +87,7 @@ export function connectLiveEvents(options: LiveEventsOptions): LiveEventsHandle 
   const open = (): void => {
     if (closed) return;
     status("connecting");
-    if (authToken() === null) {
+    if (authSnapshot().status !== "paired") {
       options.onResync("a bearer is required to issue an events ticket");
       scheduleRetry();
       return;

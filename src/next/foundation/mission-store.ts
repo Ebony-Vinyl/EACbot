@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import type { Mission, MissionTreeNode, PendingMissionApproval } from "../../../packages/contracts/mission";
 import type { MissionLogEntry } from "../../../packages/contracts/events";
-import { apiClient, authSnapshot, connectDesktopCore, subscribeAuth, type ApiClient } from "./http";
+import { apiClient, authSnapshot, subscribeAuth, type ApiClient } from "./http";
 import { connectLiveEvents } from "./live";
 import type { Notification } from "./notifications";
 
@@ -101,7 +101,6 @@ export function retainMissionStore(): () => void {
     const releaseAuth = subscribeAuth(update);
     document.addEventListener("visibilitychange", update);
     update();
-    if (window.ogb?.taskCore) void connectDesktopCore().catch(() => { missionStore.stale(); });
     missionRelease = () => { releaseAuth(); document.removeEventListener("visibilitychange", update); stream?.close(); };
   }
   let released = false;

@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { AgentDescriptor } from "../../packages/contracts/agents.ts";
 import type { Mission } from "../../packages/contracts/mission.ts";
 import { apiClient, getAgents, getMissions, useAuth } from "./foundation/api.ts";
-import { authToken, isApiError, type ApiError } from "./foundation/http.ts";
+import { authSnapshot, isApiError, type ApiError } from "./foundation/http.ts";
 import { useLiveEvents, type LiveEventsState } from "./foundation/use-live-events.ts";
 
 /** A computer as `GET /api/v1/environments` reports it: the environment layer's
@@ -57,7 +57,7 @@ export function computersOf(missions: readonly Mission[]): readonly ComputerReco
 
 export function useWorkbenchData(): WorkbenchData {
   const auth = useAuth();
-  const paired = auth.status === "paired" ? auth.token : null;
+  const paired = auth.status === "paired" ? auth.session?.id : null;
   const [agents, setAgents] = useState<readonly AgentDescriptor[]>([]);
   const [missions, setMissions] = useState<readonly Mission[]>([]);
   const [computers, setComputers] = useState<readonly ComputerRecord[]>([]);
@@ -66,7 +66,7 @@ export function useWorkbenchData(): WorkbenchData {
   const generation = useRef(0);
 
   const load = useCallback(async () => {
-    if (authToken() === null) {
+    if (authSnapshot().status !== "paired") {
       setLoading(false);
       return;
     }
