@@ -1,3 +1,4 @@
+import { QuotaControls } from "./QuotaControls";
 import { useEffect, useState } from "react";
 import { apiClient } from "../../../packages/client-runtime/api";
 
@@ -78,6 +79,7 @@ export function Automations({
   return (
     <details>
       <summary>自动化 · {data?.rules.length ?? 0}</summary>
+      <QuotaControls key={bot} bot={bot} open={open} />
       <button disabled={busy} onClick={() => reload((v) => v + 1)}>
         刷新记录
       </button>

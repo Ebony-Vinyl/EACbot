@@ -215,7 +215,7 @@ export function Workers({
           <summary>等你 · {attention.length}</summary>
           {attention.map((f) => (
             <button key={f.id} onClick={() => open?.(f.id)}>
-              {f.reason === "interrupted" ? "中断待处理" : "待回答"} · {f.title}
+              {f.reason === "quota" ? "额度已恢复，但无法自动续接" : f.reason === "interrupted" ? "中断待处理" : "待回答"} · {f.title}
             </button>
           ))}
         </details>
