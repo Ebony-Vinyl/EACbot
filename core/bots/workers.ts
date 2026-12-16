@@ -1,3 +1,5 @@
+import { basename } from "node:path";
+import { proposalServer, type Proposal } from "./proposal-mcp.ts";
 import { reduceDispatch } from "../missions/reduce.ts";
 import { missionAttention } from "../missions/attention.ts";
 import { randomUUID } from "node:crypto";
@@ -225,10 +227,17 @@ export function registerWorkers(
         }
       });
   });
-  db.prepare("SELECT id,bot,phase FROM worker_dispatches WHERE phase IN ('done','failed')").all().forEach(row=>{
-    bots.db.prepare("UPDATE bot_items SET state=?,revision=revision+1 WHERE id=? AND bot_id=? AND state='active'")
-      .run(row.phase==="done"?"done":"planned",row.id!,row.bot!);
-  });
+  db.prepare(
+    "SELECT id,bot,phase FROM worker_dispatches WHERE phase IN ('done','failed')",
+  )
+    .all()
+    .forEach((row) => {
+      bots.db
+        .prepare(
+          "UPDATE bot_items SET state=?,revision=revision+1 WHERE id=? AND bot_id=? AND state='active'",
+        )
+        .run(row.phase === "done" ? "done" : "planned", row.id!, row.bot!);
+    });
   router.get(path, "owner", () => ({
     status: 200,
     body: {
@@ -241,6 +250,9 @@ export function registerWorkers(
   router.post(path, "owner", async (ctx) => {
     const input = requireObject(await readJsonBody(ctx.req));
     rejectUnknownFields(input, ["origin", "project", "task", "needsPR"]);
+    return propose(input);
+  });
+  function propose(input: Record<string, unknown>) {
     const { m, run, b } = source(requireString(input, "origin"));
     const id = randomUUID();
     const project = requireString(input, "project");
@@ -257,8 +269,12 @@ export function registerWorkers(
         )
     )
       refuse();
-    const existing=db.prepare("SELECT id FROM worker_dispatches WHERE source_run=? AND project=? AND task=? AND phase IN ('pending','starting','running')").get(run.id,project,task);
-    if(existing) return {status:200,body:read(String(existing.id))};
+    const existing = db
+      .prepare(
+        "SELECT id FROM worker_dispatches WHERE source_run=? AND project=? AND task=? AND phase IN ('pending','starting','running')",
+      )
+      .get(run.id, project, task);
+    if (existing) return { status: 200, body: read(String(existing.id)) };
     db.prepare(
       "INSERT INTO worker_dispatches(id,bot,origin,source_run,cursor,instance,project,branch,task,needs_pr,phase) VALUES(?,?,?,?,?,?,?,?,?,?,'pending')",
     ).run(
@@ -274,7 +290,73 @@ export function registerWorkers(
       input.needsPR === true ? 1 : 0,
     );
     return { status: 201, body: read(id) };
-  });
+  }
+  r.proposalFactory = async (origin, runId) => {
+    const m = r.store.requireMission(origin);
+    if (!m.botId || m.activeRunId !== runId || m.environment.kind !== "local")
+      return;
+    const projects = spaces
+      .list()
+      .filter((w) => w.kind === "main" && w.environmentId === m.environment.id)
+      .map((w) => ({
+        id: String(w.projectId),
+        name: basename(String(w.directory)),
+      }));
+    if (!projects.length) return;
+    let draft: Proposal | undefined;
+    const server = await proposalServer(projects, (input) => {
+      const current = r.store.requireMission(origin);
+      const run = r.store.latestRun(origin);
+      if (
+        current.activeRunId !== runId ||
+        run?.id !== runId ||
+        current.status !== "running" ||
+        run.controlPending ||
+        r.records.pendingInputFor(runId) ||
+        r.records.pendingApprovals(r.contextValue.now(), origin).length ||
+        db
+          .prepare(
+            "SELECT 1 FROM recovery_checks WHERE run_id=? UNION SELECT 1 FROM interrupted_on_restart WHERE run_id=?",
+          )
+          .get(runId, runId)
+      )
+        refuse();
+      if (draft && JSON.stringify(draft) !== JSON.stringify(input)) refuse();
+      draft = input;
+    });
+    const unsubscribe = r.subscribe((change) => {
+      if (change.missionId !== origin) return;
+      const current = r.store.requireMission(origin);
+      if (
+        current.activeRunId === runId &&
+        !["succeeded", "failed", "cancelled", "interrupted"].includes(
+          current.status,
+        )
+      )
+        return;
+      close();
+      if (
+        current.status === "succeeded" &&
+        draft &&
+        r.store.latestRun(origin)?.id === runId
+      ) {
+        try {
+          propose({ origin, ...draft });
+        } catch {
+          console.warn("派发提议已失效");
+        }
+      }
+    });
+    function close() {
+      unsubscribe();
+      server.close();
+    }
+    if (r.store.requireMission(origin).activeRunId !== runId) {
+      close();
+      throw Error("原会话已变化");
+    }
+    return { ...server, close };
+  };
   for (const action of ["confirm", "reject", "report"]) {
     router.post(path + "/:id/" + action, "owner", (ctx) => {
       const j = read(ctx.params.id!);
