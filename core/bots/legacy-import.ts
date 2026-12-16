@@ -32,6 +32,9 @@ export function registerLegacy(router: Router, bots: BotHomes) {
  kind TEXT NOT NULL,old_id TEXT NOT NULL,id TEXT NOT NULL UNIQUE,owner TEXT NOT NULL,payload TEXT NOT NULL,digest TEXT NOT NULL,
  PRIMARY KEY(kind,old_id));
  CREATE INDEX IF NOT EXISTS archive_owner ON legacy_archive(kind,owner)`);
+  db.exec(`CREATE TABLE IF NOT EXISTS archive_versions(
+    bot TEXT PRIMARY KEY,first TEXT NOT NULL,latest TEXT NOT NULL);
+    INSERT OR IGNORE INTO archive_versions SELECT id,payload,payload FROM legacy_archive WHERE kind='bot';`);
   const base = "/api/v1/legacy";
   function prepare(source: string) {
     const { entries, issues, active } = scanCopy(source, bots.dataRoot);
@@ -128,6 +131,7 @@ export function registerLegacy(router: Router, bots: BotHomes) {
           const id = old ? String(old.id) : randomUUID();
           if (e.kind === "bot") {
             map.set(e.owner, id);
+            db.prepare("INSERT INTO archive_versions VALUES(?,?,?) ON CONFLICT(bot) DO UPDATE SET latest=excluded.latest").run(id,payload,payload);
             if (!old) {
               folder(folder(bots.dataRoot, "bot-homes"), id);
               db.prepare(
@@ -240,6 +244,10 @@ export function registerLegacy(router: Router, bots: BotHomes) {
           return {
             id: row.id,
             old: row.old_id,
+            ...(row.kind==="bot"?{
+              active:!!bots.activation(String(row.id)),
+              changed:!!db.prepare("SELECT 1 FROM archive_versions WHERE bot=? AND first<>latest").get(row.id!),
+            }:{}),
             kind: row.kind,
             owner: row.owner,
             title: String(

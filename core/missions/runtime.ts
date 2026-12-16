@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { botContext, botIdentity } from "../bots/threads.ts";
 import { Snapshots } from "../snapshots/outbox.ts";
 import { workspacePolicy } from "./run-policy.ts";
@@ -556,11 +557,13 @@ export class MissionRuntime {
     const worker = !!this.db.prepare("SELECT 1 FROM worker_dispatches WHERE worker=?").get(mission.id);
     return {
       ...(mission.agentInstanceId ? { agentInstanceId: mission.agentInstanceId } : {}),
-      ...(bot && this.proposalFactory && ["claudeCode","codex"].includes(mission.agent) ? {openProposals:this.proposalFactory} : {}),
+      ...(bot?.noTools ? {qqGuest:true,guestKey:createHash("sha256").update("archive:"+mission.id).digest("hex")} : {}),
+      ...(bot?.configs.length ? {mcpFiles:bot.configs}:{}),
+      ...(bot && !bot.noTools && this.proposalFactory && ["claudeCode","codex"].includes(mission.agent) ? {openProposals:this.proposalFactory} : {}),
       worker,
       ...(confidential ? {privateCheck:true} : {}),
       ...(guest ? {qqGuest:true, guestKey:first.acceptedCommandId.split(":")[1]} : {}),
-      ...(bot ? { policy: bot.policy } : id && id !== "default:" + mission.environment.id
+      ...(bot && !bot.noTools ? { policy: bot.policy } : id && id !== "default:" + mission.environment.id
         ? { policy: workspacePolicy(this.db, id, mission.environment, mission.agent) } : {}),
     };
   }

@@ -83,6 +83,7 @@ export function registerWorkers(
     )
       refuse();
     const b = bots.get(m.botId);
+    if (bots.activation(b.id)?.mode==="none") refuse();
     if (b.instanceId !== m.agentInstanceId || b.agent !== m.agent) refuse();
     return { m, run, b };
   }

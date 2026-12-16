@@ -49,7 +49,13 @@ export class BotHomes {
     this.db = new DatabaseSync(file);
     this.db.exec(`PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;
       CREATE TABLE IF NOT EXISTS bot_souls(id TEXT PRIMARY KEY, soul TEXT NOT NULL, soulHash TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS manual_reads(bot TEXT,tool TEXT,PRIMARY KEY(bot,tool));
+      CREATE TABLE IF NOT EXISTS archive_active(bot TEXT PRIMARY KEY,mode TEXT NOT NULL,payload TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS archive_audit(bot TEXT NOT NULL,actor TEXT NOT NULL,at TEXT NOT NULL,decision TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS bot_profiles(id TEXT PRIMARY KEY, profile TEXT NOT NULL, revision INTEGER NOT NULL);`);
+  }
+  activation(id:string) {
+    return this.db.prepare("SELECT mode,payload FROM archive_active WHERE bot=?").get(id);
   }
   list(): Bot[] {
     return this.db
@@ -62,7 +68,7 @@ export class BotHomes {
     if (!bot || !/^[a-f0-9-]{36}$/.test(id)) throw new ApiError("not_found", "找不到 Bot", 404);
     return bot;
   }
-  save(profile: Profile, existing?: { id: string; revision: number }) {
+  requireAvailable(profile: Profile) {
     let available;
     try {
       available = this.resolve(profile.agent, profile.instanceId);
@@ -71,6 +77,11 @@ export class BotHomes {
     }
     if (!available || available !== profile.instanceId)
       throw new ApiError("invalid_request", "默认 Agent 实例不可用", 400);
+  }
+  save(profile: Profile, existing?: { id: string; revision: number }) {
+    this.requireAvailable(profile);
+    if (existing && this.activation(existing.id) && profile.agent !== "claudeCode")
+      throw new ApiError("readonly","导入的 Bot 暂时只能使用已核实的 Claude 实例",409);
     const id = existing?.id ?? randomUUID();
     if (existing) {
       this.get(id);

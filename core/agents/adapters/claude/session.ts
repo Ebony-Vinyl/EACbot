@@ -99,6 +99,8 @@ class ClaudeSession implements AgentSession {
     const proposals=this.input.proposals;
     if(this.input.botSession && !proposals && !this.input.readOnlyResume) args.push("--strict-mcp-config");
     if(proposals)args.push("--strict-mcp-config","--mcp-config",JSON.stringify({mcpServers:{eac_proposals:{type:"http",url:proposals.url,headers:{Authorization:"Bearer ${EAC_PROPOSAL_TOKEN}"}}}}));
+    if(this.input.mcpFiles?.length && !this.input.readOnlyResume && !this.input.worker && !this.input.qqGuest && !this.input.privateCheck)
+      args.push("--mcp-config",...this.input.mcpFiles);
     if (this.input.worker) {
       if (!this.input.readOnlyResume) args.push("--strict-mcp-config");
       args.push("--disallowedTools", "Bash(git push:*)", "Bash(gh:*)");

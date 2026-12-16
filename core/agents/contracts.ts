@@ -54,6 +54,7 @@ export interface SessionCreateInput {
   readonly botSession?: boolean;
   readonly proposals?: {url:string;token:string};
   readonly privateCheck?: boolean;
+  readonly mcpFiles?: readonly string[];
   readonly qqGuest?: boolean;
   readonly worker?: boolean;
   readonly readOnlyResume?: boolean;

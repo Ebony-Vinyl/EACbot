@@ -312,7 +312,7 @@ export function registerAutomations(
       );
     } else {
       const enable = input.action === "enable";
-      if (enable && rule.legacy !== null)
+      if (enable && rule.legacy !== null && (process.env.EAC_CORE_TAKEOVER!=="1" || !bots.activation(b.id)))
         throw new ApiError(
           "legacy_readonly",
           "切换完成前，导入的自动化只能查看",
