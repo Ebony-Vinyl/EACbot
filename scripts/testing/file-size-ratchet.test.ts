@@ -17,7 +17,7 @@ const SERVER_LINES = 249665;
 const LINES: Record<string, number> = {
   "server/index.ts": 15752,
   "src/state/store.tsx": 3222,
-  "electron/main.mjs": 3228,
+  "electron/main.mjs": 3157,
   "server/store.ts": 2307,
   "server/drivers/claude.ts": 2095,
   "src/components/ComputerPanel.tsx": 1817,
