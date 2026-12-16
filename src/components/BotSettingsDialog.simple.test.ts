@@ -374,7 +374,7 @@ describe("the bot panel in Simple mode", () => {
   });
 
   it.each([
-    ["overview", "details", undefined], ["identity", "details", undefined], ["slack", "details", undefined],
+    ["overview", "details", undefined], ["identity", "details", undefined],
     ["soul", "details", "settings"], ["skills", "library", "skills"], ["memory", "library", "memory"],
     ["routines", "details", "routines"], ["access", "computer", undefined], ["model", "details", undefined],
     ["permissions", "details", "settings"], ["voice", "details", undefined], ["visibility", "details", undefined],

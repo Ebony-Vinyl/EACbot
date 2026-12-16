@@ -22,7 +22,7 @@ vi.mock("@/state/store", async (original) => ({
 }));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 vi.mock("@/lib/thread-preferences", () => ({ useShowThreads: () => true }));
-vi.mock("@/components/CloudTrialNotice", () => ({ useCloudPlanSnapshot: () => fixture.plan }));
+vi.mock("@/components/useCloudPlanSnapshot", () => ({ useCloudPlanSnapshot: () => fixture.plan }));
 // The sign-in cards and the team library have their own tests.
 vi.mock("@/components/EngineSetup", async () => {
   const { createElement: h } = await import("react");

@@ -2,7 +2,7 @@
 
 A **Team Cloud** is one Cloud machine several people use: the shared home of a team's bots. The Admin
 (eacbot-cloud, `docs/team-cloud.md` there) makes it, invites people and signs each person's pairing. This page is the
-machine's side: what the `team` role changes against a My Cloud ([cloud-pro.md](cloud-pro.md)), and the one rule that
+machine's side: what the `team` role changes against a My Cloud ([cloud-pro.md](https://github.com/Ebony-Vinyl/EACbot/blob/f3f67a520a033662968fc415500189b95a89199c/docs/cloud-pro.md)), and the one rule that
 keeps people apart on it. The bot box ([bot-box.md](bot-box.md)) is what makes that rule hold against a bot with a shell.
 
 ## What a team sees
@@ -84,7 +84,7 @@ keeps people apart on it. The bot box ([bot-box.md](bot-box.md)) is what makes t
   own, the Super admin and Admins every member's. **Remove** (`DELETE /api/team/phones/<id>`, the same rule) signs that
   phone out at once and closes its open streams; the app windows the Admin signs in are not listed there.
 - **Asleep only when nobody needs it, kept across restarts.** On a plan that sleeps, a Team Cloud answers the Admin's
-  sleep request as any home does ([Sleeping homes](cloud-pro.md#sleeping-homes-the-power-read-and-the-sleep-handshake)):
+  sleep request as any home does ([Sleeping homes](https://github.com/Ebony-Vinyl/EACbot/blob/f3f67a520a033662968fc415500189b95a89199c/docs/cloud-pro.md#sleeping-homes-the-power-read-and-the-sleep-handshake)):
   not while any member used it in the last minutes, a turn or routine runs, or work one bot handed another is still
   moving (`handoff`). A member's app, phone or a webhook wakes it, and the Admin wakes it before a routine is due. Inbox
   lines and open cards live on its volume, so a person's answer after a sleep finds them. It keeps every member's
