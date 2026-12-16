@@ -219,7 +219,10 @@ export function createAppTriggerHost(deps: AppTriggerHostDeps) {
     submit,
     undo: (args: { botId: string; threadId: string; requestId: string }) => requests.undo(args),
     isApp: (id: string) => manager.get(id) !== null,
-    start: () => manager.start(),
+    start: () => {
+      if(service().available) return manager.start();
+      for(const trigger of manager.list()) deps.routines().cancelQueuedWebhook(trigger.id,"连接器触发器已暂停，请单独审核");
+    },
     stop: () => manager.stop(),
     /** Access to the service changed (the desktop handed its token over, or a Cloud registered). */
     wake: () => manager.wake(),

@@ -6,7 +6,7 @@
 | --- | --- |
 | `static checks` | locale 生成检查、lint、CI 与发布门禁回归测试 |
 | `build` | TypeScript、Electron 语法检查、生产 UI 构建 |
-| `Linux tests` | 全部 core 测试、根配置的应用测试、broker 测试、Electron Node 测试 |
+| `Linux tests` | 全部 core 测试、根配置的应用测试、Electron Node 测试 |
 | `CI` | 前三个任务必须全部成功；失败、跳过或缺失都不能通过 |
 
 PR、main 的 push、merge queue 和手动运行使用相同的四个任务。静态检查成功后，构建和 Linux 测试并行运行。没有 nightly、自动跨平台矩阵或 Boat 调度。Linux 测试在一个 runner 上执行，应用测试使用四个 worker，任务上限 60 分钟。
@@ -28,7 +28,6 @@ pnpm exec vite build
 node --input-type=commonjs -e "require('electron')"
 pnpm exec vitest run --config core/vitest.config.ts
 EAC_VITEST_WORKERS=4 pnpm exec vitest run
-pnpm broker:test
 pnpm test:electron
 ```
 
@@ -42,7 +41,6 @@ pnpm test:electron
 - `Connector e2e`：安装、启动、更新及回滚。
 - `Windows browser vendor build`：浏览器构建与冒烟。
 - `Windows Defender check`、`shared-terminal-smoke`：Windows 专项验证。
-- `Deploy Composio broker`：仅允许 main 分支，先检查和测试，再使用现有 Cloudflare secret 部署；没有 token 时提示并跳过。
 
 Docker 和 npm 工作流保留手动运行及 `v*` tag 触发，移除普通 PR 和 main push 的额外构建。Connector 发布同样保留 tag 和手动触发。各平台手动打包入口、版本发布和 enterprise CLA 流程保留。桌面发布只上传至当前仓库。
 

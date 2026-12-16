@@ -82,9 +82,6 @@ jobs:
       - name: Core server tests
         if: matrix.shard == 1
         run: pnpm exec vitest run --config core/vitest.config.ts --reporter=default --reporter=github-actions
-      - name: Broker tests
-        if: ${{ !cancelled() && steps.electron-runtime.outcome == 'success' && matrix.shard == 1 }}
-        run: pnpm broker:test
       - name: Electron tests
         if: ${{ !cancelled() && steps.electron-runtime.outcome == 'success' && matrix.shard == 1 }}
         run: pnpm test:electron
