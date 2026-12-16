@@ -15,6 +15,7 @@ export function remoteHostCatalog(environments: readonly EnvironmentRecord[], in
     const environment = registered.get(alias);
     hosts.push({
       id: stableRemoteId("vps", alias),
+      ...(environment ? { environmentId: environment.id } : {}),
       label: environment?.label ?? alias,
       source: environment ? "environment" : "vps",
       connection: inventory.available ? "online" : "unknown",
