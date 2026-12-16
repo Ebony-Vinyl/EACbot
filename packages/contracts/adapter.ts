@@ -5,7 +5,7 @@ import type { AdapterEvent } from "./events.ts";
 import type { ModelRef } from "./agents.ts";
 
 export interface AdapterStartRequest {
-  readonly openProposals?: (id:string,run:string)=>Promise<{url:string;token:string;close():void}|undefined>;
+  readonly openProposals?: (id:string,run:string)=>Promise<{url:string;token:string;revoke():void;close():void}|undefined>;
   readonly worker?: boolean;
   readonly readOnlyResume?: boolean;
   readonly afterSequence?: number;

@@ -51,6 +51,7 @@ export interface AgentImage {
 }
 
 export interface SessionCreateInput {
+  readonly botSession?: boolean;
   readonly proposals?: {url:string;token:string};
   readonly worker?: boolean;
   readonly readOnlyResume?: boolean;

@@ -191,6 +191,7 @@ export class CoreAgentBridge implements ProtocolAdapter {
     session = await this.options.adapter.create({
       ...(proposals ? {proposals} : {}),
       sessionId: request.runId,
+      botSession: !!request.openProposals,
       worker: request.worker === true,
       prompt: request.prompt,
       cwd,
@@ -214,13 +215,20 @@ export class CoreAgentBridge implements ProtocolAdapter {
 
   /** Drains the session's async event iterator into protocol events. A failure
    * of the iterator is a typed run failure, never a silent stop. */
-  private async pump(request: AdapterStartRequest, session: AgentSession, sink: AdapterSink, signal: AbortSignal, proposals?:{token:string;close():void}): Promise<void> {
+  private async pump(request: AdapterStartRequest, session: AgentSession, sink: AdapterSink, signal: AbortSignal, proposals?:{token:string;revoke():void;close():void}): Promise<void> {
     try {
       for await (const event of session.events()) {
         if (signal.aborted) break;
         if (event.type === "error" && event.terminal !== true && this.kind === "codex") continue;
-        if(proposals && JSON.stringify(event).includes(proposals.token))throw Error("敏感输出");
-        for (const mapped of this.map(event, request)) {
+        let safeEvent = event;
+        if (proposals) {
+          const serialized = JSON.stringify(event);
+          if (serialized.includes(proposals.token)) {
+            proposals.revoke();
+            safeEvent = JSON.parse(serialized.replaceAll(proposals.token, "[已隐藏]"));
+          }
+        }
+        for (const mapped of this.map(safeEvent, request)) {
           sink.emit(mapped);
           if (["run.completed","run.failed","run.cancelled"].includes(mapped.type)) proposals?.close();
         }

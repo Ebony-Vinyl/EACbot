@@ -16,10 +16,11 @@ export async function proposalServer(
 ) {
   const token = randomBytes(32).toString("hex");
   let active = true;
+  let revoked = false;
   let host = "";
   const server = createServer(async (req, res) => {
     if (
-      !active ||
+      revoked || !active ||
       req.headers.host !== host ||
       req.headers.origin ||
       req.url !== "/mcp" ||
@@ -43,7 +44,7 @@ export async function proposalServer(
     }
     try {
       const body = requireObject(await readJsonBody(req));
-      if (!active || body.jsonrpc !== "2.0") throw Error();
+      if (revoked || !active || body.jsonrpc !== "2.0") throw Error();
       if (body.id === undefined) {
         res.writeHead(202).end();
         return;
@@ -135,6 +136,7 @@ export async function proposalServer(
   return {
     url: "http://" + host + "/mcp",
     token,
+    revoke() { revoked = true; },
     close() {
       if (!active) return;
       active = false;
