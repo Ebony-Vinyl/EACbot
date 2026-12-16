@@ -67,6 +67,7 @@ export class MissionRuntime {
   readonly records: RecordStore;
   readonly registry: CommandRegistry;
   readonly snapshots: Snapshots;
+  proposalFactory?: (id:string,run:string)=>Promise<{url:string;token:string;close():void}|undefined>;
   private readonly db: Database;
   private readonly options: MissionRuntimeOptions;
   private readonly context: MissionContext;
@@ -550,6 +551,7 @@ export class MissionRuntime {
     const worker = !!this.db.prepare("SELECT 1 FROM worker_dispatches WHERE worker=?").get(mission.id);
     return {
       ...(mission.agentInstanceId ? { agentInstanceId: mission.agentInstanceId } : {}),
+      ...(bot && this.proposalFactory && ["claudeCode","codex"].includes(mission.agent) ? {openProposals:this.proposalFactory} : {}),
       worker,
       ...(bot ? { policy: bot.policy } : id && id !== "default:" + mission.environment.id
         ? { policy: workspacePolicy(this.db, id, mission.environment, mission.agent) } : {}),
