@@ -408,7 +408,7 @@ export const PiDriver: ProviderDriver<PiConfig> = {
     const active = new Map<string, {
       stop: () => Promise<void>;
       turnId: string;
-      pending: Map<string, (decision: { behavior: "allow" | "deny" | "answer"; message?: string }) => void>;
+      pending: Map<string, (decision: { behavior: "allow" | "deny" | "answer"; message?: string }) => boolean>;
       child?: { stdin: { write: (s: string) => void } };
       steer?: (text: string) => Promise<SteerOutcome>;
     }>();
@@ -445,7 +445,7 @@ export const PiDriver: ProviderDriver<PiConfig> = {
         throw new Error("local computer control requires the interactive approval broker");
       }
       const turnId = newId();
-      const pending = new Map<string, (decision: { behavior: "allow" | "deny" | "answer"; message?: string }) => void>();
+      const pending = new Map<string, (decision: { behavior: "allow" | "deny" | "answer"; message?: string }) => boolean>();
       const askTimers = new Set<ReturnType<typeof setTimeout>>();
       let settled = false;
       let completion: Promise<void> | null = null;
@@ -684,10 +684,9 @@ export const PiDriver: ProviderDriver<PiConfig> = {
               let timer: ReturnType<typeof setTimeout> | undefined;
               // Register BEFORE emitting: the harness may auto-approve inside its synchronous request.opened listener.
               pending.set(reqId, (decision) => {
-                if (timer) {
-                  clearTimeout(timer);
-                  askTimers.delete(timer);
-                }
+                if (decision.behavior !== "deny" && decision.behavior !== (isQuestion ? "answer" : "allow")) return false;
+                pending.delete(reqId);
+                if (timer) { clearTimeout(timer); askTimers.delete(timer); }
                 if (decision.behavior === "deny") send({ type: "extension_ui_response", id: reqId, cancelled: true });
                 else if (isQuestion) {
                   const value = question
@@ -700,6 +699,7 @@ export const PiDriver: ProviderDriver<PiConfig> = {
                     : { type: "extension_ui_response", id: reqId, value: matched[0] ?? value });
                 }
                 else send({ type: "extension_ui_response", id: reqId, confirmed: true });
+                return true;
               });
               if (!isQuestion) {
                 timer = setTimeout(() => {
@@ -999,8 +999,7 @@ export const PiDriver: ProviderDriver<PiConfig> = {
           const entry = active.get(threadId);
           const answer = entry?.pending.get(requestId);
           if (!entry || !answer) return "unavailable";
-          entry.pending.delete(requestId);
-          answer({ behavior: decision.behavior, message: decision.message });
+          if (!answer(decision)) return "unavailable";
           emit({
             ...base(threadId, entry.turnId),
             requestId,

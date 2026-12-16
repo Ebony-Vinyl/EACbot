@@ -937,6 +937,7 @@ describe("PiDriver turns (fake CLI)", () => {
     await recorder.until((e) => e.type === "request.opened");
     expect(recorder.events.some((e) => e.type === "request.opened")).toBe(true);
 
+    expect(await instance.adapter.respondToRequest("t-perm", "ask-1", { behavior: "answer", message: "no" })).toBe("unavailable");
     const outcome = await instance.adapter.respondToRequest("t-perm", "ask-1", { behavior: "allow" });
     expect(outcome).toBe("allowed-once");
 
