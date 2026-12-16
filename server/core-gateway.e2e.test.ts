@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { launchVerificationServer } from "../scripts/control-omb.ts";
+import { sessionCookieName } from "./request-auth.ts";
 import { fixtureApi } from "../scripts/testing/preview-fixture.ts";
 import { allowed, ownsCore, proxyCore } from "../packages/core-gateway/proxy.ts";
 import { join } from "node:path";
@@ -28,19 +29,33 @@ it("serves personal owners and admins through the legacy listener without promot
     }]);
     const url = fixture.info.url;
     const api = fixtureApi(url, { headers: { origin: url } });
-    async function pair(scope: string) {
-      const { code } = await api("POST", "/api/auth/pairing", { label: "Fixture", scopes: [scope] });
+    async function pair(...scopes: string[]) {
+      const { code } = await api("POST", "/api/auth/pairing", { label: "Fixture", scopes });
       const { token } = await api("POST", "/api/auth/pair", { code, label: "Fixture" });
       expect(token).toBeTruthy();
       return { authorization: "Bearer " + token };
     }
     const client = await pair("client");
-    const admin = await pair("admin");
+    const admin = await pair("admin", "client");
+    const adminOnly = await pair("admin");
+    expect((await fetch(url + "/api/auth/session", { headers: adminOnly })).status).toBe(403);
+    const local = await api("GET", "/api/auth/session");
+    expect(local.coreAccess).toBe(true);
+    const cookieName = sessionCookieName(Number(new URL(url).port), local.environmentId);
+    const browser = { cookie: cookieName + "=" + admin.authorization.slice(7), origin: url };
+    const signedIn = await fetch(url + "/api/auth/session", { headers: browser });
+    expect(await signedIn.json()).toMatchObject({ via: "cookie", coreAccess: true });
+    expect((await fetch(url + "/api/v1/agents", { headers: browser })).status).toBe(200);
+    for (const headers of [client, admin]) {
+      const session = await fetch(url + "/api/auth/session", { headers });
+      expect(await session.json()).toMatchObject({ coreAccess: headers === admin });
+    }
     const agents = url + "/api/v1/agents";
     const denied = await fetch(agents, { headers: client });
     expect(denied.status).toBe(403);
     expect(await denied.json()).toMatchObject({ code: "core_owner_required" });
     expect((await fetch(agents, { headers: { authorization: "Bearer unknown" } })).status).toBe(403);
+    expect((await fetch(agents, { headers: adminOnly })).status).toBe(200);
     const owner = await api("GET", "/api/v1/agents");
     expect(owner.agents).toBeInstanceOf(Array);
     const response = await fetch(agents, { headers: admin });

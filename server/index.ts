@@ -4735,9 +4735,8 @@ function audienceChanged(): void {
 const upgrades = createUpgrades();
 const taskHost = coreHost(DATA_DIR, DESKTOP_MANAGED);
 upgrades.route(ownsCore);
-ROUTES.push(async ({ req, res, path, url }) => {
-  return ownsCore(path) ? proxyCore(req, res, url, upgrades.pending(req), taskHost.connect) : PASS;
-});
+ROUTES.push(async ({ req, res, path, url }) =>
+  ownsCore(path) ? proxyCore(req, res, url, upgrades.pending(req), taskHost.connect) : PASS);
 const remoteWorkspaceRegistry = new WorkspaceRegistry(join(DATA_DIR, "remote-workspaces.json"));
 remoteWorkspaceRegistry.detachMissingBots(new Set(store.bots.map(bot => bot.id)));
 const remoteWorkspaceTerminals = new WorkspaceTerminals();
@@ -12886,7 +12885,8 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
     }
     // A member reaches a restricted bot, its threads, rooms, routines and files exactly as an id that does not exist.
     const viewer = viewerFor(auth), visible = visibleTo(viewer);
-    if (ownsCore(path) && (!isSameOrigin(req) || !coreAllowed(auth, HOSTED_WORKSPACE || CLOUD_HOME !== null || viewer.kind === "member" || !visible.everything || visible.filtersThreads, req))) return json(res, 403, coreRefusal);
+    const coreAccess = isSameOrigin(req) && coreAllowed(auth, HOSTED_WORKSPACE || CLOUD_HOME !== null || viewer.kind === "member" || !visible.everything || visible.filtersThreads, req);
+    if (ownsCore(path) && !coreAccess) return json(res, 403, coreRefusal);
     const subject = visible.everything ? null : pathSubject(path);
     const hidden = subject && !subjectVisible(subject, visible) ? notFoundFor(subject) : hiddenThreadRefusal(req, path, url.searchParams, visible, (botId) => store.bot(botId)?.threadId);
     if (hidden) return json(res, 404, { error: hidden }); const refused = botAccess.accessRefusal(req, auth, method, path, visible); if (refused) return json(res, 403, refused);
@@ -12912,12 +12912,12 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         res,
         200,
         auth.kind === "loopback"
-          ? { kind: "loopback", scopes: auth.scopes, environmentId: ENVIRONMENT_ID, ...(auth.trust ? { trust: auth.trust } : {}) }
+          ? { kind: "loopback", coreAccess, scopes: auth.scopes, environmentId: ENVIRONMENT_ID, ...(auth.trust ? { trust: auth.trust } : {}) }
           : {
               kind: "session",
               id: auth.session.id,
               label: auth.session.label,
-              scopes: auth.scopes,
+              scopes: auth.scopes, coreAccess,
               expiresAt: auth.session.expiresAt,
               via: auth.via,
               environmentId: ENVIRONMENT_ID,
