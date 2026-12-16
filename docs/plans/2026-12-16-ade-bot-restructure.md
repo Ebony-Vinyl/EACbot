@@ -1,0 +1,653 @@
+# EACbot 重整计划：ADE + Bot 双模式
+
+2026-12-16 · **已启动阶段 0**。范围决定见[第 11 节](#11-决定与待确认项)，待确认项保持现状。
+
+代码基线：`origin/main@7410e14`（PR #43）。参考对象：`pingdotgg/t3code` 与 `stablyai/orca` 当日 `main`，两者都是 MIT。
+
+体量与参考位置来自上述基线的代码阅读。启动、首屏和安装包的实测口径随阶段 0 单独记录。QQ 登记开关已通过隔离测试并合入 [#44](https://github.com/Ebony-Vinyl/EACbot/pull/44)。后续改动的参考文件和落点见[第 12 节](#12-参考位置按-pr-编号)。
+
+## 1. 方向
+
+EACbot 重整为一个本地优先的 Agent 工作台，同一套会话底座上提供两种模式：
+
+- **开发模式（ADE）**：项目 → 工作区（worktree）→ 会话。多个 Agent 并行改代码，各自隔离，看差异、写批注、提 PR。
+- **Bot 模式**支持有身份、记忆、技能和自动化的长期助手。应用内会话可以派 worker 到独立工作区，外部渠道另行排期。
+
+分工上，**底层工程结构学 T3 Code，产品形态和 Bot 模式学 Orca**。
+
+四个决定：
+
+1. **不 fork Orca 或 T3 Code，在 EACbot 内演进。** Orca 仓库约 4.7 万个文件，T3 Code 的服务端建立在 Effect 框架上。fork 等于放弃现有资产，并长期承担上游合并。两者都是 MIT，单个模块可以移植并保留署名，仓库里 `third_party/t3-code` 已有先例。
+2. **`core/` 逐步接管后端，`server/` 仅维护、修复和迁移。** `core/` 已有命令编号、修订号、SQLite 持久化和按能力声明的适配器。
+3. **先做出一条完整的 ADE 竖切，再迁 Bot。** 现在缺的是 ADE，Bot 能力已经很厚。
+4. **每个阶段结束时应用都可用、可发版。** 不做一次性重写。
+
+## 2. 现状
+
+### 2.1 体量
+
+单位是行，不含测试 / 仅测试。
+
+| 目录 | 代码 | 测试 | 说明 |
+| --- | ---: | ---: | --- |
+| `server/` | 262,014 | 340,089 | 旧后端。`index.ts` 单文件 15,740 行、441 条 import |
+| `src/` | 161,168 | 127,161 | 前端。`src/state/store.tsx` 仍是全局 reducer |
+| `native/daozai/src` | 119,134 | — | 12 月 12 日并入的 Windows 灵动岛 |
+| `electron/` | 31,576 | 43,816 | `main.mjs` 超过 3,000 行 |
+| `core/` | 23,843 | 16,483 | 新后端 |
+| `apps/android` | 11,458 | — | 已接入 `/api/v1` |
+
+`server/` 非测试代码约 26 万行，单个入口就有约 1.6 万行。迁移按能力分批验收，再逐块移除旧实现。行数上限以阶段 0 检查脚本的文件集合和计数规则为准。
+
+### 2.2 重复的系统
+
+| 概念 | 并存的实现 |
+| --- | --- |
+| 后端进程 | `server/`（工具进程）与 `core/`（另起子进程、随机端口、另一套配对令牌） |
+| 工作记录 | `server/runtime` 的 Assignment、`core/missions` 的 Mission、`core/herdr` 的 JSON 会话、`server/tasks` |
+| Agent 驱动 | `server/drivers`（26 个注册驱动，约 3.1 万行）与 `core/agents`（约 5,000 行） |
+| 持久化 | `messages.db`、`runtime.db`、`missions.db`，以及 `bots.json`、`groups.json`、`routines.json` 等大量 JSON |
+| 远程执行与访问 | SSH 主机、VPS、Boat、lent、fleet、connector、companion、relay、Cloudflare 控制面 |
+| 导航 | `activeView` 有 17 个平级视图，Herdr、Hermes、任务、终端各占一页，彼此不共享上下文 |
+
+### 2.3 距离 ADE 的缺口
+
+- **缺少面向用户的 git worktree 管理。** ADE 需要为任务创建、绑定和安全回收独立工作区。
+- **没有项目和工作区实体。** 工作目录只是 Bot 或会话上的一个路径。
+- **Mission 不能指定目录。** `AdapterStartRequest` 没有工作目录字段，`cwd` 只能在桥接层统一设一个。
+- **同类 Agent 只能用一个实例。** 任务命令只能写 `hermes` 这类种类名，第一个启用的实例承接全部任务。
+- **对话视图只支持 Codex。** Herdr 的其他 Agent 只能在原生终端里操作，结构化审批不可用。
+- **没有差异审查、提交、PR 流程。**
+- **事件流只发“有变化”通知**，客户端收到后重新拉取，不适合逐字流式对话。
+
+### 2.4 已经有、而且好用的部分
+
+- `core/missions`：命令幂等、修订号、崩溃后对账。缺发件箱（outbox）。
+- `core/agents`：Claude、Codex、OpenCode、Hermes、Pi 与通用 ACP 适配器，按能力声明。
+- `core/terminal`：经 herdr-core 的真实终端，支持接管和断线重连。
+- `core/orchestration`：12 个带作用域的 MCP 编排工具。
+- `server/checkpoints.ts`：影子 git 仓库做逐回合快照，从不碰用户自己的 `.git`。
+- `server/runtime` 的规则：同一请求只答一次、子任务提问唤醒上级、无进展自动停。
+- Bot 目录已有 `SOUL.md`、`MEMORY.md`、`memory/`、技能，**与 Orca Bot 的格式几乎一致**。
+
+## 3. 从参考项目拿什么
+
+| 主题 | 采用 | 来源 | 不采用 |
+| --- | --- | --- | --- |
+| 执行边界 | 执行只发生在拥有工作区的那台机器上；客户端只是遥控器 | T3 | |
+| 命令处理 | 命令 → 判定 → 同一事务写事件、投影、回执、发件箱 → 提交后再执行副作用 | T3 | Effect 全家桶，继续用普通 TypeScript |
+| 客户端连接 | 网页、桌面共用一个连接运行时，重连只有一个负责人 | T3 `client-runtime` | |
+| Agent 接入 | 按实例路由而非按种类；其余 Agent 一律走标准 ACP，不加特例 | T3 | 为每家模型各写一个驱动 |
+| 回合与快照 | 回合结束和快照完成是两个独立里程碑 | T3 | 隐藏 git ref，沿用现有影子仓库 |
+| 工作区 | 每个任务一个 worktree，后台创建，支持 `.worktreeinclude` | Orca | 多仓库项目（后置） |
+| 布局 | 标签 + 分屏，可并排放对话、终端、差异、浏览器 | Orca | Monaco 完整编辑器（后置） |
+| 状态 | 工作中、等你、完成、受阻、空闲，全局统一图标 | Orca | |
+| Bot | Bot 主页、事项（等你 / 进行中 / 计划 / 完成）、worker 挂在 Bot 下面 | Orca | 依赖官方云的 Slack / Linear 接入 |
+| Bot 安全 | 谁能找它、它能碰什么，分开设置 | Orca | |
+| 编排 | 主 Agent 派发、worker 独立工作区、完成后唤醒一次 | Orca | 新造编排层，复用 `core/orchestration` |
+
+T3 Code 的 `TRADEMARK.md` 明确其商标和整体外观不在 MIT 授权内。所以**借结构和交互，不照搬视觉**。EACbot 保留自己的皮肤、背景和语义颜色。
+
+## 4. 目标架构
+
+```
+ 网页 / 桌面 / 安卓 / 灵动岛
+            │   packages/client-runtime（连接、重连、缓存）
+            ▼   packages/contracts（唯一的线上合同）
+ ┌──────────────────────── core ────────────────────────┐
+ │ http          鉴权、命令、订阅流、终端流               │
+ │ orchestration 命令判定 → 事件 + 投影 + 回执 + 发件箱   │
+ │ projects      项目、工作区、worktree、差异、提交、PR   │
+ │ threads       会话、回合、消息、审批、快照             │
+ │ bots          身份、记忆、技能、事项、自动化、群聊      │
+ │ attention     “需要我”的唯一来源                      │
+ │ environments  本机与 SSH 主机                         │
+ └───────┬───────────────┬───────────────┬──────────────┘
+   providers        connectors        plugins
+   Claude / Codex   既有 QQ（保留）    音乐 / 健康 / 家居
+   OpenCode / ACP   新接入后移         Live2D / 内容平台
+```
+
+### 4.1 领域模型
+
+```
+Environment（一台机器）
+└─ Project（一个仓库或文件夹）
+   └─ Workspace（主检出 | worktree | 普通文件夹）
+      └─ Thread（会话，可换 Agent，进程退出后仍在）
+         └─ Run（一次回合）→ 消息、工具调用、审批、快照
+
+Bot（身份 + 主目录 + 默认 Agent 实例 + 权限）
+├─ 主会话            → Thread
+├─ 事项 Item         → 可关联 Thread 或 Mission
+├─ 自动化            → 定时 | 网页钩子 | 平台事件
+└─ worker            → Mission + 独立 Workspace + Thread
+
+Mission（被派发的工作，可嵌套）→ 指向执行它的 Thread
+```
+
+- **会话是唯一的对话载体。** 开发会话、Bot 主会话、群聊成员回合、worker 全部是 Thread，共用同一套消息、审批和快照。
+- **Mission 是唯一的派发记录。** 保留这个线上名称，安卓和灵动岛已经依赖它。新增 `threadId`、`workspaceId`、`agentInstanceId`。`server/runtime` 的规则搬进来，Assignment 随后退役。
+- **“需要我”是投影，不是新表。** 它汇总待审批、待回答、失败和待审查，三端与灵动岛读同一份。
+
+### 4.2 Agent 接入
+
+| 层级 | Agent | 做法 |
+| --- | --- | --- |
+| 一等 | Claude Code、Codex | 原生协议，完整对话、审批、续接 |
+| 二等 | OpenCode、Pi、Hermes | 现有 `core/agents` 适配器 |
+| 通用 | Cursor、Gemini、Grok、Qwen、Kimi、Cline、Copilot 等 | 同一个 ACP 适配器，缺什么能力就如实显示 |
+| 终端 | 其余命令行工具 | 只提供原生终端 |
+
+**自定义渠道（D5）**。保留一个自定义接口，删除 Mistral、Groq、Cerebras、MiniMax、OpenRouter 免费、Greenference 等厂商专用直连 API 驱动及各自的工具循环。Claude Code、Codex 等用户自行安装的 Agent 仍按上表接入。
+
+**待确认**的是接口细节。当前提案由用户填写地址、Key 和模型，使用 OpenAI 兼容格式。确认后再定协议范围和迁移映射，不能假定旧用户已经安装 OpenCode 或 Pi。迁移预检列出无法自动转换的模型和配置，保留旧设置供回退，不输出 Key。
+
+## 5. 产品形态
+
+```
+┌────────────────┬──────────────────────────────────┬───────────┐
+│ [开发] [Bot]    │ 对话 │ 终端 │ 差异 │ 浏览器 │ 文件  │ 详情       │
+│                │                                  │           │
+│ 需要我  3       │   可分屏，布局按工作区记忆           │ 变更文件    │
+│                │                                  │ 提交 / PR  │
+│ 开发：          │                                  │ 检查结果    │
+│ ▾ EACbot       │                                  │           │
+│   ● 登录重构     │                                  │ Bot：      │
+│   ? 修复支付     │                                  │ 事项       │
+│ ▸ 另一个项目     │                                  │ 自动化      │
+│                │                                  │ 记忆       │
+│ 电脑 · 设置      │  输入框：Agent、模型、权限、分支     │ 技能       │
+└────────────────┴──────────────────────────────────┴───────────┘
+```
+
+- 模式切换只改变左侧列表和右侧详情，中间的面板完全共用。
+- Bot 模式的列表是 Bot 和群聊，worker 会话挂在所属 Bot 下面，点进去就是开发模式里的同一个工作区。
+- 现有 Herdr、Hermes、任务、终端、Agent 五个页面取消独立入口：前四个并入工作区、Bot 和事项，Agent 并入设置。
+- 文件归入工作区。音乐、健康、家居、Live2D 和平台看板移到“应用”，启用后才出现。
+
+## 6. 取舍清单
+
+### 保留并迁入 `core/`
+
+| 能力 | 处理 |
+| --- | --- |
+| 记忆（`MEMORY.md`、归档、撤销、回忆） | 原样迁移，成为 Bot 主目录的一部分 |
+| `SOUL.md`、技能、MCP、按 Bot 限定工具 | 原样迁移 |
+| 自动化 | 统一应用内与定时任务。保留现有触发行为，外部渠道的新增与整合随 4.8 后移 |
+| 群聊与 @ 交接 | 迁移，成员回合改为 Thread |
+| 审批级别 | 迁移；仅暴露 Agent 原生支持的级别 |
+| 快照 | 从“Bot + 文件夹”改为按工作区记录 |
+| 派发规则 | 写入 Mission，替代 Assignment |
+| 内置浏览器、电脑操控 | 作为会话面板和工具保留 |
+| 自有云电脑（SSH、桌面画面） | 作为 Environment 的一种 |
+| Herdr 终端 | 成为工作区的终端标签 |
+| QQ 与平台入站 | 保留现有桥和会话允许列表，先补登记开关与普通成员管理。新渠道和统一接入见后移的 4.8 |
+| 皮肤、背景、中文界面 | 保留，新界面只用现有语义颜色 |
+| 安卓客户端 | 保留，跟随新合同补齐会话与工作区 |
+
+### 转为可选插件，默认关闭
+
+音乐、健康、家居和 Live2D 助手转为可选插件。新安装默认关闭，升级按用户原有的启用状态迁移，不能把已开启的插件关掉，也不能替用户打开已关闭的插件。迁移测试分别覆盖开启、关闭和无历史配置。
+
+B 站、抖音、小红书、闲鱼、贴吧维持可选插件安排。插件进程尚无系统级沙箱，现阶段只允许官方插件。扩展目录过期继续搁置，不续签。
+
+### 冻结，不再加功能
+
+- **灵动岛 `native/daozai`** 冻结到阶段 5。保留现有三套数据入口，在 5.5 改读稳定的 `attention` 投影。
+- **Tauri 宿主**：桌面端继续用 Electron。
+
+### 删除范围和暂不处理的模块
+
+| 对象 | 决定与范围 |
+| --- | --- |
+| 团队云、托管工作区（hosted）、计费、套餐、付费入口、`cloudflare/` 控制面等所有付费能力 | **确认删除**。沿配置、入口、服务、部署和文档逐块清退，不收费，不销售云电脑。保留用户自有主机的 SSH 与桌面连接 |
+| 厂商专用直连 API 驱动 | **确认删除**。仅保留一个自定义渠道。地址、Key、模型及 OpenAI 兼容格式的解释待确认，见 4.2 |
+| Boat（用户自带 Key 的第三方云桌面）、lent（把本机借给 Bot）、fleet（多实例） | **三项均待确认**。先不动，也不通过删除共用依赖使它们失效。遇到与付费代码耦合处先分离并保留现有行为 |
+| Grok Bot 迁移、根目录的开发预览页面 | 按原计划在阶段 6 逐项核对引用后清理。阶段 0 不清理用户文件 |
+
+`enterprise/` 有独立许可证，本计划保持不动。上表是计划范围，实施删除前需验证每个模块的替代、数据去向及回滚路径。
+
+### 0.2.1 提前发版
+
+[QQ 登记开关](https://github.com/Ebony-Vinyl/EACbot/pull/44) 已合入主线。先完成阶段 0 守卫，再在同一 QQ 账户卡片补普通成员管理，随后单独提 0.2.1 版本号和发布说明。此次维护版不等待阶段 6，也不引入新渠道。
+
+1. 确认目标提交含 QQ 修复，记录完整 SHA。手动运行 `release.yml`，将 `ref` 指向该提交，设置 `publish=false`、`verify_only=false`、`ship_without_ci=true`。主线版本变动触发的自动运行仍走 CI 门禁，保留现有守卫。
+2. 只组装草稿，核对 macOS 两种架构、Windows 安装包、Ubuntu DEB 与 AppImage、各平台 `latest*.yml`、对应 blockmap、`SHA256SUMS.txt` 和固定名副本。确认清单与文件匹配，固定名与版本名同字节，更新文件指向真实资产。
+3. 在干净环境检查 0.2.0 升级、数据保留和回退，优先实测 Windows 应用内更新。草稿不等于公开更新源。macOS 使用临时签名，无法验证自动安装时明确写出手动下载更新步骤。未测项列在交付记录里。
+4. 保持草稿，用户另行确认后才可正式发布。不发 npm，不移动或删除 tag，不做正式签名或公证。音乐等插件迁移和付费能力删除仍按阶段 6 排期。
+
+预估 **2–4 人日**，单独核算版本、产物和升级验证。平台机器或授权等待按实际记录。
+
+## 7. 分阶段计划
+
+每个 PR 只做一件事，编号与第 12 节对应。审查以实际 diff 和本地验证为准，不等 GitHub CI。
+
+**工作量口径**按熟悉仓库的工程师计算，包含实现、测试、文档和一轮修正。阶段 0–6 共约 **162–255 人日**，是工作量估算，不代表日历工期。0.2.1 单列，4.8 和待确认的可选项未计入。阶段 2.4 完成协议回放后按实测重新估算。
+
+### 阶段 0：定基线，止住增长
+
+**3–5 人日**。覆盖边界与行数检查、性能基线、交接和 QQ 登记安全修复。
+
+| PR | 内容 |
+| --- | --- |
+| 0.1 | 从最新 `origin/main` 创建独立工作分支。保留 `work/stage1-acceptance` 和原检出，本轮不删除分支 |
+| 0.2 | 消除 `core/herdr/images.ts` 对 `server/message-file.ts` 的引用，在本地推送前禁止 `core/` 依赖 `server/`。新前端代码面向 `/api/v1`，旧页面按阶段 1 过渡 |
+| 0.3 | 在单文件和路由上限之外增加 `server/` 总行数上限，统计纳入 `core/`、`packages/`。超限优先抽取职责，不能通过提高阈值消除失败 |
+| 0.4 | 重写 [交接文档](../HANDOFF.md)，保留产品约束，移除旧的整体切换方案 |
+| QQ 补项 | 登记开关已合入。边界与行数检查之后，单独补“添加成员”（平台 ID、名称）、成员列表和移除。当前 UI 只登记主人，普通成员仅能通过 API 登记。隔离验证同账户登记后可用、移除后被忽略、跨账户不生效、主人身份不变 |
+
+**通过条件**：故意加一条越界引用会被本地检查拦下；记录启动耗时、首屏耗时、安装包大小，作为之后的对比值。
+
+### 阶段 1：一个入口、一份合同
+
+**12–19 人日**。协议包和同源代理 4–6，身份统一 3–5，客户端重连与增量订阅 5–8。
+
+| PR | 内容 |
+| --- | --- |
+| 1.1 | `packages/agent-protocol` 升格为 `packages/contracts`，线上类型只在这里定义 |
+| 1.2 | 旧服务端启动并代理 `core`，`/api` 与 `/api/v1` 同源 |
+| 1.3 | 登录一次即可访问两边，去掉桌面端的第二套配对 |
+| 1.4 | 从 `src/next/foundation` 抽出 `packages/client-runtime`，统一重连与缓存 |
+| 1.5 | 订阅流支持按会话续传增量文本，保留断点游标 |
+
+旧服务端先留在前面，因为登录、更新、数据目录切换和崩溃恢复都还挂在它上面。阶段 6 再对调。
+
+**通过条件**：桌面版与自托管网页都只登录一次；断网 30 秒恢复后消息不重不漏；旧功能无变化。
+
+### 阶段 2：ADE 竖切
+
+**45–68 人日**。2.1–2.3 数据模型、实例路由与 worktree 12–18，2.4 适配器 18–28，2.5–2.8 终端、快照、差异与 PR 15–22。
+
+目标是一条完整的路：打开仓库，并行跑两个 Agent，看差异，提 PR。先用最朴素的界面。
+
+| PR | 内容 |
+| --- | --- |
+| 2.1 | 新表：项目、工作区、会话、回合条目、发件箱；副作用改为提交后执行 |
+| 2.2 | 启动请求加入工作目录与 Agent 实例，解除“一类一个实例” |
+| 2.3 | worktree：后台创建、`.worktreeinclude`、初始化命令、安全删除 |
+| 2.4 | Claude 与 Codex 的结构化对话、审批、提问、续接、打断 |
+| 2.5 | 终端绑定工作区，可在对话与原生终端间切换 |
+| 2.6 | 快照迁入，支持按回合查看和回退 |
+| 2.7 | 差异面板：对比基准分支、对比单个回合 |
+| 2.8 | 提交、推送、建 PR，使用用户自己的 `git` 与 `gh` 登录 |
+
+#### 2.4 结构化对话细估
+
+两种 Agent 共 **18–28 人日**，已计入阶段 2。按下表逐项交付，同一套行为用例跑两个驱动。
+
+| 工作 | 人日 | 可验收结果 |
+| --- | ---: | --- |
+| 会话契约与样本 | 2–3 | 固定 CLI 版本，录制并脱敏单轮、多轮、错误及重启样本，可重复回放 |
+| Claude Code 原生适配 | 4–6 | 握手、增量消息、工具事件与会话续接，明确区分失败和结束 |
+| Codex 原生适配 | 4–6 | 映射线程与回合，支持增量与恢复，移除视图对单一驱动的绑定 |
+| 审批、提问与打断 | 3–4 | 人工答复只生效一次，拒绝和取消能够结束等待，晚到的事件不复活回合 |
+| 故障恢复 | 3–5 | 覆盖额度用尽、握手卡住、进程退出和服务重启对账，副作用不重复 |
+| 真实联调和回归 | 2–4 | 两个真实 CLI 分别完成会话、审批、打断和恢复，留存版本与运行结果，核实 Windows 行为 |
+
+#### 工作区保护
+
+worktree 有未提交或未推送内容时默认拒绝删除。强制删除需再次确认，并列出会丢失的被忽略文件（例如改过的 `.env`）。
+
+初始化命令来自仓库本身，首次运行前需要你批准，命令内容变化后重新询问。
+
+**通过条件**：
+
+1. 同一仓库里 Claude 与 Codex 同时改同一个文件，互不影响，各自得到一个 PR。
+2. 回合进行中强杀后端，重启后会话可继续，没有重复执行。
+3. 非 git 文件夹也能开会话，只是隐藏分支与差异。
+4. 真实 Claude 与 Codex 各跑一次完整流程。假引擎通过不算通过。
+
+### 阶段 3：新外壳
+
+**20–32 人日**。导航与布局 8–12，差异审查和快捷键 5–8，状态拆分、入口切换与无障碍回归 7–12。
+
+| PR | 内容 |
+| --- | --- |
+| 3.1 | 侧栏：模式切换、“需要我”、项目与工作区树、统一状态图标 |
+| 3.2 | 标签与分屏，扩展现有 `pane-tree.ts`，布局按工作区保存 |
+| 3.3 | 右侧详情：变更、提交、PR、检查结果 |
+| 3.4 | 差异行内批注，一键发回会话 |
+| 3.5 | 命令面板与快捷键覆盖新建、切换、分屏、审批 |
+| 3.6 | 拆 `store.tsx`：服务器数据交给 client-runtime，界面状态留在本地 |
+| 3.7 | 移除 Herdr、任务、终端、Agent 的独立页面 |
+
+新外壳放在开关后面，与旧布局并存，验收后再切为默认。开关是应用内的布局设置，**不新建第二个 HTML 入口**，避免重演 `HANDOFF.md` 记录过的问题。
+
+**通过条件**：键盘可完成阶段 2 的整条路；390 像素宽度可用；深浅色与现有皮肤对比度检查通过；减弱动态效果时仍可用。
+
+### 阶段 4：Bot 模式
+
+**32–50 人日**。身份、会话和主页 10–16，worker 与 Mission 8–12，自动化和群聊 6–10，旧数据导入与校验 8–12。4.8 全部后移，不计入工作量与通过条件。
+
+| PR | 内容 |
+| --- | --- |
+| 4.1 | Bot 迁入 `core/`：身份、主目录、`SOUL.md`、记忆、技能、默认 Agent 实例 |
+| 4.2 | 主会话与其他会话改用 Thread |
+| 4.3 | 事项与 Bot 主页：等你、进行中、计划、完成 |
+| 4.4 | Bot 派 worker：新 worktree、独立会话、完成后唤醒一次 |
+| 4.5 | 派发规则并入 Mission，停用 Assignment |
+| 4.6 | 迁移定时和应用内自动化。保留既有触发行为，网页钩子与平台事件接入整合随 4.8 排期 |
+| 4.7 | 群聊迁移 |
+| 4.8 | **整项后移，暂不排期**。外部渠道统一接入、QQ 扩展、网页钩子、新的配对和渠道权限界面都不属于阶段 4 |
+| 4.9 | 旧数据导入，见第 8 节 |
+
+Hermes 不再单列一页，改为一个预置 Bot。
+
+保留现有 QQ 功能和阶段 0 的发送者保护。未来接入外部渠道时，外部文字按不可信资料处理，分别检查谁能联系 Bot、Bot 可操作哪些资源，默认要求批准。
+
+**通过条件**：
+
+1. 从应用内 Bot 会话发起“修这个问题”，Bot 派 worker 在独立 worktree 改完并提 PR，结果和 PR 链接回到原会话。该路径不依赖 QQ 或任何其他外部渠道。
+2. Bot 有疑问时，“需要我”里出现一条，在任一端回答后都会消失。
+3. 导入前后的 Bot 数、会话数、消息数、记忆文件逐一相符。
+
+### 阶段 5：远程与移动
+
+**20–33 人日**。SSH 和自有主机桌面 8–12，远程访问收敛 4–7，安卓、灵动岛与跨网真机验收 8–14。
+
+| PR | 内容 |
+| --- | --- |
+| 5.1 | SSH 主机可作为工作区的运行位置，worktree 与终端都在远端 |
+| 5.2 | 自有云电脑并入 Environment，桌面画面成为一个标签 |
+| 5.3 | 远程访问只留一条主路径，从 relay、companion、connector 中评估后选定 |
+| 5.4 | 安卓：需要我、会话、审批、差异只读 |
+| 5.5 | 灵动岛改读 `attention` |
+
+**通过条件**：在 SSH 主机上重跑阶段 2 的验收；笔记本合盖后远端 Agent 继续；Issue #24 的真机项目完成取证。
+
+### 阶段 6：拆除与收尾
+
+**30–48 人日**。插件化和启用状态迁移 8–12，已确认的删除与旧服务逐项退出 12–20，入口接管、目录迁移、升级回退与发版 10–16。
+
+| PR | 内容 |
+| --- | --- |
+| 6.1 | 音乐、健康、家居、Live2D 转插件。新装默认关闭，迁移既有用户的启用状态 |
+| 6.2 | 执行第 6 节确认的付费能力和专用直连驱动删除，保留自定义渠道。待确认项不动 |
+| 6.3 | `core` 对调到前面，接管更新、数据目录切换与崩溃恢复 |
+| 6.4 | 已迁移能力通过行为和回退验证后再移除 `server/` 的对应剩余部分 |
+| 6.5 | 目录改为 `apps/server`、`apps/web`、`apps/desktop`、`packages/*`，纯移动，单独提交 |
+| 6.6 | 在 0.2.1 提前发版的基础上回归安装包、自动更新、迁移与回退，走 `release.yml` 的常规发行流程 |
+
+目录改名放在最后。打包配置、类型配置和脚本都写死了现有路径，提前移动只会制造冲突。
+
+**通过条件**：仓库中没有对 `server/` 的引用；从 0.2.0 升级后数据完整；安装包不大于阶段 0 的记录值。
+
+### 依赖关系
+
+```
+0 → 1 → 2 ─┬→ 3 ─┐
+           └→ 4 ─┴→ 5 → 6
+```
+
+阶段 3 与 4 可以并行：前者主要改 `src/`，后者主要改 `core/`。交汇点是 4.3 的 Bot 主页，等 3.1 完成后再做。
+
+## 8. 数据迁移与回退
+
+1. 新数据写入新的 `eac.db`，**旧文件只读、不改、不删**。
+2. 导入前先出报告：将导入多少 Bot、会话、消息、自动化，哪些无法对应。
+3. 导入可重复执行，按旧编号去重。
+4. 记忆与 `SOUL.md` 复制到新位置，逐文件校验摘要。
+5. 自动化导入后默认暂停，防止新旧两边各跑一次。
+6. 保留音乐、健康、家居和 Live2D 的启用状态。用同一份合成数据重复导入两次，确认不会重置开关或扩大权限。
+7. 回退时关闭新外壳并继续用旧数据目录。切换后新增的内容不会写回旧库，切换前要明确说明。
+
+迁移只在合成数据和用户主动提供的副本上验证，绝不动正在使用的数据目录。
+
+## 9. 工程规则
+
+- 验证遵循 [`docs/verification/README.md`](../verification/README.md)，一律用隔离实例。
+- 适配器测试使用真实 Agent 录制的记录回放，不手写猜测的协议内容。
+- 迁移一个功能的完成标准是：新实现上线、旧代码与旧测试在同一轮删除。只加不删不算完成。
+- 缺少的能力如实显示“不支持”，不模拟。
+- 移植参考项目的代码时，在 `NOTICE` 与 `third_party/` 写明来源和版本。
+- 引入新界面组件前，先核实组件名和参数并征得你同意。仓库目前没有 `components.json`，是否初始化 shadcn 在 3.1 之前单独问你。
+
+## 10. 风险
+
+| 风险 | 应对 |
+| --- | --- |
+| 新旧并存拖得太久，重复系统变成三套 | 阶段 0 的上限只减不增；每个迁移 PR 必须带删除 |
+| 旧测试有 34 万行，难以判断哪些仍有价值 | 随功能走：迁移时只带走描述行为的用例，其余与旧代码一起删 |
+| 范围过大，ADE 迟迟不可用 | 阶段 2 是硬门槛，未通过不得开始阶段 4 |
+| 结构化对话的工作量远超预期（T3 的 Claude 适配器有 1.8 万行） | 第一版只做第 12 节列出的契约场景，其余能力如实显示“不支持” |
+| Claude 与 Codex 的协议变动 | 适配器内部消化，录制回放及时更新，记录已验证的版本 |
+| worktree 误删造成丢失 | 默认拒绝删除有改动的工作区，分支保留 |
+| 外部消息诱导 Bot 执行操作 | 标为资料、限制可找它的人、默认需要批准 |
+| Windows 上路径、长文件名、文件占用 | 阶段 2 的验收同时在 Windows 上执行 |
+
+## 11. 决定与待确认项
+
+先按决定列执行。标有“待确认”的细节继续保持现状，相关删除或迁移在得到确认后再开始。
+
+| 编号 | 问题 | 原默认方案 | 最晚决定 | 决定 |
+| --- | --- | --- | --- | --- |
+| D1 | 演进位置 | `core/` 逐步接管 | 阶段 0 | **已定**。在 EACbot 内演进，借鉴 T3 Code、Orca 的结构和小模块，保留许可与归属，不 fork |
+| D2 | 云与计费 | 删除付费能力 | 阶段 6 | **已定**。团队云、hosted、计费、`cloudflare/` 控制面等收费相关全部删除。Boat、lent、fleet **待确认**，先不动 |
+| D3 | 音乐、健康、家居、Live2D | 转插件 | 阶段 3 | **已定**。新装默认关闭，升级保留原有启用状态 |
+| D4 | 灵动岛 | 冻结 | 阶段 1 | **已定**。冻结到阶段 5，届时统一读取 `attention` |
+| D5 | 直连模型 | 借助 OpenCode 或 Pi | 阶段 2 | **已定**。删除各家专用直连 API 驱动，留一个自定义渠道。填写地址、Key、模型并兼容 OpenAI 格式的解释**待确认** |
+| D6 | 外部渠道 | QQ 与网页钩子先行 | 阶段 4 | **已定**。4.8 整项后移，阶段 4 从应用内发起。保留现有 QQ，单独完成登记保护与成员管理 |
+
+## 12. 参考位置（按 PR 编号）
+
+链接固定在 T3 Code `ffbbc5d` 和 Orca `1eabe2f`（2026-12-16），带行号的直接跳到要看的那一段。上游以后改名或移动文件，不影响这里。EACbot 的落点以 `origin/main@7410e14` 为准。
+
+**两家代码的用法不同。** T3 Code 的服务端和连接层用 Effect 写成，EACbot 不引入 Effect，所以只学结构，不搬代码。Orca 的小型纯函数是普通 TypeScript，可以移植，搬的时候按第 9 节写明来源。下表标了“可移植”的就是这一类。
+
+### 先读这十个
+
+想先判断方向对不对，看这十个就够：
+
+1. [`EventSink.ts`][t-sink]（T3）：事件和副作用怎样写进同一个事务。
+2. [`EffectOutbox.ts`][t-outbox]（T3）：哪些副作用重启后能重放，哪些不能。
+3. [`ProviderAdapter.ts`][t-adapter]（T3）：Agent 适配器接口，工作目录属于运行策略。
+4. [`adapterContract.ts`][t-contract]（T3）：每个适配器都要通过的同一组场景。
+5. [`ThreadStream.ts`][t-resume]（T3）：断线后补发还是重发快照，判定只有十几行。
+6. [`worktree-include-file.ts`][o-include]（Orca）：`.worktreeinclude` 的完整规则，120 行。
+7. [`worktree-removal-safety.ts`][o-rmsafe]（Orca）：哪些目录绝不能删。
+8. [`workspace-layout-model.ts`][o-layout]（Orca）：标签、分组、分屏的数据结构。
+9. [`bot-items.ts`][o-items]（Orca）：Bot 事项的状态定义。
+10. [`worker-report-settlement.ts`][o-settle]（Orca）：worker 报告怎样只结算一次。
+
+### 阶段 0
+
+| PR | 先看 | 借什么 | EACbot 落点 |
+| --- | --- | --- | --- |
+| 0.2 | T3 [`oxlint-plugin-t3code`][t-lint] | 团队规矩写成自动检查，不靠评审时记得 | 新建边界测试，挂进 `scripts/pre-push-check.mjs`；先消掉 `core/herdr/images.ts:1` 对 `server/message-file.ts` 的引用 |
+| 0.3 | EACbot 自己的 `scripts/testing/file-size-ratchet.test.ts` 与 `index-route-ratchet.test.ts` | 只减不增的做法已经有了 | 加一条 `server/` 总行数；把 `core/`、`packages/` 加进统计范围 |
+
+0.1 和 0.4 是仓库内部整理，没有外部参考。
+
+### 阶段 1
+
+| PR | 先看 | 借什么 | EACbot 落点 |
+| --- | --- | --- | --- |
+| 1.1 | T3 [`contracts/orchestrationV2.ts`][t-contracts] | 命令、事件、投影只在一个包里定义，两端都从这里引入 | `packages/agent-protocol/*`；`ModelRef` 现有两份（`agents.ts:66`、`core/agents/contracts.ts:81`），合成一份 |
+| 1.2 | 无直接对应 | — | `electron/core-service.mjs:4`、`electron/main.mjs:2528`、`server/routes/upgrades.ts:36`（WebSocket 转发从这里接） |
+| 1.3 | T3 [登录设计][t-auth] | 配对只能授予不超过自己的权限；长连接用短时票据，长期令牌不进网址 | `server/request-auth.ts:591`、`core/identity/service.ts`、`src/next/pages/PairingGate.tsx`、`electron/preload.cjs:192` |
+| 1.4 | T3 [`supervisor.ts`][t-supervisor]、[`registry.ts`][t-registry]、[`wakeups.ts`][t-wakeups] | 重连只有一个负责人；网络恢复、切回前台、凭据变化都作为“唤醒原因”交给它 | `src/next/foundation/{live,http,api,use-live-events,mission-store}.ts` |
+| 1.5 | T3 [`ThreadStream.ts`][t-resume]、[`ThreadLiveEventCoalescer.ts`][t-coalesce] | 落后不超过 128 条且不超过 1 MiB 就补发，否则发一份当前快照；连续更新先合并再发 | `core/events/hub.ts:91`、`core/http/sse.ts:16`、`core/http/events-route.ts:20` |
+
+1.5 不是从零做：`core` 已支持 `Last-Event-ID` 续传和“游标过旧”通知，缺的是让事件带上内容。
+
+### 阶段 2
+
+| PR | 先看 | 借什么 | EACbot 落点 |
+| --- | --- | --- | --- |
+| 2.1 | T3 [`EventSink.ts`][t-sink]、[`EffectOutbox.ts`][t-outbox]、[`EffectWorker.ts`][t-worker]、[发件箱表结构][t-tables] | 事件与待执行的副作用同一事务落库，提交后由 worker 领取 | `core/missions/schema.ts`、`core/missions/command-service.ts:17`、`core/missions/store.ts:46` |
+| 2.2 | T3 [`ProviderAdapter.ts`][t-adapter]、[`instanceIdentity.ts`][t-instance] | 工作目录和权限一起放进运行策略；按实例编号找适配器 | `packages/agent-protocol/adapter.ts:7`、`core/missions/bridge.ts:73,200`、`core/bootstrap/production.ts:208-222` |
+| 2.3 | 见下方单列 | | 新建 `core/workspaces/` |
+| 2.4 | T3 [`adapterContract.ts`][t-contract]、[`replayTranscript.ts`][t-replay]、[`CodexAdapter.ts`][t-codex]、[`ClaudeAdapter.ts`][t-claude]、[`ProviderRuntimeRecoveryService.ts`][t-recover] | 同一组场景测所有适配器；录制真实会话再回放；重启后先对账再接新任务 | `core/agents/adapters/{claude,codex}/`；行为对照 `server/drivers/{claude,codex}.ts`；解除 `core/herdr/sessions.ts:79,87,167` 的 Codex 限定 |
+| 2.5 | Orca [`workspace-layout-model.ts`][o-layout]；T3 [`terminal/Manager.ts`][t-term] | 对话和终端是同一个标签的两种视图（`viewMode`） | `core/terminal/service.ts:294`、`src/next/workbench/{HerdrConversation,TerminalSurface}.tsx` |
+| 2.6 | T3 [`CheckpointService.ts`][t-ckpt]、[`CheckpointCaptureService.ts`][t-ckcap]、[`CheckpointRollbackService.ts`][t-ckroll] | 快照由发件箱执行，不拖住回合结束 | `server/checkpoints.ts:464,515` 迁入 `core/`，键从 `botId` 改为工作区；旧调用点 `server/index.ts:5638,8496` |
+| 2.7 | T3 [`CheckpointDiffQuery.ts`][t-diffq]、[`ReviewService.ts`][t-review]、[`DiffPanel.tsx`][t-diffui] | “单个回合的差异”和“整条分支的差异”是两个独立查询 | 新建 `core/review/`；高亮用已有的 `shiki` |
+| 2.8 | T3 [`GitWorkflowService.ts`][t-git]、[`GitActionsControl.logic.ts`][t-gitui]；Orca [`hosted-review-creation.ts`][o-pr] | 先算出能不能建 PR、为什么不能，再决定按钮显示什么 | 新建 `core/source-control/` |
+
+**2.1 要点。** T3 把副作用分成两类。捕获快照、清理、生成标题，重启后可以重放；开始回合、插话、打断、回复审批绑定在当时的进程上，不能盲目重放。EACbot 照这个分法建表，就能满足阶段 2 的“强杀后不重复执行”。
+
+**2.2 比看上去小。** Claude、Codex、ACP 的会话层早已接受 `cwd`（`core/agents/contracts.ts:64`），缺的只是外层启动请求把它传进来。
+
+**2.3 worktree 的参考：**
+
+| 环节 | 参考 | 规则 |
+| --- | --- | --- |
+| 选基准分支 | Orca [`worktree-create-base.ts`][o-base]（可移植） | 用户指定优先，其次项目设置，最后仓库默认；查询失败要报错，不能猜 |
+| 起名 | Orca [`worktree-create-candidates.ts`][o-names]（可移植） | 重名时加序号 |
+| 复制被忽略的文件 | Orca [`worktree-include-file.ts`][o-include]、[复制上限][o-budget]（可移植） | 只认字面路径，只复制确实被 git 忽略的文件；默认上限 2 GiB、5 万个文件 |
+| 进度 | T3 [`worktreeSetup.ts`][t-setup]、[`ThreadLaunchService.ts`][t-launch] | 分步显示：检查、拉取、检出、子模块、初始化、启动 Agent |
+| 初始化命令 | Orca [`created-worktree-setup-trust.ts`][o-trust] | 命令来自仓库，等于运行陌生代码；按内容摘要批准，内容变了重新问 |
+| 删除 | Orca [路径保护][o-rmsafe]、[未提交检查][o-rmclean]、[会丢失的文件][o-rmrisk]；T3 [`worktreeRemoval.ts`][t-rmtree] | 不删主检出、仓库上级和用户主目录；列出主检出里没有相同副本的被忽略文件，例如改过的 `.env`；不跟随目录链接 |
+
+**2.4 是全计划最难估的一项。** T3 的 Claude 适配器有 18,373 行，Codex 适配器有 11,302 行；EACbot `core` 里对应的会话文件只有 275 行和 328 行。第一版不追求功能对齐，以 `adapterContract.ts` 的场景为验收范围：单回合、多回合、打断、审批往返、回合失败、额度用尽、进程中途退出、握手卡住。
+
+### 阶段 3
+
+| PR | 先看 | 借什么 | EACbot 落点 |
+| --- | --- | --- | --- |
+| 3.1 | Orca [`SidebarBotsSplit.tsx`][o-split]、[`AgentStateDot.tsx`][o-dot]、[`needs-you-fold.ts`][o-fold]（可移植）；T3 [`Sidebar.logic.ts`][t-sidebar] | 受阻、等待、待批准共用“需要你”图标，红色只留给失败；没有证据时显示“无法确认”，不显示完成 | `src/components/Sidebar.tsx`、`SidebarAttentionPanel.tsx`、`src/next/workbench/status.ts` |
+| 3.2 | Orca [布局模型][o-layout]、[`applyLayoutCommand`][o-layoutcmd]、[布局规则检查][o-layoutrule] | 所有布局改动走同一个命令函数，规则单独可测 | `src/next/workbench/pane-tree.ts:16`（现在一格只能放终端）、`layout-storage.ts:11`（现在全局只存一份） |
+| 3.3 | T3 [`ThreadDetailsPanel.tsx`][t-details] | 一栏看完变更、PR、检查和子任务 | `src/components/InspectorPanel.tsx` |
+| 3.4 | Orca [`DiffCommentPopover.tsx`][o-note]、[批注格式][o-notefmt]（可移植）、[发送菜单][o-notesend]；T3 [`reviewCommentContext.ts`][t-rctx] | 批注转成固定文本：文件、行号、内容，任何 Agent 都能读 | 2.7 的差异面板；经现有 `steer` 接口发回会话 |
+| 3.5 | T3 [`shortcuts/dispatcher.ts`][t-keys]、[`CommandPalette.logic.ts`][t-palette] | 按键先映射成命令，再由当前界面处理 | `src/components/CommandPalette.tsx`、`src/lib/keyboard-shortcuts.ts` |
+| 3.6 | T3 [`state/shell.ts`][t-shell]、[`state/threads.ts`][t-threads] | 侧栏列表一条轻量流，打开的会话各自一条详细流 | `src/state/store.tsx` |
+| 3.7 | 无，纯删除 | — | `src/state/store.tsx:567,592`、`SidebarCommandPages.tsx`、`src/next/pages/CommandPageView.tsx` |
+
+### 阶段 4
+
+| PR | 先看 | 借什么 | EACbot 落点 |
+| --- | --- | --- | --- |
+| 4.1 | Orca [`bot-home.ts`][o-home]、[`bot-preamble.ts`][o-preamble]、[`bot-session-instructions.ts`][o-instr] | 系统文件随时可重写；`SOUL.md` 和 `MEMORY.md` 属于用户，只在缺失时创建 | `server/workspace.ts`、`server/bot-folder.ts`、`server/memory-store.ts` 迁入 `core/bots/` |
+| 4.2 | Orca [`bot-chat-session.ts`][o-chat] | Bot 会话就是普通会话加一段身份说明 | `server/store.ts`、`server/message-db.ts` |
+| 4.3 | Orca [`bot-items.ts`][o-items]、[分组][o-itemgrp]、[表结构][o-itemsql]、[worker 关联][o-itemlink] | “等外部”和“等你”是两种状态；一条事项可关联派发、PR、网址、文件 | 新建 `core/bots/items`；前端 Bot 主页 |
+| 4.4 | Orca [`worker-report-settlement.ts`][o-settle]、[`bot-background-completion-wakeup.ts`][o-wake]、[编排技能][o-skill] | 报告在一个事务里结算，重复报告只返回“已处理”；各 Agent 能否被后台完成唤醒要逐个验证 | `core/orchestration/schemas.ts:86` 的 `create_mission` 加工作区参数、`tool-service.ts`、`mcp.ts` |
+| 4.5 | EACbot `docs/runtime-contract.md`、`server/runtime/invariants.ts`；Orca [需要处理的判定][o-attention] | 规则用自己的；“是否需要你”由事实算出，不由 Agent 自报 | `core/missions/reduce.ts:69` |
+| 4.6 | Orca [`automation-definition.ts`][o-auto]、[重启后补跑][o-catchup]、T3 [`ScheduledTaskService.ts`][t-sched] | 错过的定时任务在宽限期内只补一次，超时就记为错过 | `server/routines.ts`、`server/routine-recovery.ts` |
+| 4.7 | Orca [`bot-group-mention-handoffs.ts`][o-mention] | 代码块和引用里的 `@` 不算点名 | `server/host/room-sessions.ts:122` |
+| 4.8（后移） | Orca [`local-connector-admission.ts`][o-admit]、[`bot-access-reach.ts`][o-reach]、[`lark-router.ts`][o-router]、[`telegram-claim-codes.ts`][o-claim]、T3 [签名校验][t-hooksig]、[去重][t-hookdup] | 以后再评估外部消息的发送者、权限、配对与防重复递送 | `plugins/eac/qq/map.mjs`、`server/plugins/platform-accounts.ts`、`server/host/platform-inbound.ts`、`server/webhook-ingress.ts` |
+| 4.9 | Orca [`bot-import-sources.ts`][o-import] | 先扫描并列出能导入什么，再让用户选 | `server/package-import.ts`、`server/runtime/import-legacy.ts` |
+
+**4.8 暂不实施。** 现有 QQ 桥继续按会话放行。独立的安全修复 [#44](https://github.com/Ebony-Vinyl/EACbot/pull/44) 让宿主再按账户检查登记。隔离用例见 `server/qq-inbound.e2e.test.ts`。成员管理补项见阶段 0，两者都不代表统一渠道接入已完成。
+
+### 阶段 5
+
+| PR | 先看 | 借什么 | EACbot 落点 |
+| --- | --- | --- | --- |
+| 5.1 | T3 [`ssh/tunnel.ts`][t-ssh]、[远程设计][t-remote]；Orca [`ssh-reconnect-ladder.ts`][o-ladder] | 连接方式只是路线，机器身份不随地址变；发凭据前先确认对方就是那台机器 | `core/environments/{connect,ssh,hostkey,store}.ts` |
+| 5.2 | T3 [`ServerEnvironment.ts`][t-env] | 每台机器一个持久编号 | `server/remote-hosts/*`、`docs/owned-cloud-computers.md` |
+| 5.3 | T3 [远程设计][t-remote] | 直连、Tailscale、SSH 走同一套协议，不为某条线路另做一套接口 | `relay/`、`companion/`、`connector/` |
+| 5.4 | T3 [手机批注][t-mreview]；Orca [手机事项页][o-mitems] | 只参考交互；两者是 React Native，代码不能用于 Kotlin | `apps/android/core/…/{CoreApi,LiveEvents,MissionCommands}.kt`、`apps/android/app/…/ui/` |
+| 5.5 | 无直接对应 | — | `src/lib/daozai/{mission,herdr,bot}-adapter.ts` 合成一个 |
+
+### 阶段 6
+
+| PR | 先看 | 借什么 | EACbot 落点 |
+| --- | --- | --- | --- |
+| 6.1 | EACbot `docs/plugins/`、`packages/plugin-sdk` | 用现有插件机制 | 音乐、健康、家居、Live2D 各自的目录 |
+| 6.3、6.6 | T3 [更新设计][t-update] | 升级前先给数据库拍快照；新版本试运行通过才算数，失败自动退回 | `electron/main.mjs:1109,1620-1638` |
+
+6.2、6.4、6.5 是删除和移动，没有外部参考。
+
+### 设计文档
+
+- T3 Code：[架构][t-arch]、[术语][t-gloss]、[Agent 接入][t-prov]、[连接运行时][t-conn]、[测试取舍][t-testing]、[商标政策][t-tm]
+- Orca：[Bot][o-docbots]、[Bot 安全][o-docsec]、[接入渠道][o-docconn]、[worktree][o-docwt]、[编排][o-docorch]
+- EACbot：`core/ARCHITECTURE.md`、`docs/runtime-contract.md`、`docs/HANDOFF.md`、`docs/memory.md`
+
+[t-lint]: https://github.com/pingdotgg/t3code/blob/ffbbc5dfdd13054f3c5f4b0fd336693324b56d64/oxlint-plugin-t3code/index.ts#L44
+[t-contracts]: https://github.com/pingdotgg/t3code/blob/ffbbc5dfdd13054f3c5f4b0fd336693324b56d64/packages/contracts/src/orchestrationV2.ts
+[t-auth]: https://github.com/pingdotgg/t3code/blob/ffbbc5dfdd13054f3c5f4b0fd336693324b56d64/docs/internals/04_environment-auth.md
+[t-remote]: https://github.com/pingdotgg/t3code/blob/ffbbc5dfdd13054f3c5f4b0fd336693324b56d64/docs/internals/05_remote.md
+[t-update]: https://github.com/pingdotgg/t3code/blob/ffbbc5dfdd13054f3c5f4b0fd336693324b56d64/docs/internals/07_server-updates.md
+[t-testing]: https://github.com/pingdotgg/t3code/blob/ffbbc5dfdd13054f3c5f4b0fd336693324b56d64/docs/internals/15_testing.md
+[t-arch]: https://github.com/pingdotgg/t3code/blob/ffbbc5dfdd13054f3c5f4b0fd336693324b56d64/docs/internals/01_architecture.md
+[t-gloss]: https://github.com/pingdotgg/t3code/blob/ffbbc5dfdd13054f3c5f4b0fd336693324b56d64/docs/internals/00_glossary.md
+[t-prov]: https://github.com/pingdotgg/t3code/blob/ffbbc5dfdd13054f3c5f4b0fd336693324b56d64/docs/internals/03_providers.md
+[t-conn]: https://github.com/pingdotgg/t3code/blob/ffbbc5dfdd13054f3c5f4b0fd336693324b56d64/docs/internals/09_connection-runtime.md
+[t-tm]: https://github.com/pingdotgg/t3code/blob/ffbbc5dfdd13054f3c5f4b0fd336693324b56d64/TRADEMARK.md
+[t-supervisor]: https://github.com/pingdotgg/t3code/blob/ffbbc5dfdd13054f3c5f4b0fd336693324b56d64/packages/client-runtime/src/connection/supervisor.ts#L355
+[t-registry]: https://github.com/pingdotgg/t3code/blob/ffbbc5dfdd13054f3c5f4b0fd336693324b56d64/packages/client-runtime/src/connection/registry.ts#L107
+[t-wakeups]: https://github.com/pingdotgg/t3code/blob/ffbbc5dfdd13054f3c5f4b0fd336693324b56d64/packages/client-runtime/src/connection/wakeups.ts#L5
+[t-resume]: https://github.com/pingdotgg/t3code/blob/ffbbc5dfdd13054f3c5f4b0fd336693324b56d64/apps/server/src/orchestration-v2/ThreadStream.ts#L126
+[t-coalesce]: https://github.com/pingdotgg/t3code/blob/ffbbc5dfdd13054f3c5f4b0fd336693324b56d64/apps/server/src/orchestration-v2/ThreadLiveEventCoalescer.ts#L52
+[t-sink]: https://github.com/pingdotgg/t3code/blob/ffbbc5dfdd13054f3c5f4b0fd336693324b56d64/apps/server/src/orchestration-v2/EventSink.ts#L135
+[t-outbox]: https://github.com/pingdotgg/t3code/blob/ffbbc5dfdd13054f3c5f4b0fd336693324b56d64/apps/server/src/orchestration-v2/EffectOutbox.ts#L150
+[t-worker]: https://github.com/pingdotgg/t3code/blob/ffbbc5dfdd13054f3c5f4b0fd336693324b56d64/apps/server/src/orchestration-v2/EffectWorker.ts#L818
+[t-tables]: https://github.com/pingdotgg/t3code/blob/ffbbc5dfdd13054f3c5f4b0fd336693324b56d64/apps/server/src/persistence/Migrations/OrchestrationV2/Foundation.ts#L102
+[t-adapter]: https://github.com/pingdotgg/t3code/blob/ffbbc5dfdd13054f3c5f4b0fd336693324b56d64/packages/provider-core/src/server/ProviderAdapter.ts#L65
+[t-instance]: https://github.com/pingdotgg/t3code/blob/ffbbc5dfdd13054f3c5f4b0fd336693324b56d64/packages/provider-core/src/server/instanceIdentity.ts#L6
+[t-launch]: https://github.com/pingdotgg/t3code/blob/ffbbc5dfdd13054f3c5f4b0fd336693324b56d64/apps/server/src/orchestration-v2/ThreadLaunchService.ts#L82
+[t-setup]: https://github.com/pingdotgg/t3code/blob/ffbbc5dfdd13054f3c5f4b0fd336693324b56d64/packages/contracts/src/worktreeSetup.ts#L16
+[t-rmtree]: https://github.com/pingdotgg/t3code/blob/ffbbc5dfdd13054f3c5f4b0fd336693324b56d64/apps/server/src/vcs/worktreeRemoval.ts#L100
+[t-contract]: https://github.com/pingdotgg/t3code/blob/ffbbc5dfdd13054f3c5f4b0fd336693324b56d64/packages/provider-testing/src/adapterContract.ts#L101
+[t-replay]: https://github.com/pingdotgg/t3code/blob/ffbbc5dfdd13054f3c5f4b0fd336693324b56d64/packages/provider-testing/src/replayTranscript.ts#L163
+[t-claude]: https://github.com/pingdotgg/t3code/blob/ffbbc5dfdd13054f3c5f4b0fd336693324b56d64/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts#L804
+[t-codex]: https://github.com/pingdotgg/t3code/blob/ffbbc5dfdd13054f3c5f4b0fd336693324b56d64/apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts#L1037
+[t-recover]: https://github.com/pingdotgg/t3code/blob/ffbbc5dfdd13054f3c5f4b0fd336693324b56d64/apps/server/src/orchestration-v2/ProviderRuntimeRecoveryService.ts#L80
+[t-term]: https://github.com/pingdotgg/t3code/blob/ffbbc5dfdd13054f3c5f4b0fd336693324b56d64/apps/server/src/terminal/Manager.ts#L200
+[t-ckpt]: https://github.com/pingdotgg/t3code/blob/ffbbc5dfdd13054f3c5f4b0fd336693324b56d64/apps/server/src/orchestration-v2/CheckpointService.ts#L177
+[t-ckcap]: https://github.com/pingdotgg/t3code/blob/ffbbc5dfdd13054f3c5f4b0fd336693324b56d64/apps/server/src/orchestration-v2/CheckpointCaptureService.ts#L42
+[t-ckroll]: https://github.com/pingdotgg/t3code/blob/ffbbc5dfdd13054f3c5f4b0fd336693324b56d64/apps/server/src/orchestration-v2/CheckpointRollbackService.ts#L99
+[t-diffq]: https://github.com/pingdotgg/t3code/blob/ffbbc5dfdd13054f3c5f4b0fd336693324b56d64/apps/server/src/checkpointing/CheckpointDiffQuery.ts#L62
+[t-review]: https://github.com/pingdotgg/t3code/blob/ffbbc5dfdd13054f3c5f4b0fd336693324b56d64/apps/server/src/review/ReviewService.ts#L31
+[t-diffui]: https://github.com/pingdotgg/t3code/blob/ffbbc5dfdd13054f3c5f4b0fd336693324b56d64/apps/web/src/components/DiffPanel.tsx
+[t-git]: https://github.com/pingdotgg/t3code/blob/ffbbc5dfdd13054f3c5f4b0fd336693324b56d64/apps/server/src/git/GitWorkflowService.ts#L38
+[t-gitui]: https://github.com/pingdotgg/t3code/blob/ffbbc5dfdd13054f3c5f4b0fd336693324b56d64/apps/web/src/components/GitActionsControl.logic.ts#L38
+[t-sidebar]: https://github.com/pingdotgg/t3code/blob/ffbbc5dfdd13054f3c5f4b0fd336693324b56d64/apps/web/src/components/Sidebar.logic.ts
+[t-details]: https://github.com/pingdotgg/t3code/blob/ffbbc5dfdd13054f3c5f4b0fd336693324b56d64/apps/web/src/components/chat/ThreadDetailsPanel.tsx#L104
+[t-rctx]: https://github.com/pingdotgg/t3code/blob/ffbbc5dfdd13054f3c5f4b0fd336693324b56d64/apps/web/src/reviewCommentContext.ts#L69
+[t-keys]: https://github.com/pingdotgg/t3code/blob/ffbbc5dfdd13054f3c5f4b0fd336693324b56d64/apps/web/src/shortcuts/dispatcher.ts#L13
+[t-palette]: https://github.com/pingdotgg/t3code/blob/ffbbc5dfdd13054f3c5f4b0fd336693324b56d64/apps/web/src/components/CommandPalette.logic.ts
+[t-shell]: https://github.com/pingdotgg/t3code/blob/ffbbc5dfdd13054f3c5f4b0fd336693324b56d64/packages/client-runtime/src/state/shell.ts#L58
+[t-threads]: https://github.com/pingdotgg/t3code/blob/ffbbc5dfdd13054f3c5f4b0fd336693324b56d64/packages/client-runtime/src/state/threads.ts#L293
+[t-sched]: https://github.com/pingdotgg/t3code/blob/ffbbc5dfdd13054f3c5f4b0fd336693324b56d64/apps/server/src/scheduledTasks/ScheduledTaskService.ts#L295
+[t-hooksig]: https://github.com/pingdotgg/t3code/blob/ffbbc5dfdd13054f3c5f4b0fd336693324b56d64/apps/server/src/scheduledTasks/webhookVerification.ts#L24
+[t-hookdup]: https://github.com/pingdotgg/t3code/blob/ffbbc5dfdd13054f3c5f4b0fd336693324b56d64/apps/server/src/scheduledTasks/webhookDedupe.ts#L45
+[t-ssh]: https://github.com/pingdotgg/t3code/blob/ffbbc5dfdd13054f3c5f4b0fd336693324b56d64/packages/ssh/src/tunnel.ts#L184
+[t-env]: https://github.com/pingdotgg/t3code/blob/ffbbc5dfdd13054f3c5f4b0fd336693324b56d64/apps/server/src/environment/ServerEnvironment.ts#L52
+[t-mreview]: https://github.com/pingdotgg/t3code/blob/ffbbc5dfdd13054f3c5f4b0fd336693324b56d64/apps/mobile/src/features/review/ReviewCommentComposerSheet.tsx#L46
+[o-include]: https://github.com/stablyai/orca/blob/1eabe2fb2a5f8faa90988158b63939dd085c6f55/src/main/git/worktrees/content-paths/worktree-include-file.ts#L60
+[o-budget]: https://github.com/stablyai/orca/blob/1eabe2fb2a5f8faa90988158b63939dd085c6f55/src/main/ipc/worktrees/linked-paths/worktree-include-copy-budget.ts#L11
+[o-names]: https://github.com/stablyai/orca/blob/1eabe2fb2a5f8faa90988158b63939dd085c6f55/src/main/workspaces/creation/worktree-create-candidates.ts#L5
+[o-base]: https://github.com/stablyai/orca/blob/1eabe2fb2a5f8faa90988158b63939dd085c6f55/src/main/workspaces/creation/worktree-create-base.ts#L11
+[o-trust]: https://github.com/stablyai/orca/blob/1eabe2fb2a5f8faa90988158b63939dd085c6f55/src/main/workspace-hooks/created-worktree-setup-trust.ts#L20
+[o-rmsafe]: https://github.com/stablyai/orca/blob/1eabe2fb2a5f8faa90988158b63939dd085c6f55/src/main/workspaces/removal/worktree-removal-safety.ts#L51
+[o-rmrisk]: https://github.com/stablyai/orca/blob/1eabe2fb2a5f8faa90988158b63939dd085c6f55/src/main/git/worktrees/removal/worktree-at-risk-local-files.ts#L50
+[o-rmclean]: https://github.com/stablyai/orca/blob/1eabe2fb2a5f8faa90988158b63939dd085c6f55/src/main/git/worktrees/removal/worktree-removal-preflight.ts#L31
+[o-layout]: https://github.com/stablyai/orca/blob/1eabe2fb2a5f8faa90988158b63939dd085c6f55/src/shared/workspace-layout/workspace-layout-model.ts#L97
+[o-layoutcmd]: https://github.com/stablyai/orca/blob/1eabe2fb2a5f8faa90988158b63939dd085c6f55/src/shared/workspace-layout/workspace-layout-commands.ts#L80
+[o-layoutrule]: https://github.com/stablyai/orca/blob/1eabe2fb2a5f8faa90988158b63939dd085c6f55/src/shared/workspace-layout/invariants/workspace-layout-rules.ts#L235
+[o-pr]: https://github.com/stablyai/orca/blob/1eabe2fb2a5f8faa90988158b63939dd085c6f55/src/main/source-control/hosted-review-creation.ts#L120
+[o-split]: https://github.com/stablyai/orca/blob/1eabe2fb2a5f8faa90988158b63939dd085c6f55/src/renderer/src/components/sidebar/SidebarBotsSplit.tsx#L82
+[o-dot]: https://github.com/stablyai/orca/blob/1eabe2fb2a5f8faa90988158b63939dd085c6f55/src/renderer/src/components/agent/status/AgentStateDot.tsx#L94
+[o-fold]: https://github.com/stablyai/orca/blob/1eabe2fb2a5f8faa90988158b63939dd085c6f55/src/shared/bots/needs-you-fold.ts#L17
+[o-note]: https://github.com/stablyai/orca/blob/1eabe2fb2a5f8faa90988158b63939dd085c6f55/src/renderer/src/components/diff-comments/DiffCommentPopover.tsx#L37
+[o-notefmt]: https://github.com/stablyai/orca/blob/1eabe2fb2a5f8faa90988158b63939dd085c6f55/src/shared/file-review/diff-comments-format.ts#L8
+[o-notesend]: https://github.com/stablyai/orca/blob/1eabe2fb2a5f8faa90988158b63939dd085c6f55/src/renderer/src/components/editor/review-note-delivery/ReviewNotesSendMenuContent.tsx#L62
+[o-home]: https://github.com/stablyai/orca/blob/1eabe2fb2a5f8faa90988158b63939dd085c6f55/src/main/bots/bot-home.ts#L139
+[o-instr]: https://github.com/stablyai/orca/blob/1eabe2fb2a5f8faa90988158b63939dd085c6f55/src/main/bots/bot-session-instructions.ts#L34
+[o-preamble]: https://github.com/stablyai/orca/blob/1eabe2fb2a5f8faa90988158b63939dd085c6f55/src/main/bots/bot-preamble.ts#L194
+[o-chat]: https://github.com/stablyai/orca/blob/1eabe2fb2a5f8faa90988158b63939dd085c6f55/src/main/bots/bot-chat-session.ts#L259
+[o-items]: https://github.com/stablyai/orca/blob/1eabe2fb2a5f8faa90988158b63939dd085c6f55/src/shared/bots/bot-items.ts#L8
+[o-itemsql]: https://github.com/stablyai/orca/blob/1eabe2fb2a5f8faa90988158b63939dd085c6f55/src/main/bots/bot-items-schema.ts#L30
+[o-itemgrp]: https://github.com/stablyai/orca/blob/1eabe2fb2a5f8faa90988158b63939dd085c6f55/src/shared/bots/bot-item-groups.ts#L40
+[o-itemlink]: https://github.com/stablyai/orca/blob/1eabe2fb2a5f8faa90988158b63939dd085c6f55/src/main/bots/bot-item-worker-links.ts#L31
+[o-settle]: https://github.com/stablyai/orca/blob/1eabe2fb2a5f8faa90988158b63939dd085c6f55/src/main/runtime/orchestration/db/dispatch-context/worker-report-settlement.ts#L66
+[o-wake]: https://github.com/stablyai/orca/blob/1eabe2fb2a5f8faa90988158b63939dd085c6f55/src/main/bots/bot-background-completion-wakeup.ts#L7
+[o-skill]: https://github.com/stablyai/orca/blob/1eabe2fb2a5f8faa90988158b63939dd085c6f55/skills/orchestration/SKILL.md
+[o-attention]: https://github.com/stablyai/orca/blob/1eabe2fb2a5f8faa90988158b63939dd085c6f55/src/shared/orchestration/fleet/orchestration-fleet-attention.ts#L48
+[o-auto]: https://github.com/stablyai/orca/blob/1eabe2fb2a5f8faa90988158b63939dd085c6f55/src/shared/automations/automation-definition.ts#L25
+[o-catchup]: https://github.com/stablyai/orca/blob/1eabe2fb2a5f8faa90988158b63939dd085c6f55/src/main/automations/dispatch/automation-restart-catch-up.ts#L43
+[o-mention]: https://github.com/stablyai/orca/blob/1eabe2fb2a5f8faa90988158b63939dd085c6f55/src/main/bots/bot-group-mention-handoffs.ts#L34
+[o-admit]: https://github.com/stablyai/orca/blob/1eabe2fb2a5f8faa90988158b63939dd085c6f55/src/main/external-conversations/local-connector-admission.ts#L27
+[o-reach]: https://github.com/stablyai/orca/blob/1eabe2fb2a5f8faa90988158b63939dd085c6f55/src/shared/bots/bot-access-reach.ts#L27
+[o-router]: https://github.com/stablyai/orca/blob/1eabe2fb2a5f8faa90988158b63939dd085c6f55/src/main/lark/lark-router.ts#L62
+[o-claim]: https://github.com/stablyai/orca/blob/1eabe2fb2a5f8faa90988158b63939dd085c6f55/src/main/telegram/telegram-claim-codes.ts#L12
+[o-import]: https://github.com/stablyai/orca/blob/1eabe2fb2a5f8faa90988158b63939dd085c6f55/src/main/bots/bot-import-sources.ts#L167
+[o-ladder]: https://github.com/stablyai/orca/blob/1eabe2fb2a5f8faa90988158b63939dd085c6f55/src/main/ssh/connection/reconnect/ssh-reconnect-ladder.ts#L22
+[o-mitems]: https://github.com/stablyai/orca/blob/1eabe2fb2a5f8faa90988158b63939dd085c6f55/mobile/src/bots/MobileBotItemsScreen.tsx#L34
+[o-docbots]: https://github.com/stablyai/orca/blob/1eabe2fb2a5f8faa90988158b63939dd085c6f55/docs/site/content/docs/bots/index.mdx
+[o-docsec]: https://github.com/stablyai/orca/blob/1eabe2fb2a5f8faa90988158b63939dd085c6f55/docs/site/content/docs/bots/security.mdx
+[o-docconn]: https://github.com/stablyai/orca/blob/1eabe2fb2a5f8faa90988158b63939dd085c6f55/docs/site/content/docs/bots/connectors.mdx
+[o-docwt]: https://github.com/stablyai/orca/blob/1eabe2fb2a5f8faa90988158b63939dd085c6f55/docs/site/content/docs/model/worktrees.mdx
+[o-docorch]: https://github.com/stablyai/orca/blob/1eabe2fb2a5f8faa90988158b63939dd085c6f55/docs/site/content/docs/cli/orchestration.mdx

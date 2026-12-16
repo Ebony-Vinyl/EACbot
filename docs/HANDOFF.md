@@ -1,307 +1,81 @@
-# EACbot 交接文档
+# EACbot 交接
 
-最后更新：2026-11-15
-分支：`feature/hermes-command-center`
+2026-12-16 · 阶段 0。先读[重整计划](plans/2026-12-16-ade-bot-restructure.md)和[决定表](plans/2026-12-16-ade-bot-restructure.md#11-决定与待确认项)。体量盘点基于 `7410e14`，QQ 保护开关已随 [#44](https://github.com/Ebony-Vinyl/EACbot/pull/44) 合入。动手前重新核对 `origin/main`，不要把这里的提交号当成最新版本。
 
-这份文档写给接手的人。它说明现在代码是什么状态、哪些做完、哪些没做、下一步从哪下手，以及**不要**做什么。
+## 从哪里接手
 
----
+1. 新工作从最新 `origin/main` 新建独立分支。保留 `work/stage1-acceptance` 和用户现有检出，不清理本地文件或分支。
+2. 先让本地推送检查阻止 `core/` 引用 `server/`，加入旧服务总代码行数上限，单文件检查覆盖 `core/` 和 `packages/`。记录启动、首屏与安装包体积。超限时抽取职责，保留原有上限。
+3. 补 QQ 普通成员管理，再准备 0.2.1 草稿。发布前检查的完整范围见[提前发版](plans/2026-12-16-ade-bot-restructure.md#021-提前发版)。不发布 npm，不移动或删除 tag，不做正式签名和公证，草稿转正式版另行确认。
+4. 阶段 1 先让现有服务代理 `core`，统一来源、身份、订阅和重连。阶段 2 跑通两个 Agent 在同仓库独立工作区并行改动、审批、恢复、审查与 PR。两种真实 Agent 通过后再推进新外壳和 Bot 迁移。
 
-## 一、一句话现状
+## 当前运行路径
 
-EACbot 现在是**旧前端（二改 Mausbot 那版，含看板）+ 新后端 `core/`（Hermes 指挥中心）**。旧前端是唯一的 App，五个新功能页作为视图挂在它的壳里。旧前端的原有数据层仍指向旧服务端，**新旧后端尚未合并**——这是下一阶段的主要工作。
+| 边界 | 当前事实 | 接手位置 |
+| --- | --- | --- |
+| 界面 | `index.html` 加载 `src/main.tsx`。现有应用壳通过 `activeView` 和 `CommandPageView` 承载工作台功能 | `src/App.tsx`、`src/state/store.tsx`、`src/next/pages/CommandPageView.tsx` |
+| 现有服务 | Bot、记忆、外部平台、审批、电脑等仍走原有 `/api`，旧服务约 26 万行非测试代码 | `server/index.ts`、`server/host/`、`server/routes/`、`server/plugins/` |
+| 任务服务 | `core` 已有 Mission、Agent 适配器、Herdr 会话和终端。桌面经独立子进程、随机本地端口和 IPC 取得连接，仍有自己的鉴权与 `/api/v1` | `electron/core-service.mjs`、`core/bootstrap/main.ts`、`core/http/routes.ts` |
+| 协议 | 目前使用 `packages/agent-protocol/` 与 `src/next/foundation/`。计划中的 contracts、client-runtime、统一 Thread 和发件箱尚待落地 | `core/ARCHITECTURE.md`、`core/missions/`、`core/orchestration/`、`core/terminal/stream.ts` |
 
----
+保留一个 HTML 入口。阶段 3 通过应用内开关逐步切换布局，现有皮肤、背景、语义颜色和减弱动效设置继续生效。勿为新工作台再建一套根页面。引入新组件前按 [AGENTS.md](../AGENTS.md) 及用户的组件规则核实并确认。
 
-## 二、前端：已按要求复刻回原样
+`core/` 逐步接管执行，旧服务只做维护和迁移。每迁移一个能力，都要对照旧行为验收、验证回退，再移除对应实现和失效测试。更新、数据目录切换与崩溃恢复完成交接后，阶段 6 才能清空旧服务。
 
-### 入口
+## 用户已经确定的边界
 
-| 文件 | 状态 |
-|---|---|
-| `index.html` → `src/main.tsx` → `src/App.tsx` | 旧前端唯一入口，已恢复 |
-| `rail.html` → `src/rail.tsx` | 桌面端窗口栏，保留 |
-| `src/styles.css`（3173 行，11 套皮肤） | 未改动 |
-| `vite.config.ts` | 只有 `index` 和 `rail` 两个入口 |
+- 在 EACbot 内演进。借鉴 T3 Code 和 Orca 的结构及小模块，不 fork。不同 Agent 按实例和实际能力工作，缺少能力时明确显示不支持。
+- **不销售云电脑，不做收费。** 不提供套餐、付费升级、广告、供应商推荐或营销埋点。清退团队云、托管、计费和 `cloudflare/` 等付费控制面。保留“连接我的云电脑”、SSH 和自有主机桌面。Boat、lent、fleet 分别待确认，先不动。独立许可的 `enterprise/` 保持原状。
+- **Agent 由用户自己安装和登录。** EACbot 负责启动、观察、编排与记录，不代理登录或销售 Agent。专用直连 API 驱动计划删除，只留自定义渠道。地址、Key、模型及 OpenAI 兼容格式仍是待确认提案，不擅自迁移凭据。
+- 音乐、健康、家居、Live2D 转为可选插件，新装默认关闭，迁移保留原有启用状态。扩展目录过期继续搁置。灵动岛冻结到阶段 5，再统一读取 `attention`。
+- 阶段 4 在应用内验证 Bot 派工和回报。4.8 全部后移，保留现有 QQ 行为和登记保护，不扩展外部渠道。
 
-**`workbench.html` 及其整套平行壳已删除。** 如果看到有人想再建第二个入口，先读本文第三节。
+## QQ 入站与普通成员
 
-### 五个新页面
+QQ 桥先按 `allow` 筛选会话，宿主再按账户和发言人的平台 ID 查登记。旧账户也默认只回应登记者。未登记者得到 `ignored/unregistered-sender`，不创建会话或启动模型。已登记成员仍以访客权限运行。不要用“保存主人”给普通成员授权。
 
-导航在侧栏"收件箱"下面，样式与收件箱一致，简单模式和高级模式都可见：
+开关位于「设置 → 资源与连接 → 平台 → 连接账户」。在 #44 的版本里，界面只能登记主人，普通成员通过 [identities API](../plugins/eac/qq/README.md) 登记。下一项在同一张账户卡片补平台 ID、名称、列表和删除。必须隔离验证身份、撤销、重投、跨账户隔离及主人的权限不变。
 
-| 页面 | 组件 | 说明 |
-|---|---|---|
-| Hermes 助理 | `src/next/personal/PersonalAgentPage.tsx` | 个人助理对话、任务树、任务详情 |
-| 任务 | `src/next/personal/MissionCenter.tsx` | 任务列表与筛选 |
-| 云电脑 | `src/next/settings/CloudComputerSettings.tsx` | 用户自配 SSH 电脑，增删改测 |
-| Agent | `src/next/settings/AgentSettings.tsx` | 用户自装 Agent 与模型 |
-| 终端 | `src/next/workbench/Workbench.tsx` | Herdr 式多窗格真实终端 |
+## 隔离开发与验证
 
-### 接线方式（照抄，别发明新的）
+使用 Node.js 24 或更高版本，包管理器版本见根目录 `package.json`。用独立检出和测试数据，遵循[验收总则](verification/README.md)。**禁止让验证请求落到正在使用的应用、浏览器配置或数据目录。**
 
-新页面**不是**另一个 App，是旧壳的视图。四个挂点：
-
-1. `src/state/store.tsx`
-   - `NEW_PAGES` 常量 + `NewPage` 类型（第 ~566 行）
-   - `activeView` 联合类型包含 `NewPage`
-   - `{ type: "showNewPage"; page: NewPage }` action
-   - reducer 的 `case "showNewPage"` 分支
-   - `selectionRevision` 的导航 action 列表里也加了 `showNewPage`
-
-2. `src/App.tsx`
-   - `isNewPage()` 守卫（文件末尾）
-   - `Shell` 里的三元分支：`isNewPage(state.activeView) ? <CommandPageView page={...} /> : ...`
-
-3. `src/components/SidebarCommandPages.tsx`（新文件）
-   - 五条导航行，挂在 `src/components/Sidebar.tsx` 的 `SidebarInboxRow` 之后
-
-4. `src/next/pages/CommandPageView.tsx`（新文件）
-   - 把 `activeView` 映射到具体页面组件
-   - 外面套 `PageFrame`（`bg-app`，让背景透光）
-   - 未配对时显示 `PairingGate`
-
-**为什么导航不放 `SidebarFooterNav`：** 那个组件在简单模式下 `return null`，rail 模式下只返回 Apps。放那儿的话简单模式用户根本进不去新页面。`SidebarInboxRow` 是唯一在所有密度和模式都可见的位置。
-
-### 视觉规则（违反会破坏产品身份）
-
-- 只用 `src/styles.css` 的语义 token：`bg-app` / `bg-panel` / `bg-raised` / `bg-card` / `bg-inset` / `bg-menu` / `text-ink*` / `border-hairline` / `border-edge` / `bg-accent` 等
-- **绝不写死色值**，会破坏换肤
-- 气泡用配对 token：`--color-bubble-user` + `--color-bubble-user-ink`
-- 面板用 `bg-app` / `bg-panel` / `bg-frame`，**不要在组件 CSS 里重新声明这三个颜色**——`:root[data-background-live]` 靠它们做透光
-- 动效用 `src/lib/use-spring` 的 `springTo` 或 CSS 过渡，不引入动画库，不写 rAF 积分器
-- 必须支持 `prefers-reduced-motion` / `prefers-reduced-transparency`
-
-### 不使用的库
-
-`@astryxdesign/*` 和 `@stylexjs/stylex` 已从 `package.json` 和全部源码移除。不要再引入。
-
----
-
-## 三、不要重犯的错误
-
-上一轮做过一次，已回滚，记录在这里避免重演：
-
-**错误做法**：新建 `workbench.html` + `src/next/components/{Workbench,WorkbenchTopNav,WorkbenchSideNav,WorkbenchPanel,WorkbenchSettings,...}.tsx`，一整套自己的壳，然后让 `core` 把 `workbench.html` 当根页面。结果旧前端一行没删但根本没被访问到，用户看到的是"在新前端上改了一下"。
-
-**正确做法**：旧前端就是 App。新功能是它的视图（`activeView` + `Sidebar` 行 + `App.tsx` 分支）。`core` 的 `entryFile` 必须是 `index.html`。
-
-`src/next/components/` 已不存在。如果它重新出现，说明有人又走错路了。
-
----
-
-## 四、后端：`core/`（新）
-
-### 结构
-
-```
-core/
-  bootstrap/     # 唯一装配入口：main.ts 启动，server.ts 组 HTTP 层
-  http/          # 无框架 Node HTTP、路由、SSE、WSS、静态资源
-  identity/      # 本地用户、设备配对、会话撤销、scope
-  missions/      # SQLite WAL 任务树、状态机、事件
-  agents/        # Agent 注册、能力探测、模型目录、适配器
-  environments/  # 通用 SSH 云电脑
-  terminal/      # Herdr Core (hc) 帧协议桥、PTY、attach
-  orchestration/ # Hermes 指挥用的 12 个 scoped MCP 工具
-  events/        # 事件总线
+```sh
+corepack pnpm install --frozen-lockfile
+corepack pnpm lint
+corepack pnpm typecheck
+corepack pnpm exec vitest run --config core/vitest.config.ts
+corepack pnpm exec vitest run server/qq-inbound.e2e.test.ts server/host/platform-inbound.test.ts
+git diff --check
 ```
 
-### 启动
+验证旧服务时，在单独终端前台运行以下命令。
 
-```bash
-EAC_CORE_FAKE_AGENTS=1 \
-EAC_CORE_DATA_DIR=D:/EACbot/.zcode/ui-core-data \
-EAC_CORE_PORT=8789 \
-node --experimental-strip-types core/bootstrap/main.ts
+```sh
+node --experimental-strip-types scripts/control-omb.ts launch
 ```
 
-启动后终端会打印一次性配对码，10 分钟过期。
+从输出取得本次 URL 和日志路径，新终端把下面的 PORT 替换为该端口。结束时在启动终端用 Ctrl+C 关闭该实例。
 
-### 配对
-
-```bash
-curl -X POST http://127.0.0.1:8789/api/v1/pairing/claim \
-  -H "content-type: application/json" \
-  -d '{"code":"XXXX-XXXX","label":"my-device"}'
+```sh
+corepack pnpm control:omb doctor --url http://127.0.0.1:PORT
 ```
 
-返回 `{ token, session }`。前端把 token 存进 `localStorage["eacbot.workbench.session.v1"]`。
+只测任务服务时，使用空的临时目录、假 Agent 和自动分配的回环端口。使用输出中的 URL，配对码不进日志附件或截图。
 
-### 路由（`/api/v1`）
-
-`/health`、`/pairing/claim`、`/agents`、`/agents/:kind`、`/agents/:kind/models`、
-`/missions`、`/missions/:id`、`/missions/:id/history`、`/missions/:id/tree`、
-`/missions/:id/{steer,interrupt,resume,cancel}`、`/environments`、`/environments/:id`、
-`/terminals`、`/sessions`、`/events`（SSE）、`/terminals/:id/stream`（WSS）
-
-### 测试
-
-```bash
-npx vitest run --config core/vitest.config.ts
-# 201 passed | 2 skipped
+```sh
+fixture_home="$(mktemp -d)"
+HOME="$fixture_home" EAC_CORE_DATA_DIR="$fixture_home/core" EAC_CORE_FAKE_AGENTS=1 \
+  EAC_CORE_HOST=127.0.0.1 EAC_CORE_PORT=0 node --experimental-strip-types core/bootstrap/main.ts
 ```
 
-### 静态服务
+记录实际命令、退出码、代表性状态和隔离日志路径。界面变更带截图。不要把假引擎结果写成真机结论。云电脑硬件和跨网验收按[自有云电脑清单](verification/owned-cloud-computers.md) 单独取证。
 
-`core/bootstrap/server.ts` 用 `entryFile: "index.html"`。构建产物 `dist/index.html` 存在时才启用静态服务。
+**审批测试的已知基线**（`7410e14` 和 `cbab142`）。`core/orchestration/tools.test.ts` 与 `idempotency.test.ts` 各有一个成功审批用例在模拟运行结束后才发答复。复测时检查模拟请求是否仍活跃、适配器是否确认送达，保留生产代码拒绝过期回复的约束。
 
----
+## 数据、许可与长期约束
 
-## 五、验证结果（2026-11-15）
-
-| 项 | 结果 |
-|---|---|
-| `npx tsc -b` | 通过 |
-| `npx oxlint --deny-warnings .` | 6143 文件，0 警告 0 错误 |
-| `core` 测试 | 201 通过 / 2 跳过 |
-| 前端相关测试 | 830 通过 / 45 文件 |
-| `npx vite build` | 通过，3m31s，只产出 `index.html` + `rail.html` |
-| 真浏览器 | 旧前端完整、模糊壁纸、五入口、云电脑页读到 Instabox 真机、终端弹窗给出真机 |
-
-### 已知的既有失败（与本次改动无关）
-
-`src/components/Sidebar.simple-layout.test.ts` 有 2 个失败：
-
-- `draws the same faint edge in both modes, ...` — 断言 `border-r-[0.5px] border-edge`，实际类名里没有
-- `opens the command palette instead when a side panel holds the sidebar collapsed`
-
-已验证：`git checkout src/components/Sidebar.tsx` 后照样失败，且该测试文件自首次提交 `0381ca1` 起未被修改。属于仓库既有状态，不是本次引入。
-
----
-
-## 六、本次修的两个 bug
-
-### 1. 终端页提交硬编码 `env-visual`
-
-**现象**：终端页"打开终端"下拉显示真实电脑，但提交的是占位符 `env-visual`，服务端必然拒绝。
-
-**根因**：`src/next/workbench/Workbench.tsx` 的电脑列表从 mission 的 `environment` 反推，而 fixture mission 填的是 `env-visual`。
-
-**修复**：新增 `readComputers()` 读 `GET /api/v1/environments`，`load()` 里一起取；`environments` 优先用真实列表，列表未到时才回退到 mission 反推。回归测试在 `src/next/workbench/Workbench.test.ts`。
-
-**验证**：浏览器里下拉框给出 `c39d6113-…`（Instabox 真机），页面不再出现 `env-visual`。
-
-### 2. "Move from Grok Bot" 迁移弹窗
-
-**现象**：首启动弹窗挡住界面，是旧产品入口。
-
-**修复**：`src/components/AppNotices.tsx` 里 `grokDue` 钉成 `false`。**不能整段删**——通知队列读这个值给其他卡片排序。对应的 7 个测试已删。
-
----
-
-## 七、下一步（按优先级）
-
-### 1. 旧页面数据层接 `/api/v1`（最高优先级）
-
-**现状**：旧前端用 `/api/bots`、`/api/auth/session`、`/api/team` 等（旧服务端 8799），新页面用 `/api/v1` + bearer（`core` 8789）。两套并存，靠 Vite proxy 指向其中一个。
-
-**后果**：proxy 指向 `core` 时旧聊天页显示"正在连接你的机器人"；指向旧服务端时新页面读不到数据。
-
-**要做**：按页面优先级把旧前端的 `src/state/store.tsx` 数据层接到 `/api/v1`。建议顺序：
-
-1. **聊天页**（`ChatView` + `store.tsx` 的 hydration）——旧壳主界面，也是 Hermes 对话的落点
-2. 侧栏 bot 列表 / 任务列表
-3. 设置页
-
-**注意**：`store.tsx` 是 3000+ 行的 reducer，改动前先读 `src/state/saved-state.ts` 和 `src/state/api.ts` 理解 hydration 链路。
-
-### 2. 接通 Hermes 指挥闭环
-
-`core/orchestration/` 已有 12 个 scoped MCP 工具（任务创建、分配、等待、审批、取消等），但**尚未连到运行中的 Hermes**。要做：
-
-- Personal Thread 绑定一个 Hermes gateway session
-- 把 MCP 工具注册给 Hermes
-- 子任务完成后写 durable inbox 唤醒 Hermes 一次
-- 需要模型凭证才能做真实验证
-
-### 3. Android 客户端
-
-`apps/android/` 有骨架，`docs/android.md` 有说明。需要：
-
-- `EnvironmentRef` 字段同步到新后端 `EnvironmentSummary`
-- 模拟器 + 真机验证
-
-### 4. 删除旧后端
-
-`server/` 目录（约 14000 行）在新路径验收后整体删除。**不要提前删**——旧前端的现有页面还依赖它。
-
-### 5. 清除 Boat 与商业云入口
-
-`NOTICE`、`apps/docs/`、部分 `server/` 文件里仍有残留。注意 `src/components/GrokMoveDialog.tsx` 和 `GrokBotMark.tsx` 现在是死代码（弹窗已禁用），可以连同测试一起删。
-
----
-
-## 八、约束（务必遵守）
-
-### 安全
-
-- **永远不要在用户的真实 EACbot 数据上验证改动**。用隔离 fixture：`EAC_CORE_DATA_DIR` 指向临时目录。
-- 不要删除 EACbot 以外的服务。EACbot 自己的服务可以改。
-- 秘密只放临时测试配置或服务端密钥存储，不进仓库、日志、截图、浏览器、手机。
-
-### 许可
-
-- 内置壁纸是 **CC BY-NC 4.0**，仅限非商业使用。项目本身 Apache-2.0。
-- `herdr-core (hc)` 是 Apache-2.0，保留 `third_party/herdr-core/` 的 NOTICE 和版本归属。
-- `docs/design/grokbot-ui-notes.md` 记录的是交互结构研究，来源仓库**无 LICENSE**，只能借鉴交互，不能复制代码/素材/文案。
-
-### 产品
-
-- **不销售云电脑**。没有套餐、升级、Hosted Cloud、供应商推荐、广告、埋点。只有"连接我的云电脑"。
-- Agent 是用户自己安装的软件，EACbot 只负责启动、观察、记录，不代理登录、不销售。
-- 不保留旧产品命令作为正式入口。
-
-### 代码
-
-- 注释只写代码说不出的东西：许可声明、外部强制的行为、公共契约的文档、上游 issue 链接、安全不变量。不写"下一行做什么"、不记录历史、不画横幅、不留注释掉的代码。
-- 不抑制守护正确性的 lint 规则，改代码。
-- 改动必须能在重新部署后存活：默认值放仓库，不放运行时数据目录。
-
----
-
-## 九、快速上手
-
-```bash
-# 1. 依赖
-pnpm install
-
-# 2. 旧前端（5199，proxy 到 8799）
-pnpm dev
-
-# 3. 旧服务端（8799）
-pnpm dev:server
-
-# 4. 新后端 core（8789）
-EAC_CORE_FAKE_AGENTS=1 \
-EAC_CORE_DATA_DIR=/tmp/eac-core \
-EAC_CORE_PORT=8789 \
-node --experimental-strip-types core/bootstrap/main.ts
-
-# 5. 让 Vite 代理指向 core（测新页面时）
-EAC_PORT=8789 pnpm dev
-
-# 6. 检查
-npx tsc -b
-npx oxlint --deny-warnings .
-npx vitest run --config core/vitest.config.ts
-npx vitest run src/next
-npx vite build
-```
-
----
-
-## 十、关键文件索引
-
-| 想知道… | 看 |
-|---|---|
-| 旧壳怎么路由视图 | `src/state/store.tsx` 搜 `activeView` |
-| 新页面怎么挂进旧壳 | `src/App.tsx` 搜 `isNewPage`、`src/next/pages/CommandPageView.tsx` |
-| 侧栏导航怎么加 | `src/components/SidebarCommandPages.tsx` |
-| 皮肤和背景规则 | `src/styles.css` |
-| 背景层 | `src/components/background/AppBackground.tsx` |
-| 新后端启动 | `core/bootstrap/main.ts` |
-| 新后端路由 | `core/http/routes.ts` |
-| 协议类型 | `packages/agent-protocol/` |
-| 终端帧协议 | `core/terminal/stream.ts`、`src/next/workbench/terminal-transport.ts` |
-| Hermes 指挥工具 | `core/orchestration/` |
+- 数据导入先在合成数据或用户主动提供的副本上预检。旧文件只读，新库按旧编号去重，校验消息数、记忆文件摘要和插件状态。自动化导入后默认暂停。回退到旧目录时，新库产生的内容不会自动写回。
+- 密钥只进服务端密钥存储或隔离测试配置。不得提交凭据、日志、真实用户数据或打包输出，不改动无关服务。可部署的默认配置随源码维护。
+- 保留 [LICENSE](../LICENSE)、[NOTICE](../NOTICE) 和 [herdr-core 归属](../third_party/herdr-core/LICENSE)。遵循[壁纸署名与非商业使用限制](../public/backgrounds/CREDITS.md)及[角色素材的独立许可](../public/characters/CREDITS.md)。[旧交互研究](design/grokbot-ui-notes.md)仅作参考，不复制其代码、素材或文案。移植模块要记录来源、版本和许可证。
+- 不把旧产品命令当作正式入口。按仓库约定写注释，不能靠关闭正确性检查解决报错。每项工作在 PR 中说明本地结果、未验证边界和恢复办法。
