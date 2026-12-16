@@ -126,7 +126,12 @@ export async function lockDirectory(directory: string) {
       if (!readdirSync(folder).length) { rmdirSync(folder); continue; }
       if (!regular(join(folder, "manifest.json"))) continue;
       if (++retained < 5) continue;
-      for (const name of ["manifest.json", ...names]) {
+      const sidecars = names.flatMap(name => [name + "-wal", name + "-shm"]);
+      if (sidecars.some(name => {
+        const path = join(folder, name);
+        return regular(path) && name.endsWith("-wal") && lstatSync(path).size !== 0;
+      })) continue;
+      for (const name of [...sidecars, ...names, "manifest.json"]) {
         const target = join(folder, name);
         if (regular(target)) unlinkSync(target);
       }
