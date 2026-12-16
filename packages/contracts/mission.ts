@@ -32,6 +32,7 @@ export const RESUME_MESSAGE = "上次运行在中途被中断。请先检查工�
 
 export interface Mission {
   readonly recovery?: { runId: string; normal?: boolean; blocked?: string };
+  readonly privateCheck?: boolean;
   readonly workerBotId?: string;
   readonly botId?: string;
   readonly botThread?: "main" | "other";

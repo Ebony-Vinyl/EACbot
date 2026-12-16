@@ -7,7 +7,7 @@ import type { Notification } from "./notifications";
 
 export type MissionDomainState = "loading" | "ready" | "empty" | "forbidden" | "unsupported" | "error" | "stale";
 export interface MissionStoreSnapshot {
-  attention?: readonly { id: string; reason: "approval" | "interrupted" | "input" | "dispatch"; dispatchId?: string }[];
+  attention?: readonly { id: string; reason: "approval" | "interrupted" | "input" | "dispatch" | "private"; dispatchId?: string }[];
   state: MissionDomainState;
   pendingState: MissionDomainState;
   missions: readonly Mission[];

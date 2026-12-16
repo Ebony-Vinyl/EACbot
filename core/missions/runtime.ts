@@ -120,6 +120,7 @@ export class MissionRuntime {
   }
 
   withRecovery(mission: Mission): Mission {
+    if (mission.privateCheck) return mission;
     const settled = isTerminalMissionStatus(mission.status);
     if (mission.status !== "interrupted" && (!settled || mission.parentMissionId)) return mission;
     const run = this.store.latestRun(mission.id);
@@ -421,7 +422,7 @@ export class MissionRuntime {
         {
           missionId: mission.id,
           runId: run.id,
-          prompt: botIdentity(this.db, mission.id) + mission.prompt,
+          prompt: mission.privateCheck ? mission.prompt : botIdentity(this.db, mission.id) + mission.prompt,
           ...(mission.model !== undefined ? { model: mission.model } : {}),
           environmentId: mission.environment.id,
           ...this.routing(mission),
@@ -549,13 +550,15 @@ export class MissionRuntime {
     const id = mission.workspaceId;
     const first = this.store.runsFor(mission.id)[0];
     const guest = first?.acceptedCommandId.startsWith("qq-guest:");
+    const confidential = mission.privateCheck === true;
     if (guest && mission.agent !== "claudeCode") throw Error("这个 Bot 的引擎不支持访客对话");
-    const bot = guest ? undefined : botContext(this.db, mission.id);
+    const bot = guest || confidential ? undefined : botContext(this.db, mission.id);
     const worker = !!this.db.prepare("SELECT 1 FROM worker_dispatches WHERE worker=?").get(mission.id);
     return {
       ...(mission.agentInstanceId ? { agentInstanceId: mission.agentInstanceId } : {}),
       ...(bot && this.proposalFactory && ["claudeCode","codex"].includes(mission.agent) ? {openProposals:this.proposalFactory} : {}),
       worker,
+      ...(confidential ? {privateCheck:true} : {}),
       ...(guest ? {qqGuest:true, guestKey:first.acceptedCommandId.split(":")[1]} : {}),
       ...(bot ? { policy: bot.policy } : id && id !== "default:" + mission.environment.id
         ? { policy: workspacePolicy(this.db, id, mission.environment, mission.agent) } : {}),

@@ -186,7 +186,9 @@ export class CoreAgentBridge implements ProtocolAdapter {
     const model = toCoreModel(request.model);
     if (request.qqGuest && (this.kind !== "claudeCode" || extra.resumeCursor || request.openProposals ||
         !request.guestKey || !/^[a-f0-9]{64}$/.test(request.guestKey))) throw Error("访客回合不可用");
-    const cwd = request.qqGuest ? agentDirectory(undefined,"qq:"+request.guestKey)
+    if (request.privateCheck && (this.kind !== "claudeCode" || extra.resumeCursor || request.openProposals))
+      throw Error("私人检查不能使用此引擎或续接");
+    const cwd = request.privateCheck ? agentDirectory(undefined,"private:"+request.missionId) : request.qqGuest ? agentDirectory(undefined,"qq:"+request.guestKey)
       : agentDirectory(request.policy?.cwd ?? this.options.cwd, request.missionId);
     const proposals = extra.readOnlyResume || request.worker ? undefined : await request.openProposals?.(request.missionId,request.runId);
     let session: AgentSession;
@@ -195,12 +197,13 @@ export class CoreAgentBridge implements ProtocolAdapter {
       ...(proposals ? {proposals} : {}),
       sessionId: request.runId,
       botSession: !!request.openProposals,
+      privateCheck: request.privateCheck === true,
       qqGuest: request.qqGuest === true,
       worker: request.worker === true,
       prompt: request.prompt,
       cwd,
       ...(this.options.env !== undefined ? { env: this.options.env } : {}),
-      ...(!request.qqGuest && this.options.system !== undefined ? { system: this.options.system } : {}),
+      ...(!request.privateCheck && !request.qqGuest && this.options.system !== undefined ? { system: this.options.system } : {}),
       ...(model !== undefined ? { model } : {}),
       ...extra,
     });

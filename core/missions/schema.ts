@@ -148,6 +148,9 @@ export const SCHEMA_STATEMENTS: readonly string[] = [
     id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL REFERENCES workspaces(id),
     mission_id TEXT UNIQUE REFERENCES missions(id), agent_instance_id TEXT, title TEXT NOT NULL, created_at TEXT NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS private_checks (
+    mission TEXT PRIMARY KEY REFERENCES missions(id) ON DELETE CASCADE, viewed INTEGER NOT NULL DEFAULT 0
+  )`,
   `CREATE TABLE IF NOT EXISTS bot_threads (
     mission_id TEXT PRIMARY KEY REFERENCES threads(mission_id) ON DELETE CASCADE,
     bot_id TEXT NOT NULL, kind TEXT NOT NULL CHECK(kind IN ('main','other'))

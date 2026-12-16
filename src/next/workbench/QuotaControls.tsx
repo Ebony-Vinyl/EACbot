@@ -58,7 +58,7 @@ export function QuotaControls({
     <details>
       <summary>额度恢复后续接</summary>
       <button onClick={() => refresh((v) => v + 1)}>刷新额度</button>
-      <p>仅续接原会话，沿用原权限。同一实例每个重置时间只续接一次。</p>
+      <p>仅续接原会话，沿用原权限。每个会话每次重置只续接一次，同实例至少间隔一分钟。</p>
       {error && <p role="alert">{error}</p>}
       {data?.rules.map((t) => (
         <div key={t.mission}>
