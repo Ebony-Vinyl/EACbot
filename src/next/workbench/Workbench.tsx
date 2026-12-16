@@ -28,13 +28,13 @@ import {
 
 import { initialLease } from "./control-lease.ts";
 import { EMPTY_LOG, mergeEntries, refetchFrom, replaceEntries, type LogView } from "./event-log.ts";
-import { browserStorage, loadLayout, saveLayout, type LayoutState, type StorageLike } from "./layout-storage.ts";
+import { browserStorage, type StorageLike } from "./layout-storage.ts";
 import { MissionPanel, type MissionCommandKind } from "./MissionPanel.tsx";
 import { MissionTabStrip, openTabs, pinnedMissions } from "./MissionTabs.tsx";
 import { buildTree, neighbourMission, toSummary, type MissionNode } from "./mission-tree.ts";
 import { PaneGrid, type PaneTerminalInfo } from "./PaneGrid.tsx";
 import {
-  assignTerminal,
+  revealTerminal,
   closePane,
   leaves,
   paneCount,
@@ -46,6 +46,7 @@ import { StartTerminalDialog, type StartTerminalDialogProps } from "./StartTermi
 import { startTerminal, toolForAgent, type TerminalTool } from "./start-terminal.ts";
 import { useTerminalRegistry } from "./terminal-registry.ts";
 import { WorkbenchSidebar, groupMachines } from "./WorkbenchSidebar.tsx";
+import { useWorkspaceLayout, workspaceKey } from "./workspace-layout";
 import "./workbench-shell.css";
 import "./workbench-panel.css";
 
@@ -57,7 +58,7 @@ export interface WorkbenchProps {
 export function Workbench(props: WorkbenchProps = {}) {
   const storage = props.storage;
   const store = useMemo(() => (storage === undefined ? browserStorage() : storage), [storage]);
-  const [layout, setLayout] = useState<LayoutState>(() => loadLayout(store));
+  const { layout, setLayout, views, setViews, key, change, toggle } = useWorkspaceLayout(store);
   const [missions, setMissions] = useState<readonly Mission[]>([]);
   const [terminals, setTerminals] = useState<readonly TerminalRef[]>([]);
   const [agents, setAgents] = useState<readonly AgentDescriptor[]>([]);
@@ -71,7 +72,6 @@ export function Workbench(props: WorkbenchProps = {}) {
   const [busy, setBusy] = useState<MissionCommandKind | null>(null);
   const [commandError, setCommandError] = useState<string | null>(null);
   const [picker, setPicker] = useState(false);
-  const [views, setViews] = useState<Record<string, "conversation" | "terminal" | "split">>({});
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
 
@@ -107,9 +107,6 @@ export function Workbench(props: WorkbenchProps = {}) {
     },
   });
 
-  useEffect(() => {
-    saveLayout(store, layout);
-  }, [layout, store]);
 
   const byId = useMemo(() => new Map(missions.map((mission) => [mission.id, mission])), [missions]);
   const summaries = useMemo(() => missions.map(toSummary), [missions]);
@@ -172,12 +169,14 @@ export function Workbench(props: WorkbenchProps = {}) {
   }, [activeId, history]);
 
   const openMission = useCallback((missionId: string): void => {
+    const mission = byId.get(missionId);
+    if (key && mission) change(workspaceKey(mission));
     setLayout((current) => ({
       ...current,
       openMissionIds: current.openMissionIds.includes(missionId) ? current.openMissionIds : [...current.openMissionIds, missionId],
       activeMissionId: missionId,
     }));
-  }, []);
+  }, [byId, key, change, setLayout]);
 
   const closeMission = useCallback((missionId: string): void => {
     setLayout((current) => {
@@ -187,15 +186,12 @@ export function Workbench(props: WorkbenchProps = {}) {
     });
   }, []);
 
-  const pickTerminal = useCallback((terminalId: string): void => {
+  const pickTerminal = useCallback((terminalId: string, target?: string): void => {
     setLayout((current) => {
-      const paneId = current.focusedPaneId ?? leaves(current.root)[0]?.id ?? null;
-      if (paneId === null) {
-        return { ...current, root: { kind: "leaf", id: "pane-1", terminalId }, focusedPaneId: "pane-1" };
-      }
-      return { ...current, root: assignTerminal(current.root, paneId, terminalId) };
-    });
-  }, []);
+      const next = revealTerminal(current.root, current.focusedPaneId, terminalId);
+      return { ...current, ...next, zoomedPaneId: current.zoomedPaneId ? next.focusedPaneId : null };
+    }, target);
+  }, [setLayout]);
 
   const focus = useCallback((paneId: string): void => {
     setLayout((current) => (current.focusedPaneId === paneId ? current : { ...current, focusedPaneId: paneId }));
@@ -281,15 +277,15 @@ export function Workbench(props: WorkbenchProps = {}) {
         ...(activeMission?.activeRunId !== undefined ? { runId: activeMission.activeRunId } : {}),
       });
       await load();
-      if (bound) setViews(current => ({ ...current, [bound.id]: "terminal" }));
-      pickTerminal(terminal.id);
+      if (bound) setViews(current => ({ ...current, [bound.id]: "terminal" }), key);
+      pickTerminal(terminal.id, key);
       setPicker(false);
     } catch (failure) {
       setStartError(messageOf(failure));
     } finally {
       setStarting(false);
     }
-  }, [activeMission, bound, load, pickTerminal]);
+  }, [activeMission, bound, load, pickTerminal, key, setViews]);
 
   const openAgentTerminal = useCallback((): void => {
     if (activeMission === null || toolForAgent(activeMission.agent) === null) {
@@ -333,6 +329,8 @@ export function Workbench(props: WorkbenchProps = {}) {
   return (
     <div className="wb-shell" data-testid="workbench">
       <WorkbenchSidebar
+        modern={!!key}
+        toggleLayout={toggle}
         machines={machines}
         agents={agents}
         missions={missions}
@@ -341,7 +339,15 @@ export function Workbench(props: WorkbenchProps = {}) {
         error={error}
         focusedTerminalId={focusedTerminalId}
         onToggle={() => setLayout((current) => ({ ...current, sidebarCollapsed: !current.sidebarCollapsed }))}
-        onPickTerminal={id => { showSplit(); pickTerminal(id); }}
+        onPickTerminal={id => {
+          const terminal = terminals.find(t => t.id === id);
+          const owner = terminal && byId.get(terminal.missionId);
+          if (key && owner) {
+            openMission(owner.id);
+            setViews(current => ({ ...current, [owner.id]: "split" }));
+          } else showSplit();
+          pickTerminal(id);
+        }}
         onOpenMission={openMission}
         onRetry={() => {
           setLoading(true);
@@ -354,7 +360,7 @@ export function Workbench(props: WorkbenchProps = {}) {
           open={tabs}
           activeId={layout.activeMissionId}
           needsInput={pinned}
-          onSelect={(missionId) => setLayout((current) => ({ ...current, activeMissionId: missionId }))}
+          onSelect={openMission}
           onClose={closeMission}
           onOpen={openMission}
         />

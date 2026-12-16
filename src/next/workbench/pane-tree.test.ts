@@ -5,6 +5,7 @@ import {
   MIN_RATIO,
   adjacentPane,
   assignTerminal,
+  revealTerminal,
   clampRatio,
   closePane,
   containsPane,
@@ -195,4 +196,12 @@ describe("focus movement", () => {
     expect(paneCount(two)).toBe(2);
     expect(paneCount(null)).toBe(0);
   });
+});
+
+it("focuses a terminal already visible without replacing another pane", () => {
+  const root = split("s", "vertical", leaf("a", "one"), leaf("b", "two"));
+  expect(revealTerminal(root, "a", "two")).toEqual({ root, focusedPaneId: "b" });
+  const next = revealTerminal(root, "missing", "three");
+  expect(next.focusedPaneId).toBe("a");
+  expect(leaves(next.root).map(pane => pane.terminalId)).toEqual(["three", "two"]);
 });
