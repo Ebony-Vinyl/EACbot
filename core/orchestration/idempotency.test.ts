@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type { AgentAdapter } from "../../packages/agent-protocol/adapter.ts";
 import { adapterOf, createToolFixture, toolMission, type Fixture } from "./fixture.ts";
 
 const open: Fixture[] = [];
@@ -187,26 +188,44 @@ describe("tool results agree with the event log", () => {
     expect(adapterOf(f).cancelled).toEqual([runId]);
   });
 
-  it("reports a resolved approval the log recorded with the caller as decider", async () => {
+  it("correlates the caller's delivered answer without logging its text", async () => {
     const f = fixture();
     const adapter = adapterOf(f);
-    adapter.script({ approval: { action: "push", detail: "main" } });
-    const { missionId } = await toolMission(f, { commandId: "c1" });
-    adapter.finish(f.missions.runtime.store.requireMission(missionId).activeRunId!);
+    const respondApproval = vi.fn<NonNullable<AgentAdapter["respondApproval"]>>().mockResolvedValue({ status: "delivered" });
+    Object.assign(adapter, { respondApproval });
+    const { missionId, runId } = await toolMission(f, { commandId: "c1" });
+    const requestId = "branch-request";
+    const approvalId = `${runId}:${requestId}`;
+    const question = "Which branch?";
+    adapter.emitRaw(runId, 2, "run.approval_requested", {
+      requestId, approvalId, kind: "question", action: question, detail: question,
+      questions: [{ question, options: [], freeText: true }],
+    });
+    adapter.emitRaw(runId, 3, "run.waiting_input", { requestId, approvalId, question });
+    const { runtime } = f.missions;
+    expect(runtime.store.requireMission(missionId).status).toBe("waiting_input");
     const listed = await f.tools.call("list_approvals", { missionId }, f.claims());
-    if (!listed.ok) throw new Error("list failed");
-    const approvalId = (listed.data as { approvals: { id: string }[] }).approvals[0]!.id;
+    expect(listed).toMatchObject({ ok: true, data: { approvals: [{ id: approvalId, status: "pending" }] } });
 
+    const answer = "yes, main";
+    const claims = f.claims({ ownerId: "answering-owner" });
     const answered = await f.tools.call(
       "answer_approval",
-      { commandId: "c2", missionId, expectedRevision: revisionOf(f, missionId), approvalId, decision: "answer", answer: "yes, main" },
-      f.claims(),
+      { commandId: "c2", missionId, expectedRevision: revisionOf(f, missionId), approvalId, decision: "answer", answer },
+      claims,
     );
-    expect(answered.ok).toBe(true);
-    const resolved = f.missions.runtime.log.events(missionId).find((entry) => entry.type === "approval.resolved");
-    expect(resolved?.payload.approvalId).toBe(approvalId);
-    expect(resolved?.payload.answer).toBe("yes, main");
-    if (answered.ok) expect((answered.data as { approval: { decidedBy?: string } }).approval.decidedBy).toBe("owner-1");
+    const resolved = { id: approvalId, status: "answered", decidedBy: claims.ownerId };
+    expect(answered).toMatchObject({ ok: true, data: { approval: resolved } });
+    expect(runtime.records.requireApproval(approvalId)).toMatchObject(resolved);
+    expect(respondApproval).toHaveBeenCalledExactlyOnceWith(runId, requestId, { behavior: "answer", message: answer });
+    expect(runtime.store.requireMission(missionId).status).toBe("running");
+    const events = runtime.log.events(missionId);
+    const ids = { approvalId, requestId, commandId: "c2" };
+    expect(events.filter((event) => event.type.startsWith("approval."))).toMatchObject([
+      { type: "approval.response_requested", runId, payload: { ...ids, decision: "answer" } },
+      { type: "approval.response_delivery", runId, payload: { ...ids, delivery: "delivered" } },
+    ]);
+    expect(JSON.stringify(events)).not.toContain(answer);
   });
 
   it("never reports a mission state the store disagrees with", async () => {

@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type { AgentAdapter } from "../../packages/agent-protocol/adapter.ts";
 import { capabilitiesFor } from "../missions/capabilities.ts";
 import { adapterOf, createToolFixture, toolMission, type Fixture } from "./fixture.ts";
 
@@ -271,19 +272,29 @@ describe("cancel_mission", () => {
 });
 
 describe("approvals can only answer a request that exists", () => {
+  function requestApproval(f: Fixture, runId: string) {
+    const adapter = adapterOf(f);
+    const respondApproval = vi.fn<NonNullable<AgentAdapter["respondApproval"]>>().mockResolvedValue({ status: "delivered" });
+    Object.assign(adapter, { respondApproval });
+    const requestId = "push-request";
+    const approvalId = `${runId}:${requestId}`;
+    adapter.emitRaw(runId, 2, "run.approval_requested", {
+      requestId, approvalId, kind: "approval", action: "push branch", detail: "origin/main",
+    });
+    return { requestId, approvalId, respondApproval };
+  }
+
   it("lists a pending approval and answers it", async () => {
     const f = fixture();
-    const adapter = adapterOf(f);
-    adapter.script({ approval: { action: "push branch", detail: "origin/main" } });
-    const { missionId } = await toolMission(f, { commandId: "c1" });
-    adapter.finish(runIdOf(f, missionId));
+    const { missionId, runId } = await toolMission(f, { commandId: "c1" });
+    const { approvalId, requestId, respondApproval } = requestApproval(f, runId);
 
     const listed = await f.tools.call("list_approvals", { missionId }, f.claims());
     expect(listed.ok).toBe(true);
     if (!listed.ok) return;
     const approvals = (listed.data as { approvals: { id: string; status: string }[] }).approvals;
     expect(approvals).toHaveLength(1);
-    expect(approvals[0]!.status).toBe("pending");
+    expect(approvals[0]).toMatchObject({ id: approvalId, status: "pending" });
 
     const answered = await f.tools.call(
       "answer_approval",
@@ -296,8 +307,23 @@ describe("approvals can only answer a request that exists", () => {
       },
       f.claims(),
     );
-    expect(answered.ok).toBe(true);
-    if (answered.ok) expect((answered.data as { approval: { status: string } }).approval.status).toBe("allowed");
+    expect(answered).toMatchObject({ ok: true, data: { approval: { id: approvalId, status: "allowed" } } });
+    expect(respondApproval).toHaveBeenCalledExactlyOnceWith(runId, requestId, { behavior: "allow" });
+  });
+
+  it("refuses a late approval after its run completed without delivering it", async () => {
+    const f = fixture();
+    const { missionId, runId } = await toolMission(f, { commandId: "c1" });
+    const { approvalId, respondApproval } = requestApproval(f, runId);
+    adapterOf(f).emitRaw(runId, 3, "run.completed", { outcome: "succeeded" });
+    expect(f.missions.runtime.store.requireRun(runId)).toMatchObject({ status: "completed", nativeOutcome: "succeeded" });
+    const outcome = await f.tools.call(
+      "answer_approval",
+      { commandId: "c2", missionId, expectedRevision: revisionOf(f, missionId), approvalId, decision: "allow" },
+      f.claims(),
+    );
+    expect(outcome).toMatchObject({ ok: false, error: { code: "already_settled" } });
+    expect(respondApproval).not.toHaveBeenCalled();
   });
 
   it("refuses an approval id that does not exist", async () => {
@@ -320,15 +346,10 @@ describe("approvals can only answer a request that exists", () => {
 
   it("refuses an approval that belongs to another mission", async () => {
     const f = fixture();
-    const adapter = adapterOf(f);
-    adapter.script({ approval: { action: "push", detail: "main" } });
     const first = await toolMission(f, { commandId: "c1" });
     const second = await toolMission(f, { commandId: "c2" });
-    adapter.finish(runIdOf(f, first.missionId));
-
-    const listed = await f.tools.call("list_approvals", { missionId: first.missionId }, f.claims());
-    if (!listed.ok) throw new Error("list failed");
-    const approvalId = (listed.data as { approvals: { id: string }[] }).approvals[0]!.id;
+    const { approvalId, respondApproval } = requestApproval(f, first.runId);
+    expect(f.missions.runtime.records.requireApproval(approvalId).missionId).toBe(first.missionId);
 
     const outcome = await f.tools.call(
       "answer_approval",
@@ -343,23 +364,20 @@ describe("approvals can only answer a request that exists", () => {
     );
     expect(outcome.ok).toBe(false);
     if (!outcome.ok) expect(outcome.error.code).toBe("not_found");
+    expect(respondApproval).not.toHaveBeenCalled();
   });
 
   it("refuses to answer an already resolved approval", async () => {
     const f = fixture();
-    const adapter = adapterOf(f);
-    adapter.script({ approval: { action: "push", detail: "main" } });
-    const { missionId } = await toolMission(f, { commandId: "c1" });
-    adapter.finish(runIdOf(f, missionId));
-    const listed = await f.tools.call("list_approvals", { missionId }, f.claims());
-    if (!listed.ok) throw new Error("list failed");
-    const approvalId = (listed.data as { approvals: { id: string }[] }).approvals[0]!.id;
+    const { missionId, runId } = await toolMission(f, { commandId: "c1" });
+    const { approvalId, requestId, respondApproval } = requestApproval(f, runId);
 
-    await f.tools.call(
+    const denied = await f.tools.call(
       "answer_approval",
       { commandId: "c2", missionId, expectedRevision: revisionOf(f, missionId), approvalId, decision: "deny" },
       f.claims(),
     );
+    expect(denied).toMatchObject({ ok: true, data: { approval: { status: "denied" } } });
     const again = await f.tools.call(
       "answer_approval",
       { commandId: "c3", missionId, expectedRevision: revisionOf(f, missionId), approvalId, decision: "allow" },
@@ -367,17 +385,20 @@ describe("approvals can only answer a request that exists", () => {
     );
     expect(again.ok).toBe(false);
     if (!again.ok) expect(again.error.code).toBe("already_settled");
+    expect(respondApproval).toHaveBeenCalledExactlyOnceWith(runId, requestId, { behavior: "deny" });
   });
 
   it("refuses an `answer` decision with no answer text", async () => {
     const f = fixture();
     const adapter = adapterOf(f);
-    adapter.script({ approval: { action: "choose", detail: "a or b" } });
-    const { missionId } = await toolMission(f, { commandId: "c1" });
-    adapter.finish(runIdOf(f, missionId));
-    const listed = await f.tools.call("list_approvals", { missionId }, f.claims());
-    if (!listed.ok) throw new Error("list failed");
-    const approvalId = (listed.data as { approvals: { id: string }[] }).approvals[0]!.id;
+    const { missionId, runId } = await toolMission(f, { commandId: "c1" });
+    const requestId = "choose";
+    const approvalId = `${runId}:${requestId}`;
+    adapter.emitRaw(runId, 2, "run.approval_requested", {
+      requestId, approvalId, kind: "question", action: "choose", detail: "a or b",
+      questions: [{ question: "a or b", options: [{ label: "a" }, { label: "b" }] }],
+    });
+    adapter.emitRaw(runId, 3, "run.waiting_input", { requestId, approvalId, question: "choose" });
 
     const outcome = await f.tools.call(
       "answer_approval",
@@ -386,6 +407,7 @@ describe("approvals can only answer a request that exists", () => {
     );
     expect(outcome.ok).toBe(false);
     if (!outcome.ok) expect(outcome.error.code).toBe("invalid_arguments");
+    expect(f.missions.runtime.records.requireApproval(approvalId).status).toBe("pending");
   });
 });
 
