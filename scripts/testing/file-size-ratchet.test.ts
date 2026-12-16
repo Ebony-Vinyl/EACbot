@@ -7,13 +7,12 @@
 // lines; nothing new may exceed HARD_CAP, and the files listed above the cap
 // are the ones that program takes apart. Tests, fixtures, goldens and
 // vendored code are not counted.
-import { readFileSync } from "node:fs";
-import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
+import { lineCount, serverLines, sourceFiles } from "../source-files.mjs";
 
-const ROOT = new URL("../../", import.meta.url);
 const HARD_CAP = 2000;
 const LISTED_FROM = 1000;
+const SERVER_LINES = 250090;
 
 const LINES: Record<string, number> = {
   "server/index.ts": 15764,
@@ -49,23 +48,20 @@ const LINES: Record<string, number> = {
   "shared/wire.ts": 1006,
 };
 
-function sourceFiles(): string[] {
-  const out = execFileSync("git", ["ls-files", "server", "shared", "src", "scripts", "evals", "electron", "companion"], { cwd: ROOT, encoding: "utf8" });
-  return out.split("\n").filter((file) => /\.(ts|tsx|mjs|cjs)$/.test(file))
-    .filter((file) => !file.includes(".test.") && !file.includes("/testing/") && !file.includes("goldens") && !file.startsWith("electron/vendor/"));
-}
-
-const count = (file: string) => readFileSync(new URL(file, ROOT), "utf8").split("\n").length - 1;
-
 describe("source files stay a readable size", () => {
+  const files = sourceFiles();
+  const counts = new Map<string, number>(files.map((file: string) => [file, lineCount(file)]));
+
+  it("server/ total source lines may only decrease", () => {
+    const total = serverLines(files, (file: string) => counts.get(file)!);
+    expect(total, `server/ source total: ${total} lines (limit ${SERVER_LINES})`).toBeLessThanOrEqual(SERVER_LINES);
+  });
+
   it("no listed file grows, and no new file over 1,000 lines goes unlisted", () => {
     const problems: string[] = [];
-    const seen = new Set<string>();
-    for (const file of sourceFiles()) {
-      const lines = count(file);
+    for (const [file, lines] of counts) {
       const pinned = LINES[file];
       if (pinned !== undefined) {
-        seen.add(file);
         if (lines > pinned) problems.push(`${file} grew to ${lines} lines (listed at ${pinned}): move code out, do not add here`);
       } else if (lines > LISTED_FROM) {
         problems.push(lines > HARD_CAP

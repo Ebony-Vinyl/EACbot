@@ -1,5 +1,5 @@
 import { spawnSync, execFileSync } from "node:child_process";
-import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -31,6 +31,9 @@ describe("what a push's changed files call for", () => {
     expect(guards(["scripts/release-ci.mjs"])).toEqual(["scripts/testing/file-size-ratchet.test.ts"]);
     expect(guards(["src/locales/en.json"])).toEqual(["src/locales/vocabulary.test.ts"]);
     expect(guards(["server/a.test.ts", "server/testing/fake.ts"])).toEqual([]);
+    expect(guards(["core/herdr/images.ts"])).toEqual(["scripts/testing/file-size-ratchet.test.ts"]);
+    expect(guards(["packages/plugin-testkit/index.mjs"])).toEqual(["scripts/testing/file-size-ratchet.test.ts"]);
+    expect(guards(["core/agent.test.ts", "packages/test/testing/fixture.ts"])).toEqual([]);
   });
 
   it("reads the pushed commits, and a deleted branch sends none", () => {
@@ -41,7 +44,7 @@ describe("what a push's changed files call for", () => {
   });
 });
 
-describe("the hook in a checkout without dependencies", () => {
+describe("the pre-push hook in a temporary repository", () => {
   const dirs: string[] = [];
   afterAll(async () => { for (const dir of dirs) await removeTempDir(dir); });
 
@@ -55,8 +58,33 @@ describe("the hook in a checkout without dependencies", () => {
     const hook = join(dir, "hooks", "pre-push");
     copyFileSync(fileURLToPath(new URL("./git-hooks/pre-push", import.meta.url)), hook);
     chmodSync(hook, 0o755);
-    return { dir, hook };
+    return { dir, hook, repo };
   }
+
+  it("rejects a committed core → server import even when a local edit has removed it", () => {
+    const { dir, repo } = checkout();
+    const destination = join(dir, "receiver.git");
+    repo("init", "--bare", "-q", destination);
+    repo("update-ref", "refs/remotes/origin/main", "HEAD");
+    mkdirSync(join(dir, "scripts"));
+    for (const name of ["pre-push-check.mjs", "core-boundary.mjs", "source-files.mjs"]) {
+      copyFileSync(fileURLToPath(new URL(name, import.meta.url)), join(dir, "scripts", name));
+    }
+    symlinkSync(fileURLToPath(new URL("../node_modules", import.meta.url)), join(dir, "node_modules"), "junction");
+    mkdirSync(join(dir, "core"));
+    const file = join(dir, "core", "bad.ts");
+    writeFileSync(file, 'export * from "../server/message-file.ts";\n');
+    repo("add", "core/bad.ts");
+    repo("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "test(core)：验证越界引用");
+    writeFileSync(file, "export {};\n");
+    const run = spawnSync("git", ["-c", `core.hooksPath=${join(dir, "hooks")}`, "push", destination, "HEAD:refs/heads/check"], {
+      cwd: dir, encoding: "utf8", timeout: 15_000, env: { ...process.env, EAC_SKIP_HOOKS: "" },
+    });
+    expect(run.status).toBe(1);
+    expect(run.stderr).toContain("pre-push: core boundary failed");
+    expect(run.stderr).toContain("core/bad.ts:1:15 imports ../server/message-file.ts");
+    expect(execFileSync("git", ["ls-remote", destination], { cwd: dir, encoding: "utf8" })).toBe("");
+  }, 20_000);
 
   it.skipIf(process.platform === "win32")("lets the push go and says CI will check it", () => {
     const { dir, hook } = checkout();

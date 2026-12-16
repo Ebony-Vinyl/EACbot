@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { tightenRoutes, tightenSizes } from "../tighten-ratchets.mjs";
+import { countedSource, serverLines } from "../source-files.mjs";
 
 const SIZES = `const LINES: Record<string, number> = {
   "server/index.ts": 16200,
@@ -11,6 +12,19 @@ const SIZES = `const LINES: Record<string, number> = {
 `;
 
 describe("tighten-ratchets", () => {
+  it("counts the new packages and core separately from the server total, excluding tests and fixtures", () => {
+    const files = ["server/main.ts", "server/nested/a.mjs", "server/testing/fake.ts", "server/thing.test.ts",
+      "core/a.ts", "packages/p/index.mjs", "packages/p/goldens/sample.ts", "electron/vendor/pkg.js"].filter(countedSource);
+    expect(files).toEqual(["server/main.ts", "server/nested/a.mjs", "core/a.ts", "packages/p/index.mjs"]);
+    expect(serverLines(files, () => 7)).toBe(14);
+  });
+
+  it("can tighten the server total without raising it or changing the per-file caps", () => {
+    const text = "const SERVER_LINES = 15000;\n" + SIZES;
+    expect(tightenSizes(text, () => 20000, 14800).text).toBe("const SERVER_LINES = 14800;\n" + SIZES);
+    expect(tightenSizes(text, () => 20000, 15001).text).toBe(text);
+  });
+
   it("lowers a shrunk file's number, keeps a grown one, and drops files gone or under 1,000 lines", () => {
     const counts: Record<string, number | null> = { "server/index.ts": 16150, "src/a.tsx": 1310, "src/b.ts": 900, "src/gone.ts": null };
     const { text, changes } = tightenSizes(SIZES, (file: string) => counts[file] ?? null);
