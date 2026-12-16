@@ -35,7 +35,16 @@ export function registerQuota(
  run TEXT NOT NULL,revision INTEGER NOT NULL,due INTEGER,enabled INTEGER NOT NULL,note TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS quota_windows(
  instance TEXT NOT NULL,due INTEGER NOT NULL,mission TEXT NOT NULL,run TEXT NOT NULL,command TEXT UNIQUE NOT NULL,
- PRIMARY KEY(instance,due));`);
+ PRIMARY KEY(mission,due));
+ CREATE TABLE IF NOT EXISTS quota_queue(instance TEXT PRIMARY KEY, available INTEGER NOT NULL);`);
+  if(db.prepare("SELECT 1 FROM pragma_table_info('quota_windows') WHERE name='instance' AND pk=1").get()){
+    inTransaction(db,()=>db.exec(`
+      ALTER TABLE quota_windows RENAME TO quota_windows_by_instance;
+      CREATE TABLE quota_windows(instance TEXT NOT NULL,due INTEGER NOT NULL,mission TEXT NOT NULL,
+        run TEXT NOT NULL,command TEXT UNIQUE NOT NULL,PRIMARY KEY(mission,due));
+      INSERT INTO quota_windows SELECT * FROM quota_windows_by_instance;
+    `));
+  }
   const update = db.prepare(
     "UPDATE quota_watches SET note=?,enabled=?,due=NULL WHERE mission=? AND run=?",
   );
@@ -116,14 +125,19 @@ export function registerQuota(
       return;
     }
     const claimed = inTransaction(db, () => {
+      if (db.prepare("SELECT 1 FROM quota_queue WHERE instance=? AND available>?").get(w.instance,now)){
+        db.prepare("UPDATE quota_watches SET note='等待同实例前序续接' WHERE mission=?").run(m.id);
+        return false;
+      }
       if (
         !db
           .prepare("INSERT OR IGNORE INTO quota_windows VALUES(?,?,?,?,?)")
           .run(w.instance, w.due!, m.id, run.id, id).changes
       ) {
-        stop("同一实例重置窗口已处理");
+        stop("本会话重置窗口已处理");
         return false;
       }
+      db.prepare("INSERT INTO quota_queue VALUES(?,?) ON CONFLICT(instance) DO UPDATE SET available=excluded.available").run(w.instance,now+60000);
       stop("等待主人处理");
       return true;
     });
