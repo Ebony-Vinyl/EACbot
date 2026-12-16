@@ -62,7 +62,7 @@ export function privateRules(
   function authorize(rule: Rule) {
     const bot = bots.get(rule.bot);
     if (bot.instanceId !== rule.instance) return "实例已变化，请重新确认";
-    const row = bots.db
+    const row = bots.activation(rule.bot) ?? bots.db
       .prepare("SELECT payload FROM legacy_archive WHERE kind='bot' AND id=?")
       .get(rule.bot);
     const grant = row

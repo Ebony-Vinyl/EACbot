@@ -45,6 +45,8 @@ export function registerQq(router: Router, r: MissionRuntime, bots: BotHomes) {
     const match = bots.db
       .prepare("SELECT id FROM legacy_archive WHERE kind='bot' AND old_id=?")
       .get(old);
+    if (match && !bots.activation(String(match.id)))
+      return done("此 Bot 尚未激活，请主人在 EACbot 里处理");
     const bot = bots.get(String(match?.id ?? old));
     const role = requireOneOf(body, "role", ["owner", "member"]);
     const kind = requireOneOf(body, "kind", [

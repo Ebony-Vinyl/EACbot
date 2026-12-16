@@ -63,7 +63,7 @@ function metadata(name: string, raw: unknown) {
     digest: raw === undefined ? null : sha(JSON.stringify(raw)),
   };
 }
-export function scanCopy(source: string, target: string) {
+export function scanCopy(source: string, target: string, inspectConfig?: (config: Obj) => void) {
   if (!isAbsolute(source) || lstatSync(source).isSymbolicLink())
     invalid("请选择旧数据目录的离线副本");
   const root = realpathSync(source);
@@ -165,6 +165,7 @@ export function scanCopy(source: string, target: string) {
   if (Array.isArray(accounts) && accounts.some(a => obj(a).platform === "qq" && obj(a).registeredSendersOnly === false))
     issues.push("以前允许陌生人，新版本不再允许；需要的人请登记为成员");
   const config = obj(json("config.json"));
+  inspectConfig?.(config);
   if (!pathFor(["runtime.db"]))
     issues.push("缺少 runtime.db，无法核实副本以外的在途任务");
   if (!pathFor(["messages.db"]))
@@ -257,6 +258,7 @@ export function scanCopy(source: string, target: string) {
         overlap,
         skills,
         connectorReads: archiveReads(b),
+        connectorDigest: config.composio ? sha(JSON.stringify([config.composio,archiveReads(b).digest])) : null,
         mcp,
         toolScope: b.toolScope,
         approvalMode: b.approvalMode,
