@@ -75,9 +75,15 @@ const server = await startServer({
 });
 process.stdout.write(`EACbot core listening at ${server.url}\n`);
 if (desktop) {
-  const issued = server.identity.pair({ code: server.pairing.code, label: "EACbot Desktop", loopback: true, requestedScope: "owner" });
-  process.send!({ type: "eac-core-ready", connection: { baseUrl: `${server.url}/api/v1`, token: issued.token, session: { ...issued.session, expiresAt: new Date(issued.session.expiresAt).toISOString() } } });
-  server.identity.issuePairingCode();
+  const announce = (code: string) => {
+    const issued = server.identity.pair({ code, label: "EACbot Desktop", loopback: true, requestedScope: "owner" });
+    process.send!({ type: "eac-core-ready", connection: { baseUrl: `${server.url}/api/v1`, token: issued.token, session: { ...issued.session, expiresAt: new Date(issued.session.expiresAt).toISOString() } } });
+    server.identity.issuePairingCode();
+  };
+  announce(server.pairing.code);
+  process.on("message", (message: { type?: string }) => {
+    if (message?.type === "eac-core-renew") announce(server.identity.issuePairingCode().code);
+  });
 }
 
 for (const skipped of production?.skipped ?? []) {
