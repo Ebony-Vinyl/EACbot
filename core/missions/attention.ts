@@ -18,7 +18,7 @@ export function missionAttention(runtime: MissionRuntime, all = false) {
       WHERE m.status NOT IN ('succeeded','cancelled','failed')`,
     )
     .all();
-  return bindings.flatMap((row) => {
+  const facts = bindings.flatMap((row) => {
     const id = String(row.id);
     const m = runtime.store.getMission(id);
     if (!m) return [];
@@ -33,6 +33,11 @@ export function missionAttention(runtime: MissionRuntime, all = false) {
     );
     return reason ? [{ id, bot: String(row.bot), reason, title: m.title }] : [];
   });
+  if (all) return facts;
+  const quota = db.prepare("SELECT q.mission,q.bot,m.title,q.run FROM quota_watches q JOIN missions m ON m.id=q.mission WHERE q.note='等待主人处理' AND m.status='failed'").all();
+  return [...facts,...quota.filter(q=>runtime.store.latestRun(String(q.mission))?.id===q.run).map(q=>({
+    id:String(q.mission), bot:String(q.bot), reason:"quota" as const, title:String(q.title),
+  }))];
 }
 
 export function islandAttention(runtime: MissionRuntime) {
