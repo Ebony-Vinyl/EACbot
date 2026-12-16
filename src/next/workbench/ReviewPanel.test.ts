@@ -14,7 +14,7 @@ it("hides non-Git review and ignores a late branch patch after switching to turn
   const root = createRoot(host);
   const render = (workspace:string) => act(async () => root.render(h(ReviewPanel,{key:workspace, workspace, runs:["r"]})));
   const choose = (value:string) => act(async () => {
-    const select = host.querySelector("select")!;
+    const select = host.querySelector<HTMLSelectElement>(".wb-review select")!;
     select.value = value;
     select.dispatchEvent(new Event("change",{bubbles:true}));
   });

@@ -1,3 +1,4 @@
+import { DeliveryPanel } from "./DeliveryPanel.tsx";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { apiClient } from "../../../packages/client-runtime/api.ts";
 
@@ -33,7 +34,8 @@ export function ReviewPanel({workspace, runs}: {workspace:string; runs:readonly 
   const response = useQuery<Result>(source?.data?.git && query ? url + query + (file ? (branch ? "&" : "?") + "file=" + encodeURIComponent(file) : "") : "", version);
   const result = response?.data;
   if (!source || source.data?.git === false) return null;
-  return <details className="wb-review">
+  return <>
+    <details className="wb-review">
     <summary>查看差异</summary>
     <button className="wb-link-button" onClick={() => { selectFile(""); refresh(v => v+1); }}>刷新差异</button>
     {source.error ? <p role="alert">{source.error}</p> : <>
@@ -67,5 +69,7 @@ export function ReviewPanel({workspace, runs}: {workspace:string; runs:readonly 
         <Suspense fallback={<pre>{result.patch}</pre>}><Diff code={result.patch} lang="diff" /></Suspense>
       </>}
     </>}
-  </details>;
+  </details>
+    {source.data?.git && <DeliveryPanel key={workspace} workspace={workspace} />}
+  </>;
 }
