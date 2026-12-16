@@ -1,3 +1,4 @@
+import { ReviewPanel } from "./ReviewPanel.tsx";
 import { TurnSnapshots } from "./TurnSnapshots.tsx";
 import { t } from "@/lib/i18n";
 /** The mission panel: the tree of work under this mission, its history in
@@ -65,7 +66,10 @@ export function MissionPanel(props: MissionPanelProps) {
         {mission.error ? <div><dt>{t("workspaceUi.copy85")}</dt><dd className="wb-danger">{mission.error.message}</dd></div> : null}
       </dl>
 
-      {mission.workspaceId && mission.workspaceId !== "default:" + mission.environment.id && <TurnSnapshots key={mission.id} runs={mission.runIds} />}
+      {mission.workspaceId && mission.workspaceId !== "default:" + mission.environment.id && <>
+        <ReviewPanel key={"review-" + mission.id} workspace={mission.workspaceId} runs={mission.runIds} />
+        <TurnSnapshots key={mission.id} runs={mission.runIds} />
+      </>}
       <MissionTree nodes={props.tree} currentId={mission.id} onSelect={props.onSelect} />
 
       <div className="wb-commands" role="group" aria-label={t("workspaceUi.copy14")}>
