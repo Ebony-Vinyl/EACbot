@@ -103,7 +103,7 @@ class CodexSession implements AgentSession {
     rpc.notify("initialized", {});
 
     const start = this.input.resumeCursor
-      ? await rpc.call("thread/resume", { threadId: this.input.resumeCursor, ...(this.input.readOnlyResume ? { sandbox: "read-only", approvalPolicy: "untrusted", cwd: this.input.cwd ?? process.cwd() } : {}) })
+      ? await rpc.call("thread/resume", { threadId: this.input.resumeCursor, ...(this.input.readOnlyResume ? { sandbox: "read-only", approvalPolicy: "untrusted", cwd: this.input.cwd ?? process.cwd() } : {sandbox:"workspace-write",approvalPolicy:"on-request",cwd:this.input.cwd ?? process.cwd()}) })
       : await rpc.call("thread/start", threadStartParams({
           cwd: this.input.cwd ?? process.cwd(),
           ...(this.input.model ? { model: this.input.model.modelId } : {}),

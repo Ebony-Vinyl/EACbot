@@ -117,7 +117,7 @@ export class CoreAgentBridge implements ProtocolAdapter {
     if (request.afterSequence !== undefined) this.seq.set(request.runId, request.afterSequence);
     const cursor = request.resumeFromSessionId;
     if (!cursor) throw new Error(`resume of ${request.runId} has no native session to reattach`);
-    return this.open(request, sink, { resumeCursor: cursor, readOnlyResume: true });
+    return this.open(request, sink, { resumeCursor: cursor, readOnlyResume: request.readOnlyResume === true });
   }
 
   async steer(runId: string, input: string, commandId: string): Promise<{ accepted: boolean; reason?: string }> {
