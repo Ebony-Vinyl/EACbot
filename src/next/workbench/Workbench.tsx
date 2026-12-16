@@ -406,6 +406,7 @@ export function Workbench(props: WorkbenchProps = {}) {
             onInterrupt={() => void runCommand("interrupt", (id, revision) => interruptMission(id, revision))}
             onResume={() => void runCommand("resume", (id, revision) => resumeMission(id, revision))}
             onCancel={() => void runCommand("cancel", (id, revision) => cancelMission(id, revision))}
+            onReviewSent={() => void load()}
             onResync={() => void resyncHistory()}
             onSelect={openMission}
           />

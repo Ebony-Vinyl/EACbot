@@ -1,6 +1,7 @@
-import { WorkspaceDetails } from "./WorkspaceDetails";
+import { InlineComment, type Destination } from "./InlineComment";
+import { ReviewContext, WorkspaceDetails } from "./WorkspaceDetails";
 import { DeliveryPanel } from "./DeliveryPanel.tsx";
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useContext, useEffect, useState } from "react";
 import { apiClient } from "../../../packages/client-runtime/api.ts";
 
 const Diff = lazy(() => import("../../components/CodeBlock.tsx").then(module => ({ default: module.CodeBlock })));
@@ -22,7 +23,9 @@ function useQuery<T>(url: string, version: number) {
   return response?.url === url && response.version === version ? response : undefined;
 }
 
-export function ReviewPanel({workspace, runs}: {workspace:string; runs:readonly string[]}) {
+export function ReviewPanel({workspace, runs,destination}: {workspace:string; runs:readonly string[];destination?:Destination}) {
+  const modern=useContext(ReviewContext);
+  const [annotate,setAnnotate]=useState(false);
   const url = "/workspaces/" + encodeURIComponent(workspace) + "/review";
   const [version, refresh] = useState(0);
   const source = useQuery<Source>(url, version);
@@ -68,7 +71,10 @@ export function ReviewPanel({workspace, runs}: {workspace:string; runs:readonly 
       {file && result && <>
         <strong>{file}</strong>
         {result.truncated && <p>仅显示前 256 KiB。</p>}
-        <Suspense fallback={<pre>{result.patch}</pre>}><Diff code={result.patch} lang="diff" /></Suspense>
+        {modern && destination && <button type="button" className="wb-button" aria-pressed={annotate} onClick={()=>setAnnotate(!annotate)}>{annotate?"返回差异":"行内批注"}</button>}
+        {modern && destination && annotate ? <InlineComment key={JSON.stringify([destination.mission.id,destination.mission.activeRunId,destination.mission.recovery?.runId,file,query,result.head,result.ancestor])}
+          destination={destination} file={file} version={branch ? result.ancestor+" → "+result.head : "回合 "+run} patch={result.patch} truncated={result.truncated} /> :
+        <Suspense fallback={<pre>{result.patch}</pre>}><Diff code={result.patch} lang="diff" /></Suspense>}
       </>}
     </>}
   </details>
