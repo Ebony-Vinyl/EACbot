@@ -359,7 +359,7 @@ export class CoreAgentBridge implements ProtocolAdapter {
         this.sessions.get(request.runId)?.requests.clear();
         return event.ok
           ? [this.next(request, { type: "run.completed", at, outcome: "succeeded" })]
-          : [this.next(request, { type: "run.failed", at, code: event.stopReason, message: event.stopReason })];
+          : [this.next(request, { type: "run.failed", at, code: event.stopReason, message: event.stopReason, ...(event.failure?.resetsAt ? { resetsAt: event.failure.resetsAt } : {}) })];
       case "notice":
         return [this.next(request, { type: "run.output", at, text: event.message, stream: "stdout" })];
       case "error":

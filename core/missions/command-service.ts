@@ -155,7 +155,8 @@ function interruptRun(ctx: MissionContext, command: Extract<MissionCommand, { ty
 function resumeMission(ctx: MissionContext, command: Extract<MissionCommand, { type: "mission.resume" }>): CommandResult {
   const mission = requireRevision(ctx, command.missionId, command.expectedRevision);
   const settled = isTerminalMissionStatus(mission.status);
-  if (mission.status !== "interrupted" && (!settled || mission.parentMissionId || command.restart)) {
+  const retryLimit = mission.status === "failed" && mission.error?.code === "usage_limit" && !ctx.store.latestRun(mission.id)?.controlPending;
+  if (mission.status !== "interrupted" && (!settled || mission.parentMissionId || (command.restart && !retryLimit))) {
     throw new CommandError("illegal_transition", "this mission cannot resume");
   }
   if (!command.restart) requireCapability(ctx, mission.agent, "resume");
@@ -167,12 +168,14 @@ function resumeMission(ctx: MissionContext, command: Extract<MissionCommand, { t
   const wake = mission.status === "succeeded" && !recovery && command.normalPermissions === false &&
     !!ctx.db.prepare("UPDATE worker_dispatches SET wake='sent' WHERE origin=? AND source_run=? AND wake='pending' AND 'wake-'||id=? AND report=?")
       .run(mission.id,previous.id,command.commandId,command.message ?? "").changes;
-  const check = wake || (recovery && !settled);
+  const quotaCheck = retryLimit && recovery && command.normalPermissions === false && command.commandId.startsWith("quota-") &&
+    !!ctx.db.prepare("SELECT 1 FROM quota_windows WHERE command=? AND mission=? AND run=?").get(command.commandId,mission.id,previous.id);
+  const check = wake || quotaCheck || (recovery && !settled);
   if (mission.status === "succeeded" && !recovery && !wake) {
     throw new CommandError("illegal_transition","no completed recovery check");
   }
   const modeMismatch = command.normalPermissions !== undefined && command.normalPermissions !== !check;
-  if (!command.restart && (modeMismatch || (settled && !wake && (!command.normalPermissions || !command.message?.trim())))) {
+  if (!command.restart && (modeMismatch || (settled && !wake && !quotaCheck && (!command.normalPermissions || !command.message?.trim())))) {
     throw new CommandError("invalid_request","confirm the current permission mode and provide a new message");
   }
   if (!command.restart && ((!settled && previous.status !== "interrupted") || previous.controlPending || !ctx.resumeSupported?.(mission) || command.message?.trim() === mission.prompt.trim())) {

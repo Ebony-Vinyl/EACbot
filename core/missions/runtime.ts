@@ -126,7 +126,7 @@ export class MissionRuntime {
     if (!run) return mission;
     const check = !!this.db.prepare("SELECT 1 FROM interrupted_on_restart WHERE run_id=?").get(run.id);
     const checked = !!this.db.prepare("SELECT 1 FROM recovery_checks WHERE run_id=?").get(run.id);
-    if (settled && (!run.nativeSessionId || run.controlPending || (mission.status === "succeeded" && !checked && !check))) return mission;
+    if (settled && ((!run.nativeSessionId && mission.error?.code !== "usage_limit") || run.controlPending || (mission.status === "succeeded" && !checked && !check))) return mission;
     const blocked = run.controlPending ? "有尚未确认的控制操作" : !run.nativeSessionId ? "没有原生会话游标" :
       !this.context.resumeSupported?.(mission) ? "该 Agent 暂不支持安全的只读续接" : undefined;
     return {...mission,recovery:{runId:run.id,normal:settled || !(check || checked),...(blocked ? {blocked} : {})}};

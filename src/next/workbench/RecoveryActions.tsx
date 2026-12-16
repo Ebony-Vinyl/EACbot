@@ -30,8 +30,8 @@ export function RecoveryActions({mission,refresh}: {mission:Mission; refresh:()=
   return <fieldset className="min-w-0 p-2 text-ink" disabled={busy}>
     <legend>{interrupted ? "需要我处理 · 任务已中断" : "继续此会话"}</legend>
     {recovery.blocked ? <p>{recovery.blocked}，不能继续。</p> : <button className="wb-button" onClick={() => select("继续")}>继续</button>}
-    {interrupted && <><button className="wb-button" onClick={() => select("放弃")}>放弃</button>
-    <button className="wb-button" onClick={() => select("从头重来")}>从头重来</button></>}
+    {interrupted && <><button className="wb-button" onClick={() => select("放弃")}>放弃</button></>}
+    {(interrupted || (mission.status === "failed" && mission.error?.code === "usage_limit")) && <button className="wb-button" onClick={() => select("从头重来")}>从头重来</button>}
     {choice && <div>
       {choice === "继续" ? <>
         <p>{recovery.normal ? "这次续接会恢复正常权限，Agent 可以修改文件，修改前仍按审批设置询问。" : "续接回合为只读，Agent 只能检查和汇报。需要修改时请在下一条消息里明确让它做。"}</p>
