@@ -12,18 +12,18 @@ import { lineCount, serverLines, sourceFiles } from "../source-files.mjs";
 
 const HARD_CAP = 2000;
 const LISTED_FROM = 1000;
-const SERVER_LINES = 250090;
+const SERVER_LINES = 249665;
 
 const LINES: Record<string, number> = {
-  "server/index.ts": 15764,
-  "src/state/store.tsx": 3383,
-  "electron/main.mjs": 3232,
+  "server/index.ts": 15752,
+  "src/state/store.tsx": 3222,
+  "electron/main.mjs": 3228,
   "server/store.ts": 2307,
   "server/drivers/claude.ts": 2095,
   "src/components/ComputerPanel.tsx": 1817,
   "server/drivers/acp/core.ts": 1738,
   "server/drivers/codex.ts": 1730,
-  "src/components/Sidebar.tsx": 1693,
+  "src/components/Sidebar.tsx": 1622,
   "src/components/RoutineCalendarPage.tsx": 1622,
   "server/routines.ts": 1589,
   "server/routine-requests.ts": 1474,
@@ -31,7 +31,7 @@ const LINES: Record<string, number> = {
   "scripts/mcp-server.ts": 1418,
   "server/config.ts": 1394,
   "server/skills.ts": 1379,
-  "server/vps-computer.ts": 1369,
+  "server/vps-computer.ts": 1294,
   "src/components/CursorAvatar.tsx": 1324,
   "src/components/ChatView.tsx": 1306,
   "server/boat.ts": 1258,
@@ -43,8 +43,8 @@ const LINES: Record<string, number> = {
   "server/cli.ts": 1070,
   "server/plan-usage.ts": 1046,
   "src/components/ModelPicker.tsx": 1039,
-  "server/drivers/pi.ts": 1033,
-  "src/components/PluginsPanel.tsx": 1027,
+  "server/drivers/pi.ts": 1032,
+  "src/components/PluginsPanel.tsx": 1002,
   "shared/wire.ts": 1006,
 };
 
