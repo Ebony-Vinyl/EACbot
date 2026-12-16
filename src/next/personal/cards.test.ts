@@ -45,7 +45,7 @@ const click = (node: Element | undefined) => {
 describe("an approval card", () => {
   it("offers only allow and deny while it is pending", () => {
     render(h(ApprovalCard, { approval: approval(), onDecide: () => {} }));
-    expect(button("允许")).toBeDefined();
+    expect(button("允许一次")).toBeDefined();
     expect(button("拒绝")).toBeDefined();
     expect(button("改为回答")).toBeUndefined();
     expect(host.querySelector("textarea")).toBeNull();
@@ -57,10 +57,19 @@ describe("an approval card", () => {
     expect(host.querySelector("button, textarea")).toBeNull();
   });
 
+  it("offers decline without a blanket approval on an elicitation", () => {
+    const onDecide = vi.fn();
+    render(h(ApprovalCard, { approval: approval({ requestKind: "question", canDecline: true }), onDecide }));
+    expect(button("允许一次")).toBeUndefined();
+    expect(button("始终允许")).toBeUndefined();
+    click(button("拒绝"));
+    expect(onDecide).toHaveBeenCalledWith("deny");
+  });
+
   it("sends allow from the allow button", () => {
     const onDecide = vi.fn();
     render(h(ApprovalCard, { approval: approval(), onDecide }));
-    click(button("允许"));
+    click(button("允许一次"));
     expect(onDecide).toHaveBeenCalledWith("allow");
   });
 
@@ -74,7 +83,7 @@ describe("an approval card", () => {
   it("opens the answer field and keeps the send button closed until there is text", () => {
     const onDecide = vi.fn();
     render(h(ApprovalCard, { approval: approval({ requestKind: "question" }), onDecide }));
-    expect(button("允许")).toBeUndefined();
+    expect(button("允许一次")).toBeUndefined();
     expect(button("拒绝")).toBeUndefined();
     const send = button("发送回答");
     expect(send).toBeDefined();
@@ -85,7 +94,7 @@ describe("an approval card", () => {
   it("sends the answer text once it is typed", () => {
     const onDecide = vi.fn();
     render(h(ApprovalCard, { approval: approval({ requestKind: "question" }), onDecide }));
-    expect(button("允许")).toBeUndefined();
+    expect(button("允许一次")).toBeUndefined();
     expect(button("拒绝")).toBeUndefined();
     const field = host.querySelector("textarea")!;
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field, "  use staging  ");
@@ -96,7 +105,7 @@ describe("an approval card", () => {
 
   it("offers nothing once the approval is decided", () => {
     render(h(ApprovalCard, { approval: approval({ status: "allowed" }), onDecide: () => {} }));
-    expect(button("允许")).toBeUndefined();
+    expect(button("允许一次")).toBeUndefined();
     expect(host.textContent).toContain("已允许");
   });
 
@@ -108,14 +117,14 @@ describe("an approval card", () => {
 
   it("offers nothing when the screen passed no handler, even while pending", () => {
     render(h(ApprovalCard, { approval: approval() }));
-    expect(button("允许")).toBeUndefined();
+    expect(button("允许一次")).toBeUndefined();
     expect(host.textContent).toContain("等你决定");
   });
 
   it("does not fire a second decision while one is in flight", () => {
     const onDecide = vi.fn();
     render(h(ApprovalCard, { approval: approval(), onDecide, isBusy: true }));
-    expect(isDisabled(button("允许"))).toBe(true);
+    expect(isDisabled(button("允许一次"))).toBe(true);
     expect(isDisabled(button("拒绝"))).toBe(true);
     expect(button("改为回答")).toBeUndefined();
   });

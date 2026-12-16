@@ -317,7 +317,7 @@ describe("approvals and questions", () => {
       data: { events: [entry("run.approval_requested", { approvalId: "ap-1", action: "write file", detail: "/etc/hosts" })], nextSeq: 1 },
     };
     render(h(HermesView, { missionId: "m-1", actions: api as unknown as MissionActions }));
-    click(button("允许"));
+    click(button("允许一次"));
     await settle();
     const [input] = api.resolve.mock.calls[0]!;
     expect(input).toMatchObject({ missionId: "m-1", approvalId: "ap-1", decision: "allow", expectedRevision: 7 });
@@ -345,7 +345,7 @@ describe("approvals and questions", () => {
       data: { events: [entry("run.approval_requested", { approvalId: "ap-1", action: "choose a branch", detail: "", kind: "question" })], nextSeq: 1 },
     };
     render(h(HermesView, { missionId: "m-1", actions: api as unknown as MissionActions }));
-    expect(button("允许")).toBeUndefined();
+    expect(button("允许一次")).toBeUndefined();
     const field = host.querySelector("textarea")!;
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field, "use staging");
     flushSync(() => field.dispatchEvent(new Event("input", { bubbles: true })));
@@ -385,6 +385,6 @@ describe("approvals and questions", () => {
     };
     render(h(HermesView, { missionId: "m-1", actions: actions() as unknown as MissionActions }));
     expect(host.textContent).toContain("已拒绝");
-    expect(button("允许")).toBeUndefined();
+    expect(button("允许一次")).toBeUndefined();
   });
 });
