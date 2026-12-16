@@ -908,3 +908,5 @@ SSH 工作台使用 `-F none`，不读取用户 SSH 配置，暂不支持 ProxyJ
 - [ ] 隔离夹具验证非白名单、WebSocket 升级、主人会话和旧 companion 配对均无法经手机通道取得 core 权限。只读设备审批被拒绝，撤权后 SSE 断开。
 - [ ] 用合成数据检查 relay 传输不含明文令牌，日志无请求正文或令牌。验证 Wi-Fi、Tailscale、relay、core 退出与重启换端口，检查 H5、QQ、云电脑 viewer 和 #24 租约互通。
 - [ ] 真机与外部验收仍包括桌面工作台、安卓、Windows、SSH 主机合盖持续运行、灵动岛退出及移动端切网。
+
+- [ ] 阶段 6 前置检查：构建 companion 后确认 dist-companion/index.js 入口可加载 packages/contracts/device-routes.js，回归 Electron 打包入口、手机中继冒烟与 core 白名单一致性。
