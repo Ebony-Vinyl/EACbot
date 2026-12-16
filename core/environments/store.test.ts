@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -92,6 +93,7 @@ describe("the environment store", () => {
     const error = await store.add({ ...draft(), ...({ privateKey: "BEGIN OPENSSH PRIVATE KEY" } as object) }).catch(
       (caught: unknown) => caught as Error,
     );
+    assert(error instanceof Error);
     expect(error.message).toContain("privateKey");
     expect(error.message).not.toContain("BEGIN OPENSSH");
   });

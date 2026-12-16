@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { gunzipSync } from "node:zlib";
 
 import { describe, expect, it } from "vitest";
@@ -313,7 +314,7 @@ describe("installing herdr-core", () => {
       download: async () => ARCHIVE,
       confirm: true,
     }).catch((caught: unknown) => caught as InstallRolledBackError);
-    expect(error).toBeInstanceOf(InstallRolledBackError);
+    assert(error instanceof InstallRolledBackError);
     expect(error.recovered).toBe(true);
   });
 
@@ -332,7 +333,7 @@ describe("installing herdr-core", () => {
       download: async () => ARCHIVE,
       confirm: true,
     }).catch((caught: unknown) => caught as Error);
-    expect(error).toBeInstanceOf(InstallRolledBackError);
+    assert(error instanceof InstallRolledBackError);
     expect(error.message).toContain("0.1.9");
     expect(requests.some((request) => request.argv.join(" ").includes("mv -f"))).toBe(true);
   });
@@ -351,7 +352,7 @@ describe("installing herdr-core", () => {
       download: async () => ARCHIVE,
       confirm: true,
     }).catch((caught: unknown) => caught as InstallRolledBackError);
-    expect(error).toBeInstanceOf(InstallRolledBackError);
+    assert(error instanceof InstallRolledBackError);
     expect(error.recovered).toBe(false);
   });
 

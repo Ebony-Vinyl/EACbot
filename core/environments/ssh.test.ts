@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { describe, expect, it } from "vitest";
 
 import { assertSecureSshArgs } from "../terminal/transport.ts";
@@ -120,7 +121,7 @@ describe("running a remote command", () => {
   it("reports a command's own non-zero exit as a failure with its code", async () => {
     const machine = new FakeMachine().answer(["false"], { code: 3, stderr: "no such tool\n" });
     const error = await runRemoteChecked(machine.runner, TARGET, ["false"]).catch((caught: unknown) => caught as SshFailureError);
-    expect(error).toBeInstanceOf(SshFailureError);
+    assert(error instanceof SshFailureError);
     expect(error.exitCode).toBe(3);
     expect(error.message).toContain("no such tool");
   });
@@ -128,6 +129,7 @@ describe("running a remote command", () => {
   it("keeps a failure's message to the last line, not the whole transcript", async () => {
     const machine = new FakeMachine().answer(["false"], { code: 1, stderr: "one\ntwo\nthree\n" });
     const error = await runRemoteChecked(machine.runner, TARGET, ["false"]).catch((caught: unknown) => caught as Error);
+    assert(error instanceof Error);
     expect(error.message).toContain("three");
     expect(error.message).not.toContain("one");
   });

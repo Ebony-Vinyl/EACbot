@@ -231,7 +231,7 @@ describe("cancel cascade", () => {
       },
       f.claims(),
     );
-    expect(child.ok).toBe(true);
+    if (!child.ok) throw new Error(JSON.stringify(child));
     const childId = (child.data as { missionId: string }).missionId;
 
     const cancelled = await f.tools.call(

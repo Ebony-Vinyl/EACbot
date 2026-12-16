@@ -87,7 +87,7 @@ class FakeHerdr {
   readonly factory: HcClientFactory = ({ plan }) => {
     this.plans.push(plan);
     const fake = this.#core();
-    return new HcClient({ plan, spawner: fake.spawner });
+    return new HcClient({ transport: { kind: "local" }, plan, spawner: fake.spawner });
   };
 
   get core(): FakeHc {
@@ -168,7 +168,7 @@ class FakeHerdr {
   }
 }
 
-function serviceFor(herdr: FakeHerdr, overrides: Partial<Parameters<typeof TerminalService>[0]> = {}): TerminalService {
+function serviceFor(herdr: FakeHerdr, overrides: Partial<ConstructorParameters<typeof TerminalService>[0]> = {}): TerminalService {
   const environments = new Map<string, EnvironmentRecord>([["env-1", environmentRecord()]]);
   return new TerminalService({
     environments: { get: (id) => environments.get(id) ?? null },
@@ -191,7 +191,7 @@ function track(service: TerminalService): TerminalService {
   return service;
 }
 
-async function started(herdr: FakeHerdr, service: TerminalService) {
+async function started(service: TerminalService) {
   const ref = await service.start({ environmentId: "env-1", tool: "claude", missionId: "m-1", runId: "r-1" });
   await settle();
   return ref;
@@ -202,7 +202,7 @@ describe("starting an agent TUI", () => {
     const herdr = new FakeHerdr();
     const environment = environmentRecord({ kind: "local", tools: [{ name: "claude", status: "installed", path: "/fixture/bin/claude", version: "1.0.0" }] });
     const service = track(serviceFor(herdr, { environments: { get: () => environment } }));
-    await started(herdr, service);
+    await started(service);
     expect(herdr.plans[0]).toMatchObject({ command: "herdr-core", args: ["connect"] });
     expect(herdr.core.callsOf("terminal.run")[0]!.params.argv).toEqual(["/fixture/bin/claude"]);
   });
@@ -225,8 +225,8 @@ describe("starting an agent TUI", () => {
     expect(run.params.argv).toEqual(["hermes"]);
     expect(run.params.cwd).toBe("/home/me");
     expect(run.params.env).toMatchObject({ HOME: "/home/me" });
-    expect(run.params.env?.PATH).toContain("/home/me/.local/bin");
-    expect(run.params.env?.PATH).toContain("/home/me/.eacbot-env/bin");
+    expect((run.params.env as Record<string, string>).PATH).toContain("/home/me/.local/bin");
+    expect((run.params.env as Record<string, string>).PATH).toContain("/home/me/.eacbot-env/bin");
     expect(run.params.size).toEqual({ cols: 100, rows: 30 });
 
     expect(ref).toMatchObject({ kind: "nativeTui", missionId: "m-1", runId: "r-1" });
@@ -273,7 +273,7 @@ describe("starting an agent TUI", () => {
     const run = herdr.core.callsOf("terminal.run")[0]!;
     expect(run.params.cwd).toBe("/home/me/work/project");
     expect(run.params.env).toMatchObject({ HOME: "/home/me/.eacbot/instances/one" });
-    expect(run.params.env?.PATH).toContain("/home/me/.eacbot/instances/one/.eacbot-env/bin");
+    expect((run.params.env as Record<string, string>).PATH).toContain("/home/me/.eacbot/instances/one/.eacbot-env/bin");
   });
 
   it("refuses to start when the environment never reported a home directory", async () => {
@@ -332,7 +332,7 @@ describe("terminal list and reference mapping", () => {
   it("maps this application's id onto the core's native address", async () => {
     const herdr = new FakeHerdr();
     const service = track(serviceFor(herdr));
-    const ref = await started(herdr, service);
+    const ref = await started(service);
     expect(ref).not.toBe("hc-1");
     const attach = await service.attach({ terminalId: ref.id, viewerId: "browser" });
     await settle();
@@ -346,7 +346,7 @@ describe("terminal list and reference mapping", () => {
     const path = join(dir, "terminals.json");
     const herdr = new FakeHerdr();
     const first = track(serviceFor(herdr, { refs: new JsonTerminalRefStore(path) }));
-    const ref = await started(herdr, first);
+    const ref = await started(first);
     expect(JSON.parse(readFileSync(path, "utf8")).terminals).toHaveLength(1);
     first.close();
 
@@ -369,7 +369,7 @@ describe("send, interrupt and kill", () => {
   it("sends text to the native terminal", async () => {
     const herdr = new FakeHerdr();
     const service = track(serviceFor(herdr));
-    const ref = await started(herdr, service);
+    const ref = await started(service);
     const result = await service.send(ref.id, "hello\n");
     expect(result.turn).toBe(1);
     const call = herdr.core.callsOf("terminal.send")[0]!;
@@ -379,7 +379,7 @@ describe("send, interrupt and kill", () => {
   it("interrupts the native terminal", async () => {
     const herdr = new FakeHerdr();
     const service = track(serviceFor(herdr));
-    const ref = await started(herdr, service);
+    const ref = await started(service);
     expect((await service.interrupt(ref.id, 2_000)).outcome).toBe("stopped");
     expect(herdr.core.callsOf("terminal.interrupt")[0]!.params).toEqual({ terminal: "hc-1", timeout: 2_000 });
   });
@@ -387,7 +387,7 @@ describe("send, interrupt and kill", () => {
   it("kills a terminal and reports it closed with the core's exit code", async () => {
     const herdr = new FakeHerdr();
     const service = track(serviceFor(herdr));
-    const ref = await started(herdr, service);
+    const ref = await started(service);
     const exits: unknown[] = [];
     service.on("exit", (event) => exits.push(event));
     const killed = await service.kill(ref.id);
@@ -400,7 +400,7 @@ describe("send, interrupt and kill", () => {
   it("refuses a send after the terminal ended", async () => {
     const herdr = new FakeHerdr();
     const service = track(serviceFor(herdr));
-    const ref = await started(herdr, service);
+    const ref = await started(service);
     await service.kill(ref.id);
     await expect(service.send(ref.id, "x")).rejects.toMatchObject({ code: "unknown_terminal" }).catch(() => {});
     expect(service.get(ref.id)?.closedAt).toBeDefined();
@@ -411,7 +411,7 @@ describe("attach and the control lease", () => {
   it("gives the first viewer control and asks the core for a paint", async () => {
     const herdr = new FakeHerdr();
     const service = track(serviceFor(herdr));
-    const ref = await started(herdr, service);
+    const ref = await started(service);
     const attachment = await service.attach({ terminalId: ref.id, viewerId: "browser", cols: 120, rows: 40, history: 500 });
     await settle();
     expect(attachment.canControl).toBe(true);
@@ -427,7 +427,7 @@ describe("attach and the control lease", () => {
   it("lets an observer watch but never type or resize", async () => {
     const herdr = new FakeHerdr();
     const service = track(serviceFor(herdr));
-    const ref = await started(herdr, service);
+    const ref = await started(service);
     const controller = await service.attach({ terminalId: ref.id, viewerId: "browser" });
     const observer = await service.attach({ terminalId: ref.id, viewerId: "phone", observe: true });
     await settle();
@@ -442,7 +442,7 @@ describe("attach and the control lease", () => {
   it("moves control to a second viewer and reports the first as revoked", async () => {
     const herdr = new FakeHerdr();
     const service = track(serviceFor(herdr));
-    const ref = await started(herdr, service);
+    const ref = await started(service);
     const first = await service.attach({ terminalId: ref.id, viewerId: "laptop" });
     const second = await service.attach({ terminalId: ref.id, viewerId: "phone" });
     await settle();
@@ -461,7 +461,7 @@ describe("attach and the control lease", () => {
   it("resizes only through the viewer that holds control", async () => {
     const herdr = new FakeHerdr();
     const service = track(serviceFor(herdr));
-    const ref = await started(herdr, service);
+    const ref = await started(service);
     await expect(service.resize(ref.id, 100, 30)).rejects.toMatchObject({ code: "not_controller" });
     const attachment = await service.attach({ terminalId: ref.id, viewerId: "browser" });
     await settle();
@@ -476,7 +476,7 @@ describe("attach and the control lease", () => {
   it("detaches only the named viewer", async () => {
     const herdr = new FakeHerdr();
     const service = track(serviceFor(herdr));
-    const ref = await started(herdr, service);
+    const ref = await started(service);
     const first = await service.attach({ terminalId: ref.id, viewerId: "laptop" });
     const second = await service.attach({ terminalId: ref.id, viewerId: "phone", observe: true });
     await settle();
@@ -489,7 +489,7 @@ describe("attach and the control lease", () => {
   it("keeps the native terminal when a viewer detaches", async () => {
     const herdr = new FakeHerdr();
     const service = track(serviceFor(herdr));
-    const ref = await started(herdr, service);
+    const ref = await started(service);
     const attachment = await service.attach({ terminalId: ref.id, viewerId: "browser" });
     await settle();
     await attachment.stream.detach();
@@ -506,7 +506,7 @@ describe("events from the core", () => {
   it("passes a title and status through as the program reported them", async () => {
     const herdr = new FakeHerdr();
     const service = track(serviceFor(herdr));
-    const ref = await started(herdr, service);
+    const ref = await started(service);
     const titles: unknown[] = [];
     const statuses: unknown[] = [];
     service.on("title", (event) => titles.push(event));
@@ -521,7 +521,7 @@ describe("events from the core", () => {
   it("ends the reference when the core reports the program finished", async () => {
     const herdr = new FakeHerdr();
     const service = track(serviceFor(herdr));
-    const ref = await started(herdr, service);
+    const ref = await started(service);
     herdr.core.emitEvent("finished", "hc-1", { reason: "exited", exit_code: 0 });
     await settle();
     expect(service.get(ref.id)).toMatchObject({ closedAt: "2026-01-01T00:00:01.000Z", exitCode: 0 });
@@ -530,7 +530,7 @@ describe("events from the core", () => {
   it("ignores an event for a terminal this application did not start", async () => {
     const herdr = new FakeHerdr();
     const service = track(serviceFor(herdr));
-    await started(herdr, service);
+    await started(service);
     const exits: unknown[] = [];
     service.on("exit", (event) => exits.push(event));
     herdr.core.emitEvent("finished", "someone-else", { reason: "exited", exit_code: 0 });
@@ -543,7 +543,7 @@ describe("a dropped line", () => {
   it("reconnects, reattaches nothing, and asks viewers to resync a surviving terminal", async () => {
     const herdr = new FakeHerdr();
     const service = track(serviceFor(herdr));
-    const ref = await started(herdr, service);
+    const ref = await started(service);
     const resyncs: unknown[] = [];
     const exits: unknown[] = [];
     service.on("resync", (event) => resyncs.push(event));
@@ -562,7 +562,7 @@ describe("a dropped line", () => {
   it("reports an exit for a terminal the new core no longer has, and never fakes one", async () => {
     const herdr = new FakeHerdr();
     const service = track(serviceFor(herdr));
-    const ref = await started(herdr, service);
+    const ref = await started(service);
     const exits: unknown[] = [];
     service.on("exit", (event) => exits.push(event));
 
@@ -577,7 +577,7 @@ describe("a dropped line", () => {
   it("reports an exit when the core reused the address for a different program", async () => {
     const herdr = new FakeHerdr();
     const service = track(serviceFor(herdr));
-    const ref = await started(herdr, service);
+    const ref = await started(service);
     const exits: unknown[] = [];
     service.on("exit", (event) => exits.push(event));
 
@@ -591,7 +591,7 @@ describe("a dropped line", () => {
   it("attaches again after the reconnect and paints from the core's own history", async () => {
     const herdr = new FakeHerdr();
     const service = track(serviceFor(herdr));
-    const ref = await started(herdr, service);
+    const ref = await started(service);
     const first = await service.attach({ terminalId: ref.id, viewerId: "browser" });
     await settle();
 
@@ -613,7 +613,7 @@ describe("a dropped line", () => {
   it("stops reconnecting once the service is closed", async () => {
     const herdr = new FakeHerdr();
     const service = serviceFor(herdr);
-    await started(herdr, service);
+    await started(service);
     service.close();
     herdr.core.crash();
     await settle(20);
@@ -626,7 +626,7 @@ describe("failures are typed", () => {
     const herdr = new FakeHerdr();
     const failing: HcClientFactory = ({ plan }) => {
       const fake = new FakeHc({ helloError: { code: -32000, message: "no login", kind: "needs_login" } });
-      return new HcClient({ plan, spawner: fake.spawner });
+      return new HcClient({ transport: { kind: "local" }, plan, spawner: fake.spawner });
     };
     const service = track(serviceFor(herdr, { client: failing }));
     await expect(

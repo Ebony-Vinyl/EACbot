@@ -36,7 +36,7 @@ describe("composition against the real mission runtime", () => {
       identity,
       agents: new AgentCatalog({ kinds: ["hermes"], describe: (kind) => adapters.get(kind)?.describe() }),
       environments: new InMemoryEnvironmentStore({ now: () => new Date().toISOString() }),
-      terminals: { list: () => terminals, get: (id) => terminals.find((terminal) => terminal.id === id) },
+      terminals: { start: async () => { throw new Error("unexpected terminal start"); }, list: () => terminals, get: (id) => terminals.find((terminal) => terminal.id === id) },
       terminalStreams: { open: () => ({ receive: () => {}, close: () => {} }) },
     });
     open.push(async () => {

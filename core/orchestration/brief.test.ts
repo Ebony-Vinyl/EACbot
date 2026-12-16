@@ -124,7 +124,7 @@ describe("a brief is structured fields, never a transcript", () => {
       },
       f.claims(),
     );
-    expect(outcome.ok).toBe(true);
+    if (!outcome.ok) throw new Error(JSON.stringify(outcome));
     const mission = f.missions.runtime.store.requireMission((outcome.data as { missionId: string }).missionId);
     expect(mission.prompt).not.toMatch(/user:|assistant:/u);
     expect(mission.prompt.split("\n").length).toBeLessThan(20);

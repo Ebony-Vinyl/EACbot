@@ -5,10 +5,10 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { Readable } from "node:stream";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { EnvironmentRecord } from "../environments/types.ts";
+import { localCodex } from "../testing/local-codex.ts";
 import type { RequestContext, RouteResult } from "../http/context.ts";
 import { Router } from "../http/router.ts";
-import type { TerminalService } from "../terminal/service.ts";
+import type { StartTerminalInput, TerminalService } from "../terminal/service.ts";
 import type { InterruptResult, SendResult, Terminal } from "../terminal/types.ts";
 import { registerHerdrRoutes } from "./routes.ts";
 import { HerdrSessions } from "./sessions.ts";
@@ -34,13 +34,13 @@ function fixture(saved?: Record<string, unknown>[]) {
   const terminals = Object.assign(events, {
     nativeAddress: vi.fn(() => "native-terminal"),
     get: vi.fn((_id: string) => ({ id: "terminal-1", closedAt: undefined as string | undefined })),
-    start: vi.fn(async () => ({ id: "terminal-1" })),
+    start: vi.fn(async (_input: StartTerminalInput) => ({ id: "terminal-1" })),
     inspect: vi.fn(async (): Promise<Terminal> => ({ address: "native-terminal", argv: ["codex"], cwd: directory, state: "live", created_ms: 1, screen: "exact", cols: 80, rows: 24, pid: null, labels: {} })),
     send: vi.fn(async (): Promise<SendResult> => ({ turn: 1 })),
     interrupt: vi.fn(async (): Promise<InterruptResult> => ({ outcome: "stopped", key: "stop" })),
     kill: vi.fn(async () => ({ id: "terminal-1" })),
   });
-  const local = { id: "local", capabilities: { homeDir: directory }, tools: [{ name: "codex", status: "installed" }] } as EnvironmentRecord;
+  const local = localCodex(directory);
   const sessions = new HerdrSessions(terminals as unknown as TerminalService, local, directory);
   fixtures.push({ directory, sessions });
   const router = new Router();
