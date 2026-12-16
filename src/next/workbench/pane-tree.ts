@@ -254,3 +254,11 @@ export function cyclePane(root: PaneNode, from: string, step: 1 | -1): string | 
 export function paneCount(root: PaneNode | null): number {
   return root === null ? 0 : leaves(root).length;
 }
+
+export function revealTerminal(root: PaneNode, focused: string | null, terminalId: string) {
+  const visible = leaves(root);
+  const existing = visible.find(pane => pane.terminalId === terminalId);
+  if (existing) return { root, focusedPaneId: existing.id };
+  const target = visible.find(pane => pane.id === focused) ?? visible[0]!;
+  return { root: assignTerminal(root, target.id, terminalId), focusedPaneId: target.id };
+}
