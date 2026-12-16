@@ -131,6 +131,14 @@ if (listening) {
   } catch (error) { versionReport = String(error); }
 }
 
+let coreReady = false;
+if (listening) {
+  try {
+    const response = await fetch(`http://127.0.0.1:${port}/api/v1/agents`, { signal: AbortSignal.timeout(30_000) });
+    coreReady = response.ok && Array.isArray((await response.json()).agents);
+  } catch (error) { console.error("Packaged core unavailable", String(error)); }
+}
+
 let searchReport = null;
 if (listening) {
   try {
@@ -411,6 +419,8 @@ if (!process.env.EAC_SMOKE_DIST && versionReport !== repoVersion) {
   process.exit(1);
 }
 
+assert(coreReady, "Packaged server must start and reach its bundled task core");
+console.log("packaged core answered through the same origin ✓");
 if (searchReport?.status !== 200 || !Array.isArray(searchReport.body?.hits)) {
   console.error("The packaged read-only search worker did not respond:", searchReport);
   process.exit(1);
