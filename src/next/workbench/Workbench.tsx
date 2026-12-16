@@ -71,6 +71,7 @@ export function Workbench(props: WorkbenchProps = {}) {
   const [busy, setBusy] = useState<MissionCommandKind | null>(null);
   const [commandError, setCommandError] = useState<string | null>(null);
   const [picker, setPicker] = useState(false);
+  const [views, setViews] = useState<Record<string, "conversation" | "terminal" | "split">>({});
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
 
@@ -264,6 +265,11 @@ export function Workbench(props: WorkbenchProps = {}) {
     return [...seen.entries()].map(([id, label]) => ({ id, label }));
   }, [computers, missions]);
 
+  const bound = activeMission?.workspaceId && activeMission.workspaceId !== "default:" + activeMission.environment.id ? activeMission : null;
+  const preferredView = bound ? views[bound.id] ?? "conversation" : "split";
+  const workspaceTerminal = bound && terminals.find(item => item.missionId === bound.id && !item.closedAt && item.kind === "nativeTui");
+  const view = preferredView === "terminal" && !workspaceTerminal ? "conversation" : preferredView;
+
   const startAgentTerminal = useCallback(async (request: { environmentId: string; tool: TerminalTool }): Promise<void> => {
     setStarting(true);
     setStartError(null);
@@ -275,6 +281,7 @@ export function Workbench(props: WorkbenchProps = {}) {
         ...(activeMission?.activeRunId !== undefined ? { runId: activeMission.activeRunId } : {}),
       });
       await load();
+      if (bound) setViews(current => ({ ...current, [bound.id]: "terminal" }));
       pickTerminal(terminal.id);
       setPicker(false);
     } catch (failure) {
@@ -282,7 +289,7 @@ export function Workbench(props: WorkbenchProps = {}) {
     } finally {
       setStarting(false);
     }
-  }, [activeMission, load, pickTerminal]);
+  }, [activeMission, bound, load, pickTerminal]);
 
   const openAgentTerminal = useCallback((): void => {
     if (activeMission === null || toolForAgent(activeMission.agent) === null) {
@@ -293,6 +300,18 @@ export function Workbench(props: WorkbenchProps = {}) {
     void startAgentTerminal({ environmentId: activeMission.environment.id, tool: toolForAgent(activeMission.agent) as TerminalTool });
   }, [activeMission, startAgentTerminal]);
   const focusedTerminalId = leaves(layout.root).find((pane) => pane.id === layout.focusedPaneId)?.terminalId ?? null;
+
+  useEffect(() => {
+    if (view !== "terminal" || !workspaceTerminal || workspaceTerminal.id === focusedTerminalId) return;
+    const existing = leaves(layout.root).find(pane => pane.terminalId === workspaceTerminal.id);
+    if (existing) focus(existing.id);
+    else pickTerminal(workspaceTerminal.id);
+  }, [view, workspaceTerminal, focusedTerminalId, pickTerminal, layout.root, focus]);
+
+  const showSplit = () => {
+    if (bound) setViews(current => ({ ...current, [bound.id]: "split" }));
+  };
+  const switching = view === "terminal" && workspaceTerminal && focusedTerminalId !== workspaceTerminal.id;
 
   const panes = useMemo(() => {
     const record: Record<string, PaneTerminalInfo> = {};
@@ -322,7 +341,7 @@ export function Workbench(props: WorkbenchProps = {}) {
         error={error}
         focusedTerminalId={focusedTerminalId}
         onToggle={() => setLayout((current) => ({ ...current, sidebarCollapsed: !current.sidebarCollapsed }))}
-        onPickTerminal={pickTerminal}
+        onPickTerminal={id => { showSplit(); pickTerminal(id); }}
         onOpenMission={openMission}
         onRetry={() => {
           setLoading(true);
@@ -345,17 +364,17 @@ export function Workbench(props: WorkbenchProps = {}) {
             <button type="button" className="wb-link-button" onClick={() => setConnectionNote(null)}>{t("update.banner.dismiss")}</button>
           </p>
         )}
-        <div className="wb-body">
+        <div className="wb-body" data-view={switching ? "conversation" : view}>
           <PaneGrid
             root={layout.root}
             focusedPaneId={layout.focusedPaneId}
-            zoomedPaneId={layout.zoomedPaneId}
+            zoomedPaneId={view === "terminal" ? layout.focusedPaneId : layout.zoomedPaneId}
             panes={panes}
-            onFocus={focus}
+            onFocus={id => { if (view === "terminal" && id !== layout.focusedPaneId) showSplit(); focus(id); }}
             onRatio={ratio}
-            onSplit={split}
-            onClose={close}
-            onZoom={zoom}
+            onSplit={(id, axis) => { showSplit(); split(id, axis); }}
+            onClose={id => { showSplit(); close(id); }}
+            onZoom={id => { showSplit(); zoom(id); }}
             onAcquire={registry.acquire}
             onRelease={registry.release}
             onRetry={registry.retry}
@@ -388,7 +407,15 @@ export function Workbench(props: WorkbenchProps = {}) {
             {live.status === "open" ? t("trace.live") : live.status === "retrying" ? t("workspaceUi.copy91") : live.status === "connecting" ? t("workspaceUi.copy89") : t("workspaceUi.offline")}
           </span>
           <span className="wb-hint">{paneCount(layout.root)} {paneCount(layout.root) === 1 ? "pane" : "panes"}</span>
-          <button type="button" className="wb-link-button" onClick={openAgentTerminal}>{t("workspaceUi.copy11")}</button>
+          {bound ? <>
+            <button type="button" className="wb-link-button" aria-pressed={view === "conversation"} onClick={() => setViews(current => ({ ...current, [bound.id]: "conversation" }))}>{t("board.segment.chat")}</button>
+            <button type="button" className="wb-link-button" aria-pressed={view === "terminal"} disabled={starting} onClick={() => {
+              if (workspaceTerminal) setViews(current => ({ ...current, [bound.id]: "terminal" }));
+              else openAgentTerminal();
+            }}>{t("engineSetup.terminal")}</button>
+            <button type="button" className="wb-link-button" aria-pressed={view === "split"} onClick={showSplit}>{t("board.segment.chat")} + {t("engineSetup.terminal")}</button>
+            {startError && !picker && <span role="alert">{startError}</span>}
+          </> : <button type="button" className="wb-link-button" onClick={openAgentTerminal}>{t("workspaceUi.copy11")}</button>}
           <button type="button" className="wb-link-button" onClick={() => void load()}>{t("workspaces.refresh")}</button>
         </footer>
         {picker ? (

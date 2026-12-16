@@ -229,6 +229,24 @@ describe("the workbench shell", () => {
     expect(after).toBe(before + 1);
   });
 
+  it("switches views within a workspace tab without starting another agent", async () => {
+    fixture.missions = [mission({ workspaceId: "ws" })];
+    fixture.terminals = [{ ...terminal(), kind: "nativeTui" }];
+    await render();
+    await act(async () => host.querySelector<HTMLButtonElement>('button[title="Open Ship the workbench"]')!.click());
+    const switchView = (index: number) => act(async () => host.querySelectorAll<HTMLButtonElement>(".wb-status button[aria-pressed]")[index]!.click());
+    const view = () => host.querySelector(".wb-body")?.getAttribute("data-view");
+    expect(view()).toBe("conversation");
+    await switchView(1);
+    expect(view()).toBe("terminal");
+    await switchView(0);
+    expect(view()).toBe("conversation");
+    await switchView(1);
+    expect(fixture.startTerminal).not.toHaveBeenCalled();
+    await switchView(2);
+    expect(view()).toBe("split");
+  });
+
   it("starts an agent terminal on the mission's computer with its agent's tool, then refreshes", async () => {
     fixture.missions = [mission()];
     await render();
