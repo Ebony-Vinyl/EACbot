@@ -105,7 +105,8 @@ export function composeServer(composition: ServerComposition): ComposedServer {
   if (composition.workspaces) registerWorkspaceRoutes(router, composition.workspaces);
   if (composition.workspaces) registerReview(router, composition.workspaces, composition.snapshots);
   const delivered = composition.workerRuntime && composition.workspaces && composition.bots
-    ? registerWorkers(router, composition.workerRuntime, composition.workspaces, composition.bots) : undefined;
+    ? registerWorkers(router, composition.workerRuntime, composition.workspaces, composition.bots,
+      missionId => events.publish({ kind: "approval.updated", missionId })) : undefined;
   if (composition.workspaces) registerDelivery(router, composition.workspaces, undefined, delivered);
   if (composition.herdr) registerHerdrRoutes(router, composition.herdr);
   registerEventsRoute(router, { events, now, missions: composition.missions });

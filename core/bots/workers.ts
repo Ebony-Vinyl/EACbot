@@ -46,6 +46,7 @@ export function registerWorkers(
   r: MissionRuntime,
   spaces: Workspaces,
   bots: BotHomes,
+  notify?: (missionId: string) => void,
 ) {
   const db = r.contextValue.db;
   const path = "/api/v1/workers";
@@ -289,6 +290,7 @@ export function registerWorkers(
       task,
       input.needsPR === true ? 1 : 0,
     );
+    notify?.(m.id);
     return { status: 201, body: read(id) };
   }
   r.proposalFactory = async (origin, runId) => {
@@ -383,6 +385,7 @@ export function registerWorkers(
             j.task.slice(0, 180),
             JSON.stringify([{ kind: "dispatch", value: j.id }]),
           );
+      notify?.(j.origin);
       if (action === "confirm") void launch(j).catch(() => fail(j.id));
       return { status: 200, body: read(j.id) };
     });
