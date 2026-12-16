@@ -29,6 +29,8 @@ import type { AgentKind } from "../../packages/contracts/agents.ts";
 import type { AgentCatalogPort, EnvironmentPort } from "../http/ports.ts";
 import type { ChildLike, SpawnFn } from "../agents/transport/types.ts";
 
+const pairingScope = process.env.EAC_CORE_PAIR_SCOPE ?? "device";
+if (pairingScope !== "owner" && pairingScope !== "device") throw new Error("EAC_CORE_PAIR_SCOPE must be owner or device");
 const dataDir = process.env.EAC_CORE_DATA_DIR ?? join(process.cwd(), ".eacbot-core");
 void cleanupReviews().catch(() => console.warn("无法清理过期差异临时目录"));
 mkdirSync(dataDir, { recursive: true, mode: 0o700 });
@@ -68,6 +70,7 @@ const identity = new IdentityService();
 
 const bots = new BotHomes(dataDir, (kind, id) => runtime.contextValue.resolveInstance?.(kind, id));
 const server = await startServer({
+  pairingScope: desktop ? "device" : pairingScope,
   allowRemote: !useFake,
   bots,
   workerRuntime: runtime,
@@ -89,14 +92,14 @@ const server = await startServer({
 });
 process.stdout.write(`EACbot core listening at ${server.url}\n`);
 if (desktop) {
-  const announce = (code: string) => {
-    const issued = server.identity.pair({ code, label: "EACbot Desktop", loopback: true, requestedScope: "owner" });
+  const announce = () => {
+    const issued = server.identity.desktopOwner();
     process.send!({ type: "eac-core-ready", connection: { baseUrl: `${server.url}/api/v1`, token: issued.token, session: { ...issued.session, expiresAt: new Date(issued.session.expiresAt).toISOString() } } });
-    server.identity.issuePairingCode();
+
   };
-  announce(server.pairing.code);
+  announce();
   process.on("message", (message: { type?: string }) => {
-    if (message?.type === "eac-core-renew") announce(server.identity.issuePairingCode().code);
+    if (message?.type === "eac-core-renew") announce();
   });
 }
 

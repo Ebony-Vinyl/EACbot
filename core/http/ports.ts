@@ -14,6 +14,7 @@ export type MissionReadPolicy = (caller: Caller, mission: Mission) => boolean;
  * through `execute`, which is where command ids, revisions and durable
  * acceptance already live: this layer owns no task state of its own. */
 export interface MissionPort {
+  canRead?(caller: Caller, id:string):boolean;
   execute(command: MissionCommand): Promise<CommandResult>;
   workspaceCwd(mission: Mission, workspaceId: string): string;
   getMission(id: string): Mission | undefined;

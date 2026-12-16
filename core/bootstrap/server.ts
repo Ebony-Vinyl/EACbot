@@ -24,6 +24,8 @@ import { registerEventsRoute } from "../http/events-route.ts";
 import { registerTerminalStreamRoute } from "../http/terminal-stream.ts";
 import type { AgentCatalogPort, EnvironmentPort, MissionPort, TerminalPort, TerminalStreamHandler } from "../http/ports.ts";
 
+import { turnDiff } from "../review/query.ts";
+import { ApiError as GrantError } from "../http/errors.ts";
 import { islandAttention } from "../missions/attention.ts";
 import { machines } from "../http/machines.ts";
 import { EnvironmentStorePort } from "./environments.ts";
@@ -96,6 +98,24 @@ export function composeServer(composition: ServerComposition): ComposedServer {
     startedAt,
   };
   registerRoutes(deps);
+  router.get("/api/v1/missions/:missionId/diff/:run", "readonly", async ctx => {
+    const id = ctx.params.missionId!;
+    const run = ctx.params.run!;
+    const runtime = composition.workerRuntime;
+    const visible = () => ctx.caller && composition.missions.canRead?.(ctx.caller,id);
+    if (!visible() || !runtime || !composition.snapshots || runtime.store.getRun(run)?.missionId !== id)
+      throw new GrantError("not_found","回合不可用",404);
+    const workspace = runtime.store.getMission(id)?.workspaceId;
+    if (!workspace) throw new GrantError("not_found","工作区不可用",404);
+    try {
+      const {before,after} = composition.snapshots.images(workspace,run);
+      const body = await turnDiff(before,after,ctx.query.get("file") ?? undefined);
+      if (visible()) return {status:200,body};
+    } catch {
+      throw new GrantError("review_unavailable","回合差异不可用",409);
+    }
+    throw new GrantError("forbidden","授权已失效",403);
+  });
   if (composition.snapshots) registerSnapshots(router, composition.snapshots);
   if (composition.bots) {
     registerBots(router, composition.bots);
@@ -109,7 +129,7 @@ export function composeServer(composition: ServerComposition): ComposedServer {
       missionId => events.publish({ kind: "approval.updated", missionId })) : undefined;
   if (composition.workspaces) registerDelivery(router, composition.workspaces, undefined, delivered);
   if (composition.herdr) registerHerdrRoutes(router, composition.herdr);
-  registerEventsRoute(router, { events, now, missions: composition.missions });
+  registerEventsRoute(router, { identity: composition.identity, events, now, missions: composition.missions });
   registerTerminalStreamRoute(router, { terminals: composition.terminals, handler: composition.terminalStreams });
 
   if(composition.workerRuntime && composition.bots)registerGroups(router,composition.workerRuntime,composition.bots);

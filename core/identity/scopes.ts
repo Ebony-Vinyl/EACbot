@@ -1,6 +1,5 @@
-/** What a paired client may do. `readonly` reads only; `device` also mutates
- * missions, approvals and terminal tickets; `owner` additionally changes the
- * user's environments and revokes other sessions.
+/** Devices need an explicit resource grant. Only the owner manages resources.
+ * The device scope additionally permits individually granted approval decisions.
  *
  * The HTTP layer names a required scope per route, so a new route cannot be
  * added without deciding which scope it needs. */
