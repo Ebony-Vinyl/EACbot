@@ -102,12 +102,13 @@ object MissionCommands {
         answer: String? = null,
         by: String? = null,
         requestKind: String = "approval",
+        canDecline: Boolean = false,
     ): MissionCommandRequest {
         require(decision == "allow" || decision == "deny" || decision == "answer") {
             "decision must be allow, deny or answer"
         }
         require(when (requestKind) {
-            "question" -> decision == "answer" && !answer.isNullOrBlank()
+            "question" -> (decision == "answer" && !answer.isNullOrBlank()) || (canDecline && decision == "deny" && answer == null)
             "approval" -> decision != "answer" && answer == null
             else -> false
         }) { "decision does not match the pending request" }

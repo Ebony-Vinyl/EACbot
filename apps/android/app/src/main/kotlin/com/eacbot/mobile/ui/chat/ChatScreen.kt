@@ -153,7 +153,7 @@ fun ChatScreen(
                             is ConversationItem.ApprovalCard -> ApprovalCard(
                                 item = item,
                                 busy = state.sending,
-                                onResolve = { decision, answer -> viewModel.resolveApproval(item.approvalId, decision, answer, item.requestKind) },
+                                onResolve = { decision, answer -> viewModel.resolveApproval(item.approvalId, decision, answer, item.requestKind, item.canDecline) },
                             )
                             is ConversationItem.QuestionCard -> QuestionCard(item, state.sending, viewModel::answerQuestion)
                             is ConversationItem.RunMarker -> RunMarkerLine(item.kind, item.detail)

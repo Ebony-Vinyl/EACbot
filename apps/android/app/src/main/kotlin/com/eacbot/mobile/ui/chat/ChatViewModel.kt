@@ -140,7 +140,7 @@ class ChatViewModel(
         MissionCommands.cancel(mission.id, mission.revision, commandIds.next("cancel"), cascade = cascade)
     }
 
-    fun resolveApproval(approvalId: String, decision: String, answer: String? = null, requestKind: String = "approval") = mutate { mission ->
+    fun resolveApproval(approvalId: String, decision: String, answer: String? = null, requestKind: String = "approval", canDecline: Boolean = false) = mutate { mission ->
         MissionCommands.resolveApproval(
             missionId = mission.id,
             approvalId = approvalId,
@@ -148,6 +148,7 @@ class ChatViewModel(
             decision = decision,
             commandId = commandIds.next("approval"),
             requestKind = requestKind,
+            canDecline = canDecline,
             answer = answer,
         )
     }

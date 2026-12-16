@@ -207,9 +207,12 @@ fun ApprovalCard(
             when (item.requestKind) {
                 "approval" -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     SecondaryButton("拒绝", { onResolve("deny", null) }, Modifier.weight(1f), enabled = !busy)
-                    PrimaryButton("允许", { onResolve("allow", null) }, Modifier.weight(1f), enabled = !busy)
+                    PrimaryButton("允许一次", { onResolve("allow", null) }, Modifier.weight(1f), enabled = !busy)
                 }
-                "question" -> AnswerBox(answer, { answer = it }, busy) { onResolve("answer", answer.trim()) }
+                "question" -> {
+                    AnswerBox(answer, { answer = it }, busy) { onResolve("answer", answer.trim()) }
+                    if (item.canDecline) SecondaryButton("拒绝", { onResolve("deny", null) }, Modifier.fillMaxWidth(), enabled = !busy)
+                }
                 else -> Text("不支持此请求，请在原生界面处理。")
             }
         } else {
