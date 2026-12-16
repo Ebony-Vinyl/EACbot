@@ -1,3 +1,4 @@
+import { BotHome } from "./BotHome";
 import { ReviewContext } from "./WorkspaceDetails";
 import { useContext, useEffect, useState } from "react";
 import { Circle, CircleAlert, CircleCheck, CircleHelp, CirclePause, CircleX, Clock, Play } from "lucide-react";
@@ -38,6 +39,7 @@ export function projectTree(rows: Workspace[], missions: readonly Mission[]) {
     space(row.projectId, basename(root?.directory || row.directory), row.workspaceId, row.branch || basename(row.directory), row.directory);
   }
   for (const task of sortMissions(missions)) {
+    if (task.botId) continue;
     const row = index.get(task.workspaceId ?? "");
     const env = task.environment;
     const group = row
@@ -138,6 +140,7 @@ export function AdeSidebar({
       </details>
       {bot ? (
         <>
+          <BotHome missions={missions} open={onOpenMission} />
           {app &&
             [...app.state.bots.filter((b) => !b.hidden), ...app.state.groups].map((b) => (
               <button key={b.id} type="button" onClick={() => app.dispatch({ type: "select", id: b.id })}>
