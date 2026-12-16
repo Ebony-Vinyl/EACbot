@@ -1,3 +1,4 @@
+import { Snapshots } from "../snapshots/outbox.ts";
 import { workspacePolicy } from "./run-policy.ts";
 import { dispatchEffect, unresolvedEffects, type UnresolvedEffect } from "./outbox.ts";
 import type { AgentAdapter, NativeResponseDelivery } from "../../packages/contracts/adapter.ts";
@@ -64,6 +65,7 @@ export class MissionRuntime {
   readonly log: EventLog;
   readonly records: RecordStore;
   readonly registry: CommandRegistry;
+  readonly snapshots: Snapshots;
   private readonly db: Database;
   private readonly options: MissionRuntimeOptions;
   private readonly context: MissionContext;
@@ -72,6 +74,7 @@ export class MissionRuntime {
   constructor(options: MissionRuntimeOptions) {
     this.options = options;
     this.db = openDatabase(options.databasePath);
+    this.snapshots = new Snapshots(this.db, options.databasePath);
     this.store = new MissionStore(this.db);
     this.log = new EventLog(this.db);
     this.records = new RecordStore(this.db);
@@ -210,6 +213,7 @@ export class MissionRuntime {
   }
 
   close(): void {
+    this.snapshots.close();
     this.listeners.clear();
     this.store.close();
   }
@@ -217,6 +221,7 @@ export class MissionRuntime {
   private publishLatest(missionId: string, runId?: string): void {
     const mission = this.store.getMission(missionId);
     if (!mission) return;
+    this.snapshots.schedule();
     const latest = this.db.prepare("SELECT event_id, type, run_id FROM mission_events WHERE mission_id = ? ORDER BY seq DESC LIMIT 1").get(missionId);
     if (!latest) return;
     const eventId = String(latest.event_id);
@@ -369,6 +374,11 @@ export class MissionRuntime {
     const mission = this.store.requireMission(missionId);
     const adapter = this.requireAdapter(mission);
     try {
+      const policy = this.routing(mission).policy;
+      if (policy) {
+        await this.snapshots.begin(run.id, policy.workspaceId, policy.cwd);
+        if (this.store.requireMission(missionId).activeRunId !== run.id || isTerminalRunStatus(this.store.requireRun(run.id).status)) return;
+      }
       const handle = await adapter.start(
         {
           missionId: mission.id,
@@ -394,6 +404,11 @@ export class MissionRuntime {
     const mission = this.store.requireMission(missionId);
     const adapter = this.requireAdapter(mission);
     try {
+      const policy = this.routing(mission).policy;
+      if (policy) {
+        await this.snapshots.begin(run.id, policy.workspaceId, policy.cwd);
+        if (this.store.requireMission(missionId).activeRunId !== run.id || isTerminalRunStatus(this.store.requireRun(run.id).status)) return;
+      }
       const handle = await adapter.resume(
         {
           missionId: mission.id,

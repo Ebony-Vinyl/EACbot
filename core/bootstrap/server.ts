@@ -1,3 +1,5 @@
+import { registerSnapshots } from "../snapshots/routes.ts";
+import type { Snapshots } from "../snapshots/outbox.ts";
 import type { Workspaces } from "../workspaces/service.ts";
 import { registerWorkspaceRoutes } from "../workspaces/routes.ts";
 import type { HerdrSessions } from "../herdr/sessions.ts";
@@ -16,6 +18,7 @@ import type { AgentCatalogPort, EnvironmentPort, MissionPort, TerminalPort, Term
 export const SERVER_VERSION = "0.2.0-core.1";
 
 export interface ServerComposition {
+  readonly snapshots?: Snapshots;
   readonly workspaces?: Workspaces;
   readonly herdr?: HerdrSessions;
   readonly missions: MissionPort;
@@ -75,6 +78,7 @@ export function composeServer(composition: ServerComposition): ComposedServer {
     startedAt,
   };
   registerRoutes(deps);
+  if (composition.snapshots) registerSnapshots(router, composition.snapshots);
   if (composition.workspaces) registerWorkspaceRoutes(router, composition.workspaces);
   if (composition.herdr) registerHerdrRoutes(router, composition.herdr);
   registerEventsRoute(router, { events, now, missions: composition.missions });
