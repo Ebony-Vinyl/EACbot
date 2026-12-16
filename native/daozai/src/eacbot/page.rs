@@ -285,6 +285,11 @@ fn needs_you(ui: &mut egui::Ui, state: &mut State, snapshot: &Snapshot, commands
                     }
                 });
                 if item.kind != "question" { return; }
+                if item.actions.iter().any(|op| op == "resolve") && ui.small_button(crate::tr!("拒绝回答", "Decline")).clicked() {
+                    state.emit(&item.target, pending_preconditions(item), "resolve",
+                        json!({"approvalId":item.request.approval_id,"decision":"deny"}), commands);
+                    return;
+                }
                 let Some(answer) = &item.answer else { return; };
                 if answer.format != "text" {
                     if let Some(options) = &answer.options {

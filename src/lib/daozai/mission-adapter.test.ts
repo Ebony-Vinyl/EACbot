@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createMissionStore, missionDraft, setMissionDraft } from "../../../packages/client-runtime/mission-store";
 import type { Mission, PendingMissionApproval } from "../../../packages/contracts/mission";
 import type { DaozaiActionRequest } from "../../../shared/daozai";
-import { handleMissionAction, missionCommandOutcome, projectMissionPending, projectMissionWork } from "./mission-adapter";
+import { handleMissionAction, missionCommandOutcome, projectMissionPending, projectMissionWork } from "./attention-adapter";
 
 vi.mock("@/next/personal/actions", () => ({ missionActions: { interrupt: vi.fn(async () => ({ commandId: "stop", missionRevision: 4 })), submitInput: vi.fn(), resolve: vi.fn(), steer: vi.fn() } }));
 const mission = { id: "mission-a", rootMissionId: "mission-a", title: "Task", status: "running", revision: 3, activeRunId: "run-a", updatedAt: "2026-12-11T00:00:00Z", acceptedAt: "2026-12-11T00:00:00Z" } as Mission;
