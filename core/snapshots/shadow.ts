@@ -2,7 +2,7 @@ import { execFile, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join, resolve, sep, dirname } from "node:path";
-import { homedir } from "node:os";
+import { protectedRoot } from "./protected.ts";
 import { promisify } from "node:util";
 
 export const digest = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -102,13 +102,12 @@ export class Shadow {
 
   constructor(storage: string, workspace: string, root: string) {
     if (root.split(sep).some(name => /^\.(git|eacbot-secrets)$/i.test(name))) throw Error("受保护目录");
+    if (protectedRoot(root)) throw Error("受保护目录");
     this.root = root;
     mkdirSync(storage, { recursive: true, mode: 0o700 });
     storage = realpathSync(storage);
     this.repo = join(storage, digest(workspace));
     if (realpathSync(root) !== root || dirname(root) === root || (resolve(storage) + sep).startsWith(root + sep)) throw Error("工作区路径不可用");
-    const home = homedir();
-    if ([home, ...["Documents", "Desktop", "Downloads"].map(name => join(home, name))].some(path => stat(path) && realpathSync(path) === root)) throw Error("受保护目录");
     this.env = { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: process.platform === "win32" ? "NUL" : "/dev/null" };
     if (stat(this.repo) && realpathSync(this.repo) !== this.repo) throw Error("影子仓库路径异常");
     if (!stat(join(this.repo, "HEAD"))) {
