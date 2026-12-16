@@ -276,8 +276,14 @@ sending goes at once: `DELETE /api/attachments/<name>`, its uploader only, while
 layers (`workspaces/<bot>--member-<person>`, their journal and search index); their "About you" and profile
 (`people/<person>/`); their own connections, keys and MCP sign-ins; and their own browser of every bot and shared
 profile. Nothing of it is handed to an admin. Each conversation keeps its starter in `thread-starters.json` (a hash), so a
-record that still names it (a usage trace, an activity row) stays theirs and no admin reads it there. An export of their
-own chats before they go is not built.
+record that still names it (a usage trace, an activity row) stays theirs and no admin reads it there. Before leaving, use **Settings → Profile → 导出我的私聊** while signed in. Administrators should ask each member to export and check their own archive before removal. Removal still deletes personal data. Previously deleted messages cannot be recovered.
+
+### Before closing a team
+
+1. Pause new work, finish active conversations and handle pending approvals. Each member, including the owner, downloads their own file. Keep the download private and encrypt backups separately. The download contains readable message text and card placeholders, not executable cards, agent permissions, login sessions or automation rules. Shared attachments have a reference and digest only. Resolve any ownership errors before leaving.
+2. Put the unmodified file named `member-archive.json` in a new offline directory. In a separate personal core, select this directory in the legacy import panel. Preview counts, confirm and compare conversations, messages and files with the package counts. Verify representative files before leaving. Do not combine different members’ files in one library. Downloaded files use a .bin suffix. Verify the digest before opening. A file is limited to 64 MiB and the source files together to 192 MiB. For larger exports, keep the team running until migration can be completed.
+3. The owner separately exports the encrypted workspace backup. Its manifest counts shared data and records per-file SHA-256 hashes. The pairedMembers field lists locally known active members, their roles and session scopes. Export the authoritative roster and permission assignments separately from Admin, including people who never paired here. Compare them against the manifest. Do not request members’ private archives.
+4. Restore the shared backup in an isolated environment, compare counts and verify no private history appears. Keep the old service available until everyone has verified their own copy. Never use a raw volume as a shared export.
 
 **A member's own code (their phone).** `POST /api/team/phone-pairing` (any team session, Member included) makes a pairing
 code carrying the caller's `member` claim (address, role, the role's scopes) and the time the Admin last vouched for

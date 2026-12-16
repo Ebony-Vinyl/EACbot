@@ -7,11 +7,12 @@ import { DatabaseSync } from "node:sqlite";
 import { isLayerId, layerAudience } from "./audience.ts";
 import { CLOUD_NOBODY_KEY, CLOUD_OUTSIDE_KEY } from "./cloud-sharing.ts";
 
-const PERSON = /^p_[\w-]{22}$/;
+import { classifyTeam } from "../packages/team-archive/privacy.ts";
 const MARKERS: ReadonlySet<string> = new Set([CLOUD_NOBODY_KEY, CLOUD_OUTSIDE_KEY]);
 const IN_CHUNK = 500;
 
 export interface TeamPrivacy {
+  shared?: ReadonlySet<string>;
   /** The conversations that are one member's alone. */
   threads: ReadonlySet<string>;
   /** Each member's own EACbot: everything of it is theirs. */
@@ -25,30 +26,10 @@ const record = (value: unknown): value is Row => value !== null && typeof value 
 function readJson(file: string): unknown {
   try { return JSON.parse(readFileSync(file, "utf8")); } catch { return null; }
 }
-const rows = (value: unknown): Row[] => (Array.isArray(value) ? value.filter(record) : []);
-const ownBot = (bot: Row): boolean => record(bot.defaultBot) && typeof bot.defaultBot.person === "string" && bot.defaultBot.person.trim() !== "";
-
 /** What a Team Cloud's export must leave out; null anywhere else, where nothing is left out. */
 export function teamPrivateThreads(files: { starters: string; groups: string; bots: string }, env: NodeJS.ProcessEnv = process.env): TeamPrivacy | null {
   if (env.EAC_CLOUD_ROLE !== "team") return null;
-  const rooms = new Set<string>();
-  for (const group of rows(readJson(files.groups))) {
-    if (typeof group.threadId === "string") rooms.add(group.threadId);
-    for (const task of rows(group.tasks)) if (typeof task.threadId === "string") rooms.add(task.threadId);
-  }
-  const threads = new Set<string>();
-  const starters = readJson(files.starters);
-  for (const [threadId, person] of Object.entries(record(starters) ? starters : {})) {
-    if (typeof person === "string" && PERSON.test(person) && !MARKERS.has(person) && !rooms.has(threadId)) threads.add(threadId);
-  }
-  const bots = new Set<string>();
-  for (const bot of rows(readJson(files.bots))) {
-    if (!ownBot(bot) || typeof bot.id !== "string") continue;
-    bots.add(bot.id);
-    if (typeof bot.threadId === "string") threads.add(bot.threadId);
-    for (const task of rows(bot.tasks)) if (typeof task.threadId === "string") threads.add(task.threadId);
-  }
-  return { threads, bots, attachments: new Set() };
+  return classifyTeam(readJson(files.starters), existsSync(files.groups) ? readJson(files.groups) : [], readJson(files.bots), MARKERS);
 }
 
 const memberLayer = (id: string): boolean => isLayerId(id) && layerAudience(id).startsWith("member:");
@@ -135,6 +116,9 @@ export function teamPrivateAttachments(root: string, messages: string, privacy: 
   if (existsSync(messages)) {
     const db = new DatabaseSync(messages, { readOnly: true });
     try {
+      const unknown = db.prepare("SELECT DISTINCT thread_id FROM messages").all()
+        .map(row=>String(row.thread_id)).filter(id=>!privacy.threads.has(id)&&!privacy.shared?.has(id));
+      if (unknown.length) throw Error(unknown.map(id=>id+" 无法核实会话归属").join("\n"));
       for (const row of db.prepare("SELECT thread_id AS thread, json FROM messages").all()) {
         const names = attachmentsIn(String(row.json));
         for (const name of names) (privacy.threads.has(String(row.thread)) ? candidates : kept).add(name);

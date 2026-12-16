@@ -60,6 +60,8 @@ export function registerLegacy(router: Router, bots: BotHomes) {
       const digest = sha(payload);
       counts[e.kind] = (counts[e.kind] ?? 0) + 1;
       if (!old) added[e.kind] = (added[e.kind] ?? 0) + 1;
+      if (old && e.key.startsWith("private:") && old.digest !== digest)
+        invalid("同一成员归档条目发生变化，请在独立个人库中导入");
       if (old && old.owner !== e.owner) invalid("旧编号归属冲突：" + e.key);
       let update = false;
       if (old && old.digest !== digest) {
@@ -198,6 +200,13 @@ export function registerLegacy(router: Router, bots: BotHomes) {
     }
   });
   router.get(base, "owner", (ctx) => {
+    const file = ctx.query.get("privateFile");
+    if(file){
+      const row=db.prepare("SELECT payload FROM legacy_archive WHERE kind='privateFile' AND id=?").get(file);
+      if(!row)invalid("没有这个归档文件");
+      const {name,digest,data}=JSON.parse(String(row.payload));
+      return {status:200,body:{name,digest,data}};
+    }
     const thread = ctx.query.get("thread");
     if (thread) {
       const found = db
@@ -233,7 +242,7 @@ export function registerLegacy(router: Router, bots: BotHomes) {
     }
     const rows = db
       .prepare(
-        "SELECT id,kind,old_id,owner,payload FROM legacy_archive WHERE kind IN ('bot','group','thread','assignment','automation') ORDER BY rowid",
+        "SELECT id,kind,old_id,owner,CASE WHEN kind='privateFile' THEN json_remove(payload,'$.data') ELSE payload END AS payload,CASE WHEN kind='privateFile' THEN json_type(payload,'$.data') END AS stored FROM legacy_archive WHERE kind IN ('private','privateFile','bot','group','thread','assignment','automation') ORDER BY rowid",
       )
       .all();
     return {
@@ -243,7 +252,8 @@ export function registerLegacy(router: Router, bots: BotHomes) {
           const v = JSON.parse(String(row.payload));
           return {
             id: row.id,
-            old: row.old_id,
+            old: row.kind==="private" ? v.originalId : row.old_id,
+            ...(row.kind==="privateFile"?{digest:v.digest,shared:!row.stored}:{}),
             ...(row.kind==="bot"?{
               active:!!bots.activation(String(row.id)),
               changed:!!db.prepare("SELECT 1 FROM archive_versions WHERE bot=? AND first<>latest").get(row.id!),
