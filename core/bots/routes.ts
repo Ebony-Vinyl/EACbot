@@ -1,3 +1,4 @@
+import { registerLegacy } from "./legacy-import.ts";
 import { registerItems } from "./items.ts";
 import { AGENT_KINDS } from "../../packages/contracts/agents.ts";
 import { readJsonBody } from "../http/body.ts";
@@ -8,6 +9,7 @@ import type { BotHomes } from "./home.ts";
 
 export function registerBots(router: Router, bots: BotHomes) {
   registerItems(router,bots);
+  registerLegacy(router,bots);
   const root = "/api/v1/bots";
   router.get(root, "owner", () => ({ status: 200, body: { bots: bots.list() } }));
   for (const suffix of ["", "/:id"]) {

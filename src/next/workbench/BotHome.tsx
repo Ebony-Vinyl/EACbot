@@ -1,3 +1,4 @@
+import { LegacyImport } from "./LegacyImport";
 import { Groups } from "./Groups";
 import { Automations } from "./Automations";
 import { Workers } from "./Workers";
@@ -66,6 +67,7 @@ export function BotHome(props: Props) {
   const bot = bots.find((b) => b.id === id) ?? bots[0];
   return (
     <div className="bot-home">
+      <LegacyImport />
       <Groups bots={bots.filter(b=>b.agent!=="hermes"&&b.agent!=="openCode")} open={props.open} />
       <details open={!bots.length}>
         <summary>新建 Bot</summary>
