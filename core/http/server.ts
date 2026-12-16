@@ -251,15 +251,22 @@ function authenticate(options: HttpLayerOptions, route: Route, req: IncomingMess
     if (ticket === null || ticket.length === 0) throw new IdentityError("unauthenticated", "a ticket is required");
     const grant = options.identity.redeemTicket(ticket, route.ticketPurpose);
     const caller: Caller = { sessionId: grant.sessionId, scope: grant.scope };
-    restrictDevice(route,caller); requireScope(caller, route.scope);
+    checkAccess(req, route, caller);
     return caller;
   }
 
   const header = req.headers.authorization;
   const authenticated = options.identity.authenticateHeader(Array.isArray(header) ? header[0] : header);
   const caller: Caller = { sessionId: authenticated.session.id, scope: authenticated.scope };
-  restrictDevice(route,caller); requireScope(caller, route.scope);
+  checkAccess(req, route, caller);
   return caller;
+}
+
+function checkAccess(req: IncomingMessage, route: Route, caller: Caller) {
+  if (req.headers["x-eac-device-forward"] !== undefined && caller.scope === "owner")
+    throw new ApiError("forbidden", "手机链路不接受主人会话", 403);
+  restrictDevice(route, caller);
+  requireScope(caller, route.scope);
 }
 
 function requireScope(caller: Caller, required: PermissionScope): void {
