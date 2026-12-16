@@ -2,6 +2,7 @@
 // edits those lines. prepare-release.yml runs it on each release.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { lineCount, serverLines, sourceFiles } from "./source-files.mjs";
 
 const ROOT = new URL("../", import.meta.url);
 const SIZES = "scripts/testing/file-size-ratchet.test.ts";
@@ -18,7 +19,7 @@ function block(text, name) {
 }
 
 /** `file` keeps the lower of its number and its line count; a file gone or under the list's threshold leaves it. */
-export function tightenSizes(text, linesOf) {
+export function tightenSizes(text, linesOf, serverTotal) {
   const { open, close } = block(text, "LINES");
   const changes = [];
   const lines = text.slice(open, close).split("\n").flatMap((line) => {
@@ -31,7 +32,13 @@ export function tightenSizes(text, linesOf) {
     changes.push(`${file}: ${written} → ${now}`);
     return [`${indent}"${file}": ${now},`];
   });
-  return { text: text.slice(0, open) + lines.join("\n") + text.slice(close), changes };
+  const sizes = text.slice(0, open) + lines.join("\n") + text.slice(close);
+  const updated = sizes.replace(/^const SERVER_LINES = (\d+);$/m, (current, previous) => {
+    if (!Number.isSafeInteger(serverTotal) || serverTotal < 0 || serverTotal >= Number(previous)) return current;
+    changes.push(`server/ total: ${previous} → ${serverTotal}`);
+    return `const SERVER_LINES = ${serverTotal};`;
+  });
+  return { text: updated, changes };
 }
 
 /** Each needle keeps the lower of its number and how often server/index.ts has it now. */
@@ -52,9 +59,9 @@ export function tightenRoutes(text, timesOf) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const path = (file) => new URL(file, ROOT);
-  const linesOf = (file) => existsSync(path(file)) ? readFileSync(path(file), "utf8").split("\n").length - 1 : null;
+  const linesOf = (file) => existsSync(path(file)) ? lineCount(file) : null;
   const index = readFileSync(path("server/index.ts"), "utf8");
-  const sizes = tightenSizes(readFileSync(path(SIZES), "utf8"), linesOf);
+  const sizes = tightenSizes(readFileSync(path(SIZES), "utf8"), linesOf, serverLines(sourceFiles()));
   const routes = tightenRoutes(readFileSync(path(ROUTES), "utf8"), (needle) => index.split(needle).length - 1);
   if (sizes.changes.length) writeFileSync(path(SIZES), sizes.text);
   if (routes.changes.length) writeFileSync(path(ROUTES), routes.text);

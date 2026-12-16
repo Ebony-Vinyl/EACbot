@@ -1,16 +1,13 @@
-// What the pre-push hook checks: only the files the push changes, in seconds. CI still checks everything. This stops
-// the failures that are certain on every platform before they cost a CI run. Only a finding about this push stops it: no
-// origin/main, a dependency out of step, the time budget running out or main's own red all leave the push to CI.
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { coreImports, isCoreSource } from "./core-boundary.mjs";
+import { countedSource } from "./source-files.mjs";
 
 const BUDGET_MS = 30_000;
 const CODE = /\.[cm]?[jt]sx?$/;
-// The tree the size ratchet counts, without tests, and the sources the vocabulary test reads.
-const RATCHETED = /^(?:server|shared|src|scripts|evals|electron|companion)\/.+\.(?:ts|tsx|mjs|cjs)$/;
 const WORDED = /^(?:src|server)\/.+\.(?:ts|tsx|json)$/;
 const isTest = (file) => /\.test\.[cm]?[jt]sx?$/.test(file) || file.includes("/testing/");
 
@@ -28,7 +25,7 @@ export function checksFor(files) {
   if (code.length > 0) checks.push({ name: "lint", command: "node_modules/.bin/oxlint", args: ["--deny-warnings", ...code] });
   if (files.some((file) => file.startsWith("src/locales/"))) checks.push({ name: "locale catalogs", command: "node", args: ["scripts/generate-locale.mjs", "--check"] });
   const guards = [
-    ...(files.some((file) => RATCHETED.test(file) && !isTest(file)) ? ["scripts/testing/file-size-ratchet.test.ts"] : []),
+    ...(files.some(countedSource) ? ["scripts/testing/file-size-ratchet.test.ts"] : []),
     ...(files.some((file) => WORDED.test(file) && !isTest(file)) ? ["src/locales/vocabulary.test.ts"] : []),
   ];
   if (guards.length > 0) checks.push({ name: "source guards", guards });
@@ -46,10 +43,13 @@ function runGuards(guards, files, timeout) {
     const run = spawnSync("node_modules/.bin/vitest", ["run", ...guards, "--reporter=default", "--reporter=json", `--outputFile.json=${report}`], { encoding: "utf8", timeout, maxBuffer: 16 * 1024 * 1024 });
     if (run.error) return { unknown: run.error.code === "ETIMEDOUT" ? `past ${BUDGET_MS / 1000} s` : run.error.code };
     if (!existsSync(report)) return { unknown: "it did not start" };
-    if (JSON.parse(readFileSync(report, "utf8")).numFailedTests === 0) return {};
+    const result = JSON.parse(readFileSync(report, "utf8"));
+    if (result.numFailedTests === 0) return {};
     const output = `${run.stdout}${run.stderr}`;
-    // The vocabulary test names a catalog's key, not the catalog.
-    if (files.some((file) => output.includes(file) || file === "src/locales/en.json")) {
+    const vocabulary = files.includes("src/locales/en.json") &&
+      result.testResults.some(suite => suite.status === "failed" && suite.name.endsWith("vocabulary.test.ts"));
+    const serverTotal = files.some(file => file.startsWith("server/") && countedSource(file)) && output.includes("server/ source total:");
+    if (vocabulary || serverTotal || files.some(file => output.includes(file))) {
       console.error(output);
       return { failed: true };
     }
@@ -65,14 +65,27 @@ function main() {
   const started = Date.now();
   const head = git("rev-parse", "HEAD").trim();
   let files = [];
-  for (const sha of pushedCommits(readFileSync(0, "utf8"))) {
-    // The checks read the working tree, so they can only speak for what is checked out.
-    if (sha !== head) {
-      console.log(`pre-push: ${sha.slice(0, 9)} is not checked out here, so CI will check it`);
+  for (const sha of new Set(pushedCommits(readFileSync(0, "utf8")))) {
+    let base;
+    try { base = git("merge-base", "origin/main", sha).trim(); } catch { base = null; }
+    const changed = (base
+      ? git("diff", "--name-only", "--no-renames", "--diff-filter=d", "-z", base, sha)
+      : git("ls-tree", "-r", "--name-only", "-z", sha, "--", "core")).split("\0").filter(Boolean);
+    const problems = changed.filter(isCoreSource).flatMap(file => coreImports(file, git("show", `${sha}:${file}`)));
+    if (problems.length > 0) {
+      console.error("pre-push: core boundary failed\n" + problems.join("\n"));
+      process.exitCode = 1;
+      return;
+    }
+    if (!base) {
+      console.log("pre-push: no common origin/main, checked all core imports");
       continue;
     }
-    const base = git("merge-base", "origin/main", sha).trim();
-    files = git("diff", "--name-only", "--no-renames", "--diff-filter=d", "-z", base, sha).split("\0").filter(Boolean);
+    if (sha !== head) {
+      console.log(`pre-push: checked core imports for ${sha.slice(0, 9)}, working-tree checks require the checked-out commit`);
+      continue;
+    }
+    files = changed;
   }
   const present = files.filter((file) => existsSync(file));
   for (const { name, command, args, guards } of checksFor(present)) {
@@ -105,6 +118,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   try {
     main();
   } catch (error) {
-    console.log(`pre-push: could not read this push (${String(error.message).split("\n")[0]}), so CI will check it`);
+    console.error(`pre-push: could not verify this push (${String(error.message).split("\n")[0]})`);
+    process.exitCode = 1;
   }
 }

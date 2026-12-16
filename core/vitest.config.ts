@@ -6,7 +6,7 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["core/**/*.test.ts"],
-    setupFiles: ["server/testing/setup.ts"],
+    setupFiles: ["core/testing/setup.ts"],
     fileParallelism: false,
     testTimeout: 20_000,
     hookTimeout: 20_000,

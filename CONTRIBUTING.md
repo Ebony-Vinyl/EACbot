@@ -270,7 +270,7 @@ Every PR runs the same three checks and one summary; see [CI](docs/ci.md).
 
 Docker, docs, connector and platform-specific extra checks are available manually. Version/tag publishing and the enterprise CLA stay enabled. There is no nightly matrix or Boat routing. Linux CI does not replace platform or package acceptance for changes to those boundaries.
 
-A `pre-push` hook installed by `pnpm install` checks the files a push changes, in seconds: lint, the locale check when a catalog changed, and the size and vocabulary guards when a source they read changed. Typecheck and the suite stay in CI. A checkout without dependencies checks nothing and lets the push go. `git push --no-verify` skips it once; `EAC_SKIP_HOOKS=1` skips it for a session.
+The `pre-push` hook installed by `pnpm install` checks changed `core/` imports in each pushed commit, including tests. Keep shared Node code in a neutral package so neither core nor its test setup needs `server/`. For the checked-out commit the hook also runs lint, changed catalog checks and applicable size and vocabulary guards. A checkout without dependencies skips the hook. `EAC_SKIP_HOOKS=1` explicitly skips it for a session.
 
 Provider fakes under `server/testing/fake-*.ts` must stay dependency-free: they run as bare subprocesses and at least one is copied out of the repo by a test, so a relative import from the repo dies at link time. `server/testing/fakes-self-contained.test.ts` enforces it.
 
@@ -293,8 +293,9 @@ By contributing you agree your contributions are licensed under the
 
 The host is being split into modules under `server/host/` (rules in
 `server/host/README.md`) and `server/routes/` (`server/routes/README.md`).
-Two tests keep it from growing back: `scripts/testing/file-size-ratchet.test.ts`
-lists every source file over 1,000 lines and only lets a count go down, and
-`scripts/testing/index-route-ratchet.test.ts` counts the route guards left in
-index.ts. A move changes no behaviour (review it with
-`git diff --color-moved=dimmed-zebra`); a behaviour change is its own PR.
+`scripts/testing/file-size-ratchet.test.ts` limits both the total source lines
+under `server/` and individual files, including those in `core/` and `packages/`.
+The release script can lower these limits. `scripts/testing/index-route-ratchet.test.ts`
+counts the route guards left in index.ts. Review moves with
+`git diff --color-moved=dimmed-zebra` and keep behaviour changes in separate PRs.
+See the [phase 0 baseline](docs/verification/restructure-baseline.md) for the counting rules and local checks.
