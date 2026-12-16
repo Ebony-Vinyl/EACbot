@@ -1,4 +1,4 @@
-import { usageLimit } from "../../failure.ts";
+import { quotaDeadline, usageLimit } from "../../failure.ts";
 import { readdirSync, readFileSync } from "node:fs";
 import type {
   AgentAdapter, AgentCapabilities, AgentEvent, AgentImage, AgentSession, ApprovalDecision, ApprovalOutcome,
@@ -59,6 +59,7 @@ class ClaudeSession implements AgentSession {
   private initialized = false;
   private streamed = "";
   private limited = false;
+  private deadline: number | undefined;
   private readonly ready = Promise.withResolvers<void>();
 
   constructor(descriptor: AgentDescriptor, options: ClaudeAdapterOptions, input: SessionCreateInput) {
@@ -204,11 +205,17 @@ class ClaudeSession implements AgentSession {
         this.queue.push(this.emit(this.sessionId, this.turnId, { type: "usage.updated", ...usage }));
       }
       const ok = frame.is_error !== true && frame.subtype !== "error";
+      this.deadline ??= quotaDeadline(frame);
       const limited = this.limited || usageLimit(frame.result) || usageLimit(frame.errors);
       this.finish(ok, ok ? (typeof frame.subtype === "string" ? frame.subtype : "end_turn") : limited ? "usage_limit" : "failed");
       return;
     }
+    if (frame.type === "rate_limit_event" && (frame.rate_limit_info as {status?:string})?.status === "rejected") {
+      this.limited = true;
+      this.deadline = quotaDeadline(frame);
+    }
     if (frame.type === "assistant") {
+      if (usageLimit(frame.error)) this.deadline ??= quotaDeadline(frame.error);
       this.limited ||= usageLimit(frame.error);
       const message = frame.message as { content?: Array<{ type?: string; text?: string; name?: string; id?: string }> } | undefined;
       for (const block of message?.content ?? []) {
@@ -305,7 +312,7 @@ class ClaudeSession implements AgentSession {
     this.settled = true;
     this.ready.resolve();
     this.queue.push(this.emit(this.sessionId, this.turnId, {
-      type: "turn.completed", ok, stopReason, ...(!ok ? { failure: { class: stopReason === "usage_limit" ? "usage_limit" as const : "provider" as const } } : {}),
+      type: "turn.completed", ok, stopReason, ...(!ok ? { failure: { ...(stopReason === "usage_limit" && this.deadline ? { resetsAt: this.deadline } : {}), class: stopReason === "usage_limit" ? "usage_limit" as const : "provider" as const } } : {}),
     }));
     this.queue.close();
     this.child?.kill("SIGTERM");

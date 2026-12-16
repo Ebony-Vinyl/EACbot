@@ -139,6 +139,7 @@ export interface RunCompletedEvent extends AdapterEventEnvelope {
 
 export interface RunFailedEvent extends AdapterEventEnvelope {
   readonly type: "run.failed";
+  readonly resetsAt?: number;
   readonly code: string;
   readonly message: string;
   readonly retryable?: boolean;

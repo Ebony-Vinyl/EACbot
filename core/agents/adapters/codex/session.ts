@@ -1,5 +1,5 @@
 import { agentDirectory } from "../../../bots/protection.ts";
-import { usageLimit } from "../../failure.ts";
+import { quotaDeadline, usageLimit } from "../../failure.ts";
 import { readFileSync } from "node:fs";
 import type {
   AgentAdapter, AgentCapabilities, AgentEvent, AgentSession, ApprovalDecision, ApprovalOutcome, ProviderModel,
@@ -58,6 +58,7 @@ class CodexSession implements AgentSession {
   private turnId: string | null = null;
   private settled = false;
   private limited = false;
+  private deadline: number | undefined;
 
   constructor(descriptor: AgentDescriptor, options: CodexAdapterOptions, input: SessionCreateInput) {
     this.descriptor = descriptor;
@@ -225,6 +226,7 @@ class CodexSession implements AgentSession {
         return;
       }
       case "error": {
+        if (usageLimit(note.params.error)) this.deadline = quotaDeadline(note.params.error);
         this.limited ||= usageLimit(note.params.error) || usageLimit(note.params.message);
         const message = typeof note.params.message === "string" ? note.params.message : "Codex reported an error";
         this.queue.push(this.emit(this.sessionId, this.turnId, { type: "error", message }));
@@ -235,6 +237,7 @@ class CodexSession implements AgentSession {
         // The turn's own status decides: an `error` notification can be a recoverable warning,
         // and calling a completed turn failed would hide the answer it produced.
         const failed = turn.status === "failed";
+        this.deadline = quotaDeadline(turn.error) ?? this.deadline;
         const limited = this.limited || usageLimit(turn.error);
         this.finish(!failed, failed ? (limited ? "usage_limit" : "failed") : turn.status === "interrupted" ? "interrupted" : "end_turn");
         return;
@@ -325,7 +328,7 @@ class CodexSession implements AgentSession {
     if (this.settled) return;
     this.settled = true;
     this.queue.push(this.emit(this.sessionId, this.turnId, {
-      type: "turn.completed", ok, stopReason, ...(!ok ? { failure: { class: stopReason === "usage_limit" ? "usage_limit" as const : "provider" as const } } : {}),
+      type: "turn.completed", ok, stopReason, ...(!ok ? { failure: { ...(stopReason === "usage_limit" && this.deadline ? { resetsAt: this.deadline } : {}), class: stopReason === "usage_limit" ? "usage_limit" as const : "provider" as const } } : {}),
     }));
     this.queue.close();
     this.rpc?.dispose("turn ended");

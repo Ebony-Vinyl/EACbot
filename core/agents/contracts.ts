@@ -103,7 +103,7 @@ export type AgentEvent = AgentEventBase &
         type: "turn.completed";
         ok: boolean;
         stopReason: string;
-        failure?: { class: "usage_limit" | "provider" | "transport" };
+        failure?: { resetsAt?: number; class: "usage_limit" | "provider" | "transport" };
         /** Text the engine accepted but never delivered before the turn ended. */
         pendingSteer?: string;
       }
