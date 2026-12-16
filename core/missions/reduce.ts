@@ -188,3 +188,20 @@ export function reduce(event: AdapterEvent, mission: Mission, runStatus: RunStat
       return NOTHING;
   }
 }
+
+export function reduceDispatch(status: MissionStatus, needsPR: boolean, delivered: boolean) {
+  switch (status) {
+    case "interrupted": return "owner";
+    case "succeeded": return needsPR && !delivered ? "delivery" : "done";
+    case "cancelled":
+    case "failed": return "failed";
+    default: return "running";
+  }
+}
+
+export function reduceAttention(m: Mission, approval: boolean, input: boolean) {
+  if (m.status === "interrupted") return "interrupted";
+  if (!m.activeRunId || ["succeeded","cancelled","failed"].includes(m.status)) return;
+  if (approval) return "approval";
+  if (m.status === "waiting_input" && input) return "input";
+}

@@ -346,8 +346,9 @@ export class MissionStore {
 
   private missionWithExtras(row: Row): Mission {
     const id = text(row, "id");
-    const thread = this.db.prepare("SELECT id, workspace_id, agent_instance_id, bot_id, kind FROM threads LEFT JOIN bot_threads USING(mission_id) WHERE mission_id = ?").get(id);
+    const thread = this.db.prepare("SELECT id, workspace_id, agent_instance_id, bot_id, kind, (SELECT bot FROM worker_dispatches WHERE worker=threads.mission_id) AS worker_bot FROM threads LEFT JOIN bot_threads USING(mission_id) WHERE mission_id = ?").get(id);
     return {
+      ...(typeof thread?.worker_bot === "string" ? { workerBotId: thread.worker_bot } : {}),
       ...(typeof thread?.bot_id === "string" ? { botId: thread.bot_id, botThread: thread.kind === "main" ? "main" as const : "other" as const } : {}),
       ...(thread ? { threadId: String(thread.id), workspaceId: String(thread.workspace_id) } : {}),
       ...(typeof thread?.agent_instance_id === "string" ? { agentInstanceId: thread.agent_instance_id } : {}),

@@ -39,6 +39,7 @@ export class AgentCatalog implements AgentCatalogPort {
 }
 
 export interface ProbedAgentCatalogOptions {
+  readonly instances?: readonly {kind:AgentKind;id:string}[];
   /** Kinds this composition actually configured, in the order they were written. */
   readonly kinds: readonly AgentKind[];
   readonly describe: (kind: AgentKind) => AgentDescriptor | undefined;
@@ -70,6 +71,7 @@ export const DEFAULT_CATALOG_TTL_MS = 5 * 60_000;
  * layer can say `reported: false` instead of an empty catalog. */
 export class ProbedAgentCatalog implements AgentCatalogPort {
   readonly #options: ProbedAgentCatalogOptions;
+  instances() { return this.#options.instances ?? []; }
   readonly #readings = new Map<AgentKind, CachedReading>();
   readonly #inflight = new Map<AgentKind, Promise<ModelCatalogReading>>();
 

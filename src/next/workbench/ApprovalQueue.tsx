@@ -1,21 +1,41 @@
 import { useState, useEffect, useRef } from "react";
 import { apiClient } from "../../../packages/client-runtime/api";
-import type { Mission, PendingMissionApproval as Pending } from "../../../packages/contracts/mission";
+import type {
+  Mission,
+  PendingMissionApproval as Pending,
+} from "../../../packages/contracts/mission";
 
-export function ApprovalQueue({ missions, refresh, onlyListed }: { onlyListed?: boolean; missions: readonly Mission[]; refresh: () => void }) {
+export function ApprovalQueue({
+  missions,
+  refresh,
+  onlyListed,
+}: {
+  onlyListed?: boolean;
+  missions: readonly Mission[];
+  refresh: () => void;
+}) {
   const [items, setItems] = useState<Pending[]>();
   const [version, reload] = useState(0);
   const [error, report] = useState("");
   const pending = useRef(false);
   const [busy, setBusy] = useState(false);
+  const ids = onlyListed
+    ? JSON.stringify(missions.map((m) => m.id).sort())
+    : "";
   useEffect(() => {
+    const allowed = new Set<string>(ids ? JSON.parse(ids) : []);
     let live = true;
     setItems(undefined);
     void apiClient()
       .request<{ approvals: Pending[] }>("/missions/pending-approvals")
       .then(
         (r) => {
-          if (live) setItems(onlyListed ? r.approvals.filter(a=>missions.some(m=>m.id===a.missionId)) : r.approvals);
+          if (live)
+            setItems(
+              ids
+                ? r.approvals.filter((a) => allowed.has(a.missionId))
+                : r.approvals,
+            );
         },
         () => {
           if (live) report("无法读取待审批请求");
@@ -24,8 +44,12 @@ export function ApprovalQueue({ missions, refresh, onlyListed }: { onlyListed?: 
     return () => {
       live = false;
     };
-  }, [version, onlyListed, missions]);
-  async function decide(p: Pending, decision: "allow" | "deny" | "answer", answer?: string) {
+  }, [version, ids]);
+  async function decide(
+    p: Pending,
+    decision: "allow" | "deny" | "answer",
+    answer?: string,
+  ) {
     if (pending.current) return;
     pending.current = true;
     setBusy(true);
@@ -84,23 +108,36 @@ export function ApprovalQueue({ missions, refresh, onlyListed }: { onlyListed?: 
             className="my-3 min-w-0 break-words border-t border-edge py-2"
           >
             <legend>
-              {missions.find((m) => m.id === p.missionId)?.title ?? p.missionId} · {p.title}
+              {missions.find((m) => m.id === p.missionId)?.title ?? p.missionId}{" "}
+              · {p.title}
             </legend>
             <p className="whitespace-pre-wrap">{p.summary}</p>
             {p.kind === "approval" ? (
               <>
-                <button className="wb-button" onClick={() => void decide(p, "deny")}>
+                <button
+                  className="wb-button"
+                  onClick={() => void decide(p, "deny")}
+                >
                   拒绝
                 </button>
-                <button className="wb-button" onClick={() => void decide(p, "allow")}>
+                <button
+                  className="wb-button"
+                  onClick={() => void decide(p, "allow")}
+                >
                   允许一次
                 </button>
               </>
-            ) : p.kind === "question" && !q?.multiple && (p.questions?.length ?? 0) <= 1 ? (
+            ) : p.kind === "question" &&
+              !q?.multiple &&
+              (p.questions?.length ?? 0) <= 1 ? (
               <>
                 <p>{q?.question}</p>
                 {choices.map((label) => (
-                  <button key={label} className="wb-button" onClick={() => void decide(p, "answer", label)}>
+                  <button
+                    key={label}
+                    className="wb-button"
+                    onClick={() => void decide(p, "answer", label)}
+                  >
                     {label}
                   </button>
                 ))}
@@ -109,15 +146,24 @@ export function ApprovalQueue({ missions, refresh, onlyListed }: { onlyListed?: 
                     onSubmit={(e) => {
                       e.preventDefault();
                       const value = new FormData(e.currentTarget).get("answer");
-                      if (typeof value === "string" && value.trim()) void decide(p, "answer", value.trim());
+                      if (typeof value === "string" && value.trim())
+                        void decide(p, "answer", value.trim());
                     }}
                   >
-                    <textarea aria-label="回答" className="w-full bg-app" name="answer" required />
+                    <textarea
+                      aria-label="回答"
+                      className="w-full bg-app"
+                      name="answer"
+                      required
+                    />
                     <button className="wb-button">发送回答</button>
                   </form>
                 )}
                 {q?.canDecline && (
-                  <button className="wb-button" onClick={() => void decide(p, "deny")}>
+                  <button
+                    className="wb-button"
+                    onClick={() => void decide(p, "deny")}
+                  >
                     拒绝回答
                   </button>
                 )}

@@ -96,6 +96,7 @@ export function buildProductionComposition(options: ProductionCompositionOptions
 
   const catalog = new ProbedAgentCatalog({
     kinds: [...built.kinds],
+    instances: Array.from(built.adapters, ([id, adapter]) => ({id,kind:adapter.kind})),
     describe: (kind) => describeKind(kind),
     probe: (kind) => {
       const instance = built.probeTargets.get(kind);

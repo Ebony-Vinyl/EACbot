@@ -22,12 +22,31 @@ const kinds = { dispatch: "派发", pr: "PR", url: "网址", file: "文件" };
 const failure = (error: unknown) =>
   error instanceof Error ? error.message : "操作失败，请重试";
 export function BotHome(props: Props) {
+  const [instances, setInstances] = useState<{ kind: string; id: string }[]>(
+    [],
+  );
+  const [agent, choose] = useState("");
   const [bots, setBots] = useState<Bot[]>([]);
   const [id, select] = useState("");
   const [error, report] = useState("");
   const [busy, lock] = useState(false);
   useEffect(() => {
     let current = true;
+    void apiClient()
+      .request<{ instances?: { kind: string; id: string }[] }>("/agents")
+      .then(
+        (data) => {
+          if (!current) return;
+          const usable = (data.instances ?? []).filter(
+            (i) => !["hermes", "openCode"].includes(i.kind),
+          );
+          setInstances(usable);
+          choose(usable[0]?.kind ?? "");
+        },
+        (e) => {
+          if (current) report(failure(e));
+        },
+      );
     void apiClient()
       .request<{ bots: Bot[] }>("/bots")
       .then(
@@ -77,18 +96,26 @@ export function BotHome(props: Props) {
             placeholder="Bot 名称"
             aria-label="Bot 名称"
           />
-          <select name="agent" aria-label="Agent">
-            {["claudeCode", "codex", "pi", "ohMyPi", "custom"].map((a) => (
+          <select
+            required
+            name="agent"
+            aria-label="Agent"
+            value={agent}
+            onChange={(e) => choose(e.target.value)}
+          >
+            {[...new Set(instances.map((i) => i.kind))].map((a) => (
               <option key={a}>{a}</option>
             ))}
           </select>
-          <input
-            required
-            name="instanceId"
-            aria-label="实例 ID"
-            placeholder="实例 ID（见 core.json）"
-          />
-          <button disabled={busy}>创建</button>
+          <select required key={agent} name="instanceId" aria-label="实例">
+            {instances
+              .filter((i) => i.kind === agent)
+              .map((i) => (
+                <option key={i.id}>{i.id}</option>
+              ))}
+          </select>
+          {!agent && <p>暂无可用实例，请先配置本机 Agent</p>}
+          <button disabled={busy || !agent}>创建</button>
         </form>
       </details>
       {error && <p role="alert">{error}</p>}
@@ -258,10 +285,13 @@ function Profile({ missions, open, bot }: Props & { bot: Bot }) {
             <button disabled={busy}>加入计划</button>
           </form>
           {itemStates
-            .filter((s) => s !== "external")
+            .filter((s) => s !== "external" && s !== "waiting")
             .map((group) => {
               const rows = items.filter(
-                (i) => (i.state === "external" ? "active" : i.state) === group,
+                (i) =>
+                  (i.state === "external" || i.state === "waiting"
+                    ? "active"
+                    : i.state) === group,
               );
               return (
                 <details open key={group}>
@@ -282,11 +312,13 @@ function Profile({ missions, open, bot }: Props & { bot: Bot }) {
                           })
                         }
                       >
-                        {itemStates.map((s) => (
-                          <option key={s} value={s}>
-                            {labels[s]}
-                          </option>
-                        ))}
+                        {itemStates
+                          .filter((s) => s !== "waiting")
+                          .map((s) => (
+                            <option key={s} value={s}>
+                              {labels[s]}
+                            </option>
+                          ))}
                       </select>
                       {i.links.map((l, n) => (
                         <p key={n}>

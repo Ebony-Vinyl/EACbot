@@ -104,9 +104,9 @@ function registerPairing(deps: RouteDeps, router: Router): void {
 }
 
 function registerAgents(deps: RouteDeps, router: Router): void {
-  router.get("/api/v1/agents", READ, () => ({
+  router.get("/api/v1/agents", READ, (ctx) => ({
     status: 200,
-    body: { agents: deps.agents.list() },
+    body: { agents: deps.agents.list(), ...(ctx.caller?.scope === "owner" ? {instances:deps.agents.instances?.() ?? []} : {}) },
   }));
 
   router.get("/api/v1/agents/:kind", READ, (context) => {
