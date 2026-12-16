@@ -1,3 +1,5 @@
+import type { Workspaces } from "../workspaces/service.ts";
+import { registerWorkspaceRoutes } from "../workspaces/routes.ts";
 import type { HerdrSessions } from "../herdr/sessions.ts";
 import { registerHerdrRoutes } from "../herdr/routes.ts";
 import { EventHub } from "../events/hub.ts";
@@ -14,6 +16,7 @@ import type { AgentCatalogPort, EnvironmentPort, MissionPort, TerminalPort, Term
 export const SERVER_VERSION = "0.2.0-core.1";
 
 export interface ServerComposition {
+  readonly workspaces?: Workspaces;
   readonly herdr?: HerdrSessions;
   readonly missions: MissionPort;
   readonly identity: IdentityService;
@@ -72,6 +75,7 @@ export function composeServer(composition: ServerComposition): ComposedServer {
     startedAt,
   };
   registerRoutes(deps);
+  if (composition.workspaces) registerWorkspaceRoutes(router, composition.workspaces);
   if (composition.herdr) registerHerdrRoutes(router, composition.herdr);
   registerEventsRoute(router, { events, now, missions: composition.missions });
   registerTerminalStreamRoute(router, { terminals: composition.terminals, handler: composition.terminalStreams });

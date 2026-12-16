@@ -1,3 +1,4 @@
+import { Workspaces } from "../workspaces/service.ts";
 import { HerdrSessions } from "../herdr/sessions.ts";
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync } from "node:fs";
@@ -60,6 +61,7 @@ const staticRoot = join(process.cwd(), "dist");
 const identity = new IdentityService();
 
 const server = await startServer({
+  workspaces: new Workspaces(runtime.contextValue.db, join(dataDir, "worktrees")),
   runtime,
   identity,
   ...workspaceOwnerMissionAccess(runtime, identity),
