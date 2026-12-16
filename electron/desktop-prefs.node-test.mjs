@@ -309,8 +309,9 @@ test("production wiring: main answers this computer's page, My Cloud's own page 
   const main = readFileSync(new URL("./main.mjs", import.meta.url), "utf8").replace(/\r\n/g, "\n");
   assert.match(main, /for \(const port of DESKTOP_PORTS\)/, "main tries the ports this module names, in order");
   assert.deepEqual([...DESKTOP_PORTS], [8799, 18799, 28799]);
-  const start = main.indexOf("  desktopPrefs = nativeText.prefs;"), end = main.indexOf("\n", main.indexOf("page:", start));
-  assert.ok(start >= 0 && end > start, "main.mjs registers the desktop prefs");
+  const assignment = main.match(/^  desktopPrefs = nativeText\.prefs;$/m);
+  const start = main.indexOf("  updatesConsent = registerDesktopPrefs("), end = main.indexOf("\n", main.indexOf("page:", start));
+  assert.ok(assignment && assignment.index < start && end > start, "main.mjs initializes and registers the desktop prefs");
   let options = null;
   const localFrame = { url: `${LOCAL}/` }, serverFrame = { url: `${VPS}/` };
   const contents = { mainFrame: serverFrame };
@@ -334,7 +335,7 @@ test("production wiring: main answers this computer's page, My Cloud's own page 
     // main's own: a failed switch shows its dialog and resolves.
     workspaceMenuAction: async action => { try { await action(); } catch { calls.push("dialog"); } },
   });
-  vm.runInContext(main.slice(start, end), context);
+  vm.runInContext(`${assignment[0]}\n${main.slice(start, end)}`, context);
   assert.equal(options.prefs, context.nativeText.prefs, "the record main read before the tray and the startup screen");
   assert.match(main, /const nativeText = createDesktopText\(app\), nativeT = nativeText\.t;/);
   assert.equal(options.localConfig(), "/home/.eacbot/config.json", "This computer's own workspace, whichever server the window shows");
@@ -357,9 +358,9 @@ test("production wiring: main answers this computer's page, My Cloud's own page 
   options.onShown("de", {}); options.onShown("de", contents); options.onShown("en", contents);
   assert.deepEqual(calls.slice(6), [["shown", "de"], "relabel", "talk relabel", ["shown", "en"]], "only the window's own page leads main's words, and only a change redraws them");
   const navigate = main.slice(main.indexOf("function navigateMainWindow(url, keepingRecovery = false) {"), main.indexOf("\n}\n", main.indexOf("function navigateMainWindow(url, keepingRecovery = false) {")) + 3);
-  const load = vm.runInNewContext(`${navigate}; navigateMainWindow`, { homeWindow: { cancel: () => {} }, mainWindow: { isDestroyed: () => false, loadURL: async url => { if (url.endsWith("fail")) throw new Error("ERR_CONNECTION_REFUSED"); } } });
+  const load = vm.runInNewContext(`${navigate}; navigateMainWindow`, { daozai: null, homeWindow: { cancel: () => {} }, mainWindow: { isDestroyed: () => false, loadURL: async url => { if (url.endsWith("fail")) throw new Error("ERR_CONNECTION_REFUSED"); } } });
   assert.equal(await load(`${LOCAL}/ok`), true); assert.equal(await load(`${LOCAL}/fail`), false, "a failed load answers false, never throws");
-  assert.equal(await vm.runInNewContext(`${navigate}; navigateMainWindow`, { homeWindow: { cancel: () => {} }, mainWindow: null })(`${LOCAL}/`), false, "no window");
+  assert.equal(await vm.runInNewContext(`${navigate}; navigateMainWindow`, { daozai: null, homeWindow: { cancel: () => {} }, mainWindow: null })(`${LOCAL}/`), false, "no window");
 });
 
 test("the window's rail of places is shown until the person hides it, and the choice survives a restart", () => {

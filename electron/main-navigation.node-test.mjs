@@ -11,13 +11,14 @@ test("a navigation retires the launch recovery, except the recovery's own", asyn
   const end = start + close.index + close[0].length;
   const calls = [];
   const context = vm.createContext({
+    daozai: { reset: reason => calls.push(`reset:${reason}`) },
     homeWindow: { cancel: () => calls.push("cancel") },
     mainWindow: { isDestroyed: () => false, loadURL: async (url) => { calls.push(`load:${url}`); } },
   });
   vm.runInContext(`${source.slice(start, end)}; this.navigateMainWindow = navigateMainWindow;`, context);
   await context.navigateMainWindow("https://studio.example.test/");
-  assert.deepEqual(calls, ["cancel", "load:https://studio.example.test/"], "a place opened on purpose takes the window back");
+  assert.deepEqual(calls, ["reset:rebind", "cancel", "load:https://studio.example.test/"], "a place opened on purpose takes the window back");
   calls.length = 0;
   await context.navigateMainWindow("https://garage.example.test/", true);
-  assert.deepEqual(calls, ["load:https://garage.example.test/"], "the recovery's own way back is not a choice");
+  assert.deepEqual(calls, ["reset:rebind", "load:https://garage.example.test/"], "the recovery's own way back is not a choice");
 });

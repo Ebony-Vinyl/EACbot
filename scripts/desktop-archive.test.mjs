@@ -1,3 +1,4 @@
+// app-builder-lib 26.15.3 exposes doMergeConfigs and getFileMatchers through internal out/ paths.
 import { execFileSync } from "node:child_process";
 import { createRequire, isBuiltin } from "node:module";
 import { copyFileSync, cpSync, globSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";

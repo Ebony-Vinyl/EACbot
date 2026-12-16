@@ -33,7 +33,7 @@ test("desktop-owned core authorizes, isolates origins, and recovers after a chil
     assert.equal((await fetch(herdrEndpoint)).status, 401);
     const herdrResponse = await fetch(herdrEndpoint, { headers: { authorization: `Bearer ${first.token}` } });
     assert.equal(herdrResponse.status, 200);
-    assert.deepEqual(await herdrResponse.json(), { sessions: [] });
+    assert.deepEqual(await herdrResponse.json(), { sessions: [], totalCount: 0, truncated: false });
     const exit = once(children[0], "exit"); children[0].kill(); await exit;
     const second = await service.connect();
     assert.notEqual(second.token, first.token);
