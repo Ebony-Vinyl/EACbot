@@ -38,7 +38,7 @@ export function useFeatureSync() {
         },
         (error) => {
           if (current === version) {
-            publish(off, error instanceof ApiError && error.body?.error === "内置插件配置不可用");
+            publish(off, error instanceof ApiError && error.body?.code === "builtin_config_unavailable");
           }
         },
       );
