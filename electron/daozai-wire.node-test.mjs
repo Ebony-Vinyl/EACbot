@@ -205,22 +205,35 @@ function isolatedModule(context) {
   fs.mkdirSync(electron);
   const copied = path.join(electron, "daozai-wire.mjs");
   fs.copyFileSync(new URL("./daozai-wire.mjs", import.meta.url), copied);
+  fs.copyFileSync(new URL("./daozai-validators.mjs", import.meta.url), path.join(electron, "daozai-validators.mjs"));
   context.after(() => {
     const resolved = path.resolve(directory);
     assert.ok(resolved.startsWith(`${scratch}${path.sep}`));
     fs.rmSync(resolved, { recursive: true, force: true });
   });
-  return { directory, url: pathToFileURL(copied).href };
+  const cwd = path.join(directory, "other", "cwd");
+  fs.mkdirSync(cwd, { recursive: true });
+  const source = `import { validateDaozaiMessage } from ${JSON.stringify(pathToFileURL(copied).href)}; process.exit(validateDaozaiMessage(${JSON.stringify(actionResult)}).ok ? 0 : 2);`;
+  return {
+    directory,
+    start: () => spawnSync(process.execPath, ["--input-type=module"], { cwd, input: source, encoding: "utf8", windowsHide: true, timeout: 15000 }),
+  };
 }
 
 test("schema lookup works from an unrelated working directory", context => {
   const fixture = isolatedModule(context);
-  const source = `import { validateDaozaiMessage } from ${JSON.stringify(new URL("./daozai-wire.mjs", import.meta.url).href)}; process.exit(validateDaozaiMessage(${JSON.stringify(actionResult)}).ok ? 0 : 2);`;
-  const result = spawnSync(process.execPath, ["--input-type=module"], { cwd: fixture.directory, input: source, encoding: "utf8", windowsHide: true, timeout: 15000 });
+  const shared = path.join(fixture.directory, "shared");
+  fs.mkdirSync(shared);
+  fs.copyFileSync(new URL("../shared/daozai.schema.json", import.meta.url), path.join(shared, "daozai.schema.json"));
+  const result = fixture.start();
   assert.equal(result.status, 0, result.stderr);
 });
 
-for (const [name, content] of [["missing", null], ["malformed", "{"], ["uncompilable", '{"type":"invalid-type"}']]) {
+for (const [name, content, reason] of [
+  ["missing", null, /ENOENT.*daozai\.schema\.json/],
+  ["malformed", "{", /SyntaxError/],
+  ["uncompilable", '{"type":"invalid-type"}', /schema is invalid/],
+]) {
   test(`${name} schema fails closed during isolated module initialization`, context => {
     const fixture = isolatedModule(context);
     if (content !== null) {
@@ -228,8 +241,8 @@ for (const [name, content] of [["missing", null], ["malformed", "{"], ["uncompil
       fs.mkdirSync(shared);
       fs.writeFileSync(path.join(shared, "daozai.schema.json"), content);
     }
-    const source = `import { validateDaozaiMessage } from ${JSON.stringify(fixture.url)}; process.exit(validateDaozaiMessage(${JSON.stringify(actionResult)}).ok ? 0 : 2);`;
-    const result = spawnSync(process.execPath, ["--input-type=module"], { cwd: fixture.directory, input: source, encoding: "utf8", windowsHide: true, timeout: 15000 });
+    const result = fixture.start();
     assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stderr, reason);
   });
 }
