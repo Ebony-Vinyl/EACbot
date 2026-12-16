@@ -1,3 +1,5 @@
+import { isMemoryTopicName } from "../core/bots/memory.ts";
+export { isMemoryTopicName };
 // Per-bot workspaces (~/.eacbot/workspaces/<botId>/) that double as file-based memory.
 import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -488,13 +490,6 @@ export function readMemoryLog(botId: string, name: string): string | null {
   } catch {
     return null;
   }
-}
-
-// The one gate for topic names: no slashes (no traversal), no leading dot (no dotfiles or "..").
-const TOPIC_NAME = /^[\p{L}\p{N}_][\p{L}\p{N}_ .-]{0,199}\.md$/u;
-
-export function isMemoryTopicName(name: string): boolean {
-  return TOPIC_NAME.test(name);
 }
 
 export function listMemoryTopics(botId: string): Array<{ name: string; bytes: number }> {
