@@ -10266,6 +10266,7 @@
   "workspaceUi.copy19": "从服务器重新加载",
   "workspaceTabs.conversation": "会话与分屏",
   "workspaceTabs.noToolsContext": "无工具模式每轮都会新建原生会话，不继承上一轮的原生上下文。公开历史由 core 保留。",
+  "builtin.unavailable": "插件配置不可用，请检查配置文件及读取权限。",
   "builtin.title": "内置功能插件",
   "builtin.error": "更改失败，请确认主人权限。",
   "builtin.independent": "EAC Health、Muse、EAC Home Assistant 是独立插件，数据与内置功能不通。关闭内置插件会保留数据。",

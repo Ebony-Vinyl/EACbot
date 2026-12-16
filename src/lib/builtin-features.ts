@@ -3,14 +3,16 @@ import type {
   FeatureState,
   HostFeature,
 } from "../../packages/plugin-sdk/builtin";
-import { api } from "@/state/api";
+import { api, ApiError } from "@/state/api";
 
 const path = "/api/builtin-features";
 const off = { music: false, health: false, home: false };
 let state = off;
+let unavailable = false;
 let version = 0;
 const listeners = new Set<() => void>();
-function publish(next: FeatureState) {
+function publish(next: FeatureState, failed = false) {
+  unavailable = failed;
   state = next;
   for (const listener of listeners) listener();
 }
@@ -19,6 +21,9 @@ function subscribe(fn: () => void) {
   return () => {
     listeners.delete(fn);
   };
+}
+export function useFeatureUnavailable() {
+  return useSyncExternalStore(subscribe, () => unavailable);
 }
 export function useFeatures() {
   return useSyncExternalStore(subscribe, () => state);
@@ -31,8 +36,10 @@ export function useFeatureSync() {
         (next) => {
           if (current === version) publish(next);
         },
-        () => {
-          if (current === version) publish(off);
+        (error) => {
+          if (current === version) {
+            publish(off, error instanceof ApiError && error.body?.error === "内置插件配置不可用");
+          }
         },
       );
     };
