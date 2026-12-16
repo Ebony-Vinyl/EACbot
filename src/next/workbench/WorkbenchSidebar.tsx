@@ -1,3 +1,6 @@
+import { useState } from "react";
+import { AdeSidebar } from "./AdeSidebar";
+import { browserStorage } from "./layout-storage";
 import { t } from "@/lib/i18n";
 /** The left rail: the computers and spaces work runs on, the agents that can
  * run it, and the missions and terminals each one has.
@@ -73,6 +76,12 @@ function describeEnvironment(environment: Mission["environment"]): string {
 
 export function WorkbenchSidebar(props: WorkbenchSidebarProps) {
   const { collapsed } = props;
+  const key="eacbot.workbench.newLayout";
+  const [modern,setModern]=useState(()=>{try{return browserStorage()?.getItem(key)==="1";}catch{return false;}});
+  function toggle(){
+    setModern(!modern);
+    try{browserStorage()?.setItem(key,modern?"0":"1");}catch{return;}
+  }
   return (
     <aside className="wb-side" data-collapsed={collapsed ? "true" : "false"} aria-label={t("workspaceUi.copy80")}>
       <div className="wb-side-head">
@@ -86,6 +95,7 @@ export function WorkbenchSidebar(props: WorkbenchSidebarProps) {
           {collapsed ? "»" : "«"}
         </button>
         {collapsed ? null : <h2 className="wb-side-title">{t("workspaceUi.copy20")}</h2>}
+        {!collapsed && <button type="button" className="wb-button" aria-pressed={modern} onClick={toggle}>新布局</button>}
       </div>
 
       {collapsed ? (
@@ -103,6 +113,7 @@ export function WorkbenchSidebar(props: WorkbenchSidebarProps) {
         </div>
       ) : (
         <>
+          {modern && <AdeSidebar {...props} />}
           <section className="wb-side-section" aria-label={t("workspaceUi.copy21")}>
             <h3 className="wb-side-heading">{t("sidebar.nav.computers")}</h3>
             {props.machines.length === 0 ? (
@@ -143,6 +154,7 @@ export function WorkbenchSidebar(props: WorkbenchSidebarProps) {
             )}
           </section>
 
+          {!modern && <>
           <section className="wb-side-section" aria-label={t("sidebar.nav.agents")}>
             <h3 className="wb-side-heading">{t("sidebar.nav.agents")}</h3>
             {props.agents.length === 0 ? (
@@ -200,6 +212,7 @@ export function WorkbenchSidebar(props: WorkbenchSidebarProps) {
               </ul>
             )}
           </section>
+          </>}
         </>
       )}
     </aside>

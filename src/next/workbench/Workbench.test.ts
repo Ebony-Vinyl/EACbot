@@ -32,6 +32,7 @@ vi.mock("./start-terminal.ts", () => ({
 vi.mock("../../../packages/client-runtime/api.ts", () => ({
   apiClient: () => ({
     request: async (path: string) => {
+      if (path === "/workspaces") return {workspaces:[{projectId:"p",workspaceId:"w",directory:"/tmp/sample"}]};
       if (path !== "/environments") throw new Error(`unexpected read: ${path}`);
       return { environments: fixture.computers };
     },
@@ -137,6 +138,22 @@ const click = async (label: string): Promise<void> => {
 };
 
 describe("the workbench shell", () => {
+  it("keeps the classic layout available and surfaces interrupted work in both modes", async () => {
+    fixture.missions = [mission({workspaceId:"w",status:"interrupted",title:"Review work"})];
+    await render();
+    expect(text()).not.toContain("需要我 ·");
+    await click("新布局");
+    expect(text()).toContain("需要我 · 1");
+    expect(text()).toContain("/tmp/sample");
+    await click("Bot");
+    expect(text()).not.toContain("/tmp/sample");
+    expect(text()).toContain("需要我 · 1");
+    await click("Review work");
+    expect(host.querySelector(".wb-main")?.textContent).toContain("Review work");
+    await click("新布局");
+    expect(text()).not.toContain("需要我 ·");
+  });
+
   it("shows the machines, agents and missions it was given", async () => {
     fixture.missions = [mission()];
     fixture.terminals = [terminal()];
