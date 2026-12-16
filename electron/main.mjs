@@ -1,4 +1,4 @@
-import { createCoreService } from "./core-service.mjs";
+import { createCoreService, answerCoreRequest } from "./core-service.mjs";
 import { createDaozaiPrefs } from "./daozai-prefs.mjs";
 import { createDaozaiAuthority } from "./daozai-authority.mjs";
 import { createDaozaiProcess } from "./daozai-process.mjs";
@@ -1153,6 +1153,7 @@ async function startServerOn(port, dataDir = runningDataDir ?? startupEnvironmen
   proc.on("message", (message) => {
     if (!serverSupervisor.isCurrent(proc)) return;
     try {
+      if (answerCoreRequest(proc, message, async () => taskCore.connect(await commandPath()))) return;
       if (trustedApprovalMode.receive(proc, message)) return;
       if (managedDesktopRelay.receive(proc, message)) return;
       if (orgLibrary?.receive(message)) return;

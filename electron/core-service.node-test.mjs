@@ -47,3 +47,14 @@ test("desktop-owned core authorizes, isolates origins, and recovers after a chil
     service.stop(); await Promise.all(exits); rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test("the private desktop channel answers only correlated core requests", async () => {
+  const { answerCoreRequest } = await import("./core-service.mjs");
+  const replies = [];
+  const proc = { postMessage: value => replies.push(value) };
+  const connect = async () => ({ baseUrl: "http://127.0.0.1:9999/api/v1" });
+  assert.equal(answerCoreRequest(proc, { type: "other" }, connect), false);
+  assert.equal(answerCoreRequest(proc, { type: "eac-core-connect", id: "one" }, connect), true);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(replies, [{ type: "eac-core-ready", id: "one", connection: await connect() }]);
+});

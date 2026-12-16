@@ -49,3 +49,10 @@ export function createCoreService({ entry, dataDir, origin, identityRegistry, ex
   }
   return { connect, stop };
 }
+
+export function answerCoreRequest(proc, message, connect) {
+  if (message?.type !== "eac-core-connect" || typeof message.id !== "string") return false;
+  const answer = connection => proc.postMessage({ type: "eac-core-ready", id: message.id, connection });
+  void connect().then(answer, () => answer(null)).catch(() => {});
+  return true;
+}

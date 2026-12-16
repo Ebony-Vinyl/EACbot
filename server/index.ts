@@ -1,3 +1,5 @@
+import { coreHost } from "../packages/core-gateway/host.ts";
+import { ownsCore, allowed as coreAllowed, proxyCore, refusal as coreRefusal } from "../packages/core-gateway/proxy.ts";
 // Import first: it reads a Cloud home's secrets off the launcher's pipe before any module can start a process.
 import { BOOT_CLOUD_SECRETS } from "./cloud-secrets-boot.ts";
 import { resolveWorkspaceIdentity, supportsWorkspaceCapability } from "./remote-workspaces/access.ts";
@@ -555,7 +557,7 @@ import {
   isLoopbackHost,
   isProxied,
   labelFromUserAgent,
-  requestOrigin,
+  isSameOrigin, requestOrigin,
   requestSource,
   resolveLoopbackTrust,
   resolveRequestAuth,
@@ -4731,6 +4733,11 @@ function audienceChanged(): void {
 }
 // Before any revocation callback: Cloud boot can revoke sessions before routes are registered.
 const upgrades = createUpgrades();
+const taskHost = coreHost(DATA_DIR, DESKTOP_MANAGED);
+upgrades.route(ownsCore);
+ROUTES.push(async ({ req, res, path, url }) => {
+  return ownsCore(path) ? proxyCore(req, res, url, upgrades.pending(req), taskHost.connect) : PASS;
+});
 const remoteWorkspaceRegistry = new WorkspaceRegistry(join(DATA_DIR, "remote-workspaces.json"));
 remoteWorkspaceRegistry.detachMissingBots(new Set(store.bots.map(bot => bot.id)));
 const remoteWorkspaceTerminals = new WorkspaceTerminals();
@@ -12868,7 +12875,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
     if (method === "GET" && path === "/api/brand" && !gate.auth) {
       return json(res, 200, loadBrand());
     }
-    if (!gate.auth) return json(res, gate.status, { error: gate.error });
+    if (!gate.auth) return json(res, gate.status, gate.status === 403 && ownsCore(path) ? coreRefusal : { error: gate.error });
     if (cloudPower && gate.auth.kind === "session") cloudPower.request(path, req.headers, res); // someone using a Cloud home keeps it awake
     const auth = gate.auth;
     if (HOSTED_WORKSPACE && auth.kind === "session") {
@@ -12879,6 +12886,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
     }
     // A member reaches a restricted bot, its threads, rooms, routines and files exactly as an id that does not exist.
     const viewer = viewerFor(auth), visible = visibleTo(viewer);
+    if (ownsCore(path) && (!isSameOrigin(req) || !coreAllowed(auth, HOSTED_WORKSPACE || CLOUD_HOME !== null || viewer.kind === "member" || !visible.everything || visible.filtersThreads, req))) return json(res, 403, coreRefusal);
     const subject = visible.everything ? null : pathSubject(path);
     const hidden = subject && !subjectVisible(subject, visible) ? notFoundFor(subject) : hiddenThreadRefusal(req, path, url.searchParams, visible, (botId) => store.bot(botId)?.threadId);
     if (hidden) return json(res, 404, { error: hidden }); const refused = botAccess.accessRefusal(req, auth, method, path, visible); if (refused) return json(res, 403, refused);
@@ -15678,6 +15686,7 @@ const gracefulShutdown = createGracefulShutdown({
       sharedComputerControl.close();
       browserLive.closeAll();
       desktopViewer.closeAll();
+      taskHost.stop();
       upgrades.close();
       for (const idle of localVmIdles.values()) idle.cancel();
       cloudComputerPower.close();
