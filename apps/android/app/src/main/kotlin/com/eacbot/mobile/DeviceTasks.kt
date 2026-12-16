@@ -153,7 +153,8 @@ private fun TurnReview(api: CoreApi, id: String, run: String) {
     }
     if (failed) Text("此回合没有可用差异")
     diff?.let { result ->
-        Text("包含回合期间其他人和任务的改动")
+        if (result.files.isEmpty()) Text("此会话没有差异")
+        else Text("可能包含同期的其他改动")
         result.files.forEach { name -> TextButton(onClick = { file = name }) { Text(name) } }
         Text(result.patch)
         if (result.truncated) Text("内容已截断")

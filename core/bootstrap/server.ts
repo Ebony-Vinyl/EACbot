@@ -105,7 +105,10 @@ export function composeServer(composition: ServerComposition): ComposedServer {
     const visible = () => ctx.caller && composition.missions.canRead?.(ctx.caller,id);
     if (!visible() || !runtime || !composition.snapshots || runtime.store.getRun(run)?.missionId !== id)
       throw new GrantError("not_found","回合不可用",404);
-    const workspace = runtime.store.getMission(id)?.workspaceId;
+    const mission = runtime.store.getMission(id);
+    const workspace = mission?.workspaceId;
+    if (mission?.botId && workspace === "default:local")
+      return {status:200, body:{files:[],patch:"",truncated:false}};
     if (!workspace) throw new GrantError("not_found","工作区不可用",404);
     try {
       const {before,after} = composition.snapshots.images(workspace,run);
