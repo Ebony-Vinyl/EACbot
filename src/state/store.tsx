@@ -1,3 +1,6 @@
+import { ThreadPages, MESSAGE_PAGE_SIZE, sidebarSnapshot } from "../../packages/client-runtime/threads";
+import { createPeripheralRefresh, loadSnapshotBoundary, shellStream, type PeripheralPart } from "../../packages/client-runtime/shell";
+export { loadSnapshotBoundary, type PeripheralSnapshotLoad } from "../../packages/client-runtime/shell";
 import { cloudAsleep, onCloudPower } from "../lib/cloud-power";
 import { initialState } from "./initial-state";
 import { api, ApiError, retryRequest, snapshotArrays } from "./api";
@@ -1916,7 +1919,7 @@ export { initialState };
 export { api, ApiError, liveCallFromFrame, nextLiveCallLookup };
 
 /** Messages per snapshot thread and per scrollback page: the server's own page maximum. */
-export const MESSAGE_PAGE_SIZE = 200;
+export { MESSAGE_PAGE_SIZE };
 
 
 type TrustedApprovalBridge = {
@@ -2052,32 +2055,6 @@ export async function requestConfirmedBotDeletion<Answer>(
   }
 }
 
-export interface PeripheralSnapshotLoad<Key extends string = string> {
-  key: Key;
-  load: () => Promise<void>;
-}
-
-function normalizeSnapshotFailure(cause: unknown): Error {
-  return cause instanceof Error ? cause : new Error(String(cause));
-}
-
-export async function loadSnapshotBoundary<Key extends string>(
-  loadChat: () => Promise<void>,
-  peripherals: readonly PeripheralSnapshotLoad<Key>[],
-  onPeripheralFailure: (part: PeripheralSnapshotLoad<Key>, error: Error) => void,
-): Promise<boolean> {
-  const [chat, ...settledPeripherals] = await Promise.allSettled([
-    loadChat(),
-    ...peripherals.map((part) => part.load()),
-  ]);
-  settledPeripherals.forEach((result, index) => {
-    if (result.status === "rejected") {
-      onPeripheralFailure(peripherals[index]!, normalizeSnapshotFailure(result.reason));
-    }
-  });
-  return chat.status === "fulfilled";
-}
-
 export function runtimeFrameAction(event: RuntimeEvent): Action | null {
   noteRuntimeTurn(event);
   return event.type === "turn.started" || event.type === "session.model-variants" || event.type === "turn.completed"
@@ -2146,10 +2123,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return () => { stopFlushing(); botPatchQueue.dispose(); };
   }, [botPatchQueue]);
 
+  const pages = useMemo(() => new ThreadPages<Message>(), []);
   const dispatch = useMemo(() => {
     const navigation = new Map<string, number>();
     const roomAnswer = roomAnswers(() => stateRef.current, rawDispatch);
-    const olderPagesInFlight = new Set<string>();
     const newTaskOnce = createNewTaskOnce();
     let creatingBot = false;
     const showError = (e: unknown) => { if (isBotLimitRefusal(e)) return; if (isNoAiRefusal(e)) wrapped({ type: "notice", notice: { kind: "note", botName: null, text: e.message } }); else rawDispatch({ type: "error", message: e instanceof Error ? e.message : String(e) }); };
@@ -2309,31 +2286,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       ) rawDispatch(action);
       switch (action.type) {
         case "loadOlderMessages": {
-          // The guard, not the reducer flag: stateRef still holds the pre-dispatch state.
-          if (olderPagesInFlight.has(action.threadId)) break;
-          olderPagesInFlight.add(action.threadId);
+          const { threadId } = action;
           const current = stateRef.current;
-          const owner = [...current.bots, ...current.groups].find((candidate) => candidate.threadId === action.threadId);
-          const before = owner?.messages[0]?.id;
-          const generation = current.transcriptGeneration[action.threadId] ?? 0;
-          if (!before) {
-            olderPagesInFlight.delete(action.threadId);
-            rawDispatch({ type: "olderMessages", threadId: action.threadId, generation, messages: [], hasMore: false });
-            break;
-          }
-          api<{ messages: Message[]; hasMore?: boolean }>(
-            `/api/threads/${action.threadId}/messages?limit=${MESSAGE_PAGE_SIZE}&before=${encodeURIComponent(before)}`,
-          )
-            .finally(() => olderPagesInFlight.delete(action.threadId))
-            .then((page) => rawDispatch({
-              type: "olderMessages",
-              threadId: action.threadId,
-              generation,
-              messages: page.messages ?? [],
-              hasMore: Boolean(page.hasMore),
-            }))
-            .catch((error) => {
-              rawDispatch({ type: "olderMessages", threadId: action.threadId, generation, messages: [], hasMore: true });
+          const owner = [...current.bots, ...current.groups].find(candidate => candidate.threadId === threadId);
+          const generation = current.transcriptGeneration[threadId] ?? 0;
+          void pages.older(threadId, generation, owner?.messages[0]?.id, url => api(url),
+            page => rawDispatch({ type:"olderMessages", threadId, generation, messages:page.messages ?? [], hasMore:!!page.hasMore }),
+            error => {
+              rawDispatch({ type:"olderMessages", threadId, generation, messages:[], hasMore:true });
               showError(error);
             });
           break;
@@ -2918,6 +2878,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return wrapped;
   }, [botPatchQueue]);
 
+  useEffect(() => {
+    if (!state.hydrated || state.activeView !== "chat") return;
+    const owner = [...state.bots, ...state.groups].find(candidate => candidate.id === state.selectedId);
+    if (owner?.threadId && pages.needsPage(owner)) dispatch({ type: "loadOlderMessages", threadId: owner.threadId });
+  }, [pages, state.hydrated, state.activeView, state.selectedId, state.bots, state.groups, dispatch]);
+
   const launched = useRef(false);
   useEffect(() => {
     if (!state.hydrated || launched.current) return;
@@ -2928,26 +2894,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let alive = true;
-    type PeripheralKey = "instances" | "config" | "routines" | "webhooks" | "notifications" | "announcements";
-    type PeripheralPart = {
-      key: PeripheralKey;
-      request: () => Promise<() => void>;
-    };
-    type PeripheralRefresh = {
-      attempt: number;
-      generation: number;
-      timer: ReturnType<typeof setTimeout> | null;
-      version: number;
-    };
-    const peripheralRefresh = new Map<PeripheralKey, PeripheralRefresh>();
-    const refreshState = (key: PeripheralKey) => {
-      let current = peripheralRefresh.get(key);
-      if (!current) {
-        current = { attempt: 0, generation: 0, timer: null, version: 0 };
-        peripheralRefresh.set(key, current);
-      }
-      return current;
-    };
+    const {schedulePeripheralRetry,loadPeripheral,bumpPeripheralVersion,dispose} = createPeripheralRefresh(
+      key => { if (key === "routines") rawDispatch({type:"routinesLoadFailed"}); }, cloudAsleep, onCloudPower);
     const peripheralParts: PeripheralPart[] = [
       {
         key: "instances",
@@ -2994,51 +2942,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       } satisfies PeripheralPart]),
     ];
     const partByKey = new Map(peripheralParts.map((part) => [part.key, part]));
-    const schedulePeripheralRetry = (part: PeripheralPart, error?: Error) => {
-      if (!alive) return;
-      const refresh = refreshState(part.key);
-      if (refresh.timer) return;
-      if (error !== undefined) {
-        if (part.key === "routines") rawDispatch({ type: "routinesLoadFailed" });
-        console.warn(`snapshot: ${part.key} refresh failed; retrying`, error);
-      }
-      const delay = Math.min(30_000, 1_000 * 2 ** Math.min(refresh.attempt, 5));
-      refresh.attempt += 1;
-      refresh.timer = setTimeout(() => {
-        refresh.timer = null;
-        const retry = () => void loadPeripheral(part, true).catch((nextError) => schedulePeripheralRetry(part, nextError));
-        // A Cloud home asleep: retry once it is awake again, never wake it for this.
-        if (!cloudAsleep()) return retry();
-        const stop = onCloudPower((asleep) => { if (!asleep) { stop(); if (alive) retry(); } });
-      }, delay);
-    };
-    const loadPeripheral = async (part: PeripheralPart, protectLiveFrames: boolean): Promise<void> => {
-      const refresh = refreshState(part.key);
-      if (refresh.timer) {
-        clearTimeout(refresh.timer);
-        refresh.timer = null;
-      }
-      const generation = ++refresh.generation;
-      const version = refresh.version;
-      try {
-        const apply = await part.request();
-        if (!alive || refresh.generation !== generation) return;
-        // A retry must never replace a live patch that arrived after its request began.
-        if (protectLiveFrames && refresh.version !== version) {
-          schedulePeripheralRetry(part);
-          return;
-        }
-        apply();
-        refresh.attempt = 0;
-      } catch (error) {
-        // A newer refresh owns this lane now.
-        if (!alive || refresh.generation !== generation) return;
-        throw normalizeSnapshotFailure(error);
-      }
-    };
-    const bumpPeripheralVersion = (...keys: PeripheralKey[]) => {
-      for (const key of keys) refreshState(key).version += 1;
-    };
     const loadAll = async (): Promise<boolean> => {
       const navigationAtStart = selectionRevision.current;
       const navigationSince = stateRef.current.transcriptGeneration;
@@ -3052,8 +2955,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         })
         .catch(() => {});
       const chat = () =>
-        api(`/api/bots?messages=${MESSAGE_PAGE_SIZE}`).then((answer) => snapshotArrays(answer, "bots")).then(({ bots, groups, sections, computerControl, botQueuedMessages }) => {
+        api(sidebarSnapshot).then((answer) => snapshotArrays(answer, "bots")).then(({ bots, groups, sections, computerControl, botQueuedMessages }) => {
           if (!alive) return;
+          pages.reset([...bots, ...(groups ?? [])]);
           rawDispatch({
             type: "hydrate",
             bots,
@@ -3078,36 +2982,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       return alive && chatReady;
     };
 
-    // Hydrate only after the stream's hello; queue frames during the REST snapshot and apply them on top.
-    let hydrated = false;
-    let hydrationPromise: Promise<boolean> | null = null;
-    let rehydrateRequested = false;
-    const pendingFrames: ServerFrame[] = [];
-    let handleFrame: (frame: ServerFrame) => void;
-    const hydrate = (): Promise<boolean> => {
-      if (hydrationPromise) {
-        rehydrateRequested = true;
-        return hydrationPromise;
-      }
-      hydrated = false;
-      hydrationPromise = (async () => {
-        let loaded = false;
-        do {
-          rehydrateRequested = false;
-          loaded = await loadAll();
-        } while (alive && rehydrateRequested);
-        if (!alive || !loaded) return false;
-        hydrated = true;
-        for (const frame of pendingFrames.splice(0)) handleFrame(frame);
-        return true;
-      })().finally(() => {
-        hydrationPromise = null;
-      });
-      return hydrationPromise;
-    };
-    const hydrationFallback = setTimeout(hydrate, 1_000);
-
-    handleFrame = (frame) => {
+    const handleFrame = (frame:ServerFrame) => {
       if (frame.kind === "config") bumpPeripheralVersion("config", "instances");
       else if (frame.kind === "routine" || frame.kind === "routine.deleted" || frame.kind === "routine.run") {
         bumpPeripheralVersion("routines");
@@ -3266,29 +3141,25 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           break;
       }
     };
+    const stream = shellStream<ServerFrame>(loadAll,handleFrame,withoutScreenPixels);
     const stopLive = openLiveEvents({
       onOpen: () => rawDispatch({ type: "connected", value: true }),
       onError: () => rawDispatch({ type: "connected", value: false }),
       onSnapshotRequired: () => {
-        clearTimeout(hydrationFallback);
         publishMissedFrames();
-        // Frames buffered before a non-resumable stream belong to an abandoned generation, and so do the turns they named.
-        pendingFrames.splice(0);
         forgetLiveTurns();
-        return hydrate();
+        return stream.reset();
       },
       onFrame: (frame) => {
         publishLiveFrame(frame as ServerFrame);
-        if (hydrated) handleFrame(frame as ServerFrame);
-        else pendingFrames.push(withoutScreenPixels(frame as ServerFrame));
+        stream.receive(frame as ServerFrame);
       },
     });
     return () => {
       alive = false;
-      clearTimeout(hydrationFallback);
-      for (const refresh of peripheralRefresh.values()) {
-        if (refresh.timer) clearTimeout(refresh.timer);
-      }
+      pages.reset([]);
+      stream.close();
+      dispose();
       stopLive();
     };
   }, []);
