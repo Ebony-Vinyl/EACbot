@@ -1,5 +1,8 @@
 # Core configuration: `core.json`
 
+请将 core 数据目录（EAC_CORE_DATA_DIR）放在所有用户工作区之外。工作区不能设为数据目录或其上级目录。
+
+
 `core/bootstrap/main.ts` starts the new server with an isolated
 `EAC_CORE_DATA_DIR`. This document describes the configuration file that the
 production composition reads from that directory, and what it does and does not

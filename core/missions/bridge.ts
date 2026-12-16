@@ -1,3 +1,4 @@
+import { agentDirectory } from "../bots/protection.ts";
 import type {
   AgentAdapter as CoreAgentAdapter,
   AgentEvent as CoreAgentEvent,
@@ -183,11 +184,11 @@ export class CoreAgentBridge implements ProtocolAdapter {
     extra: Pick<SessionCreateInput, "resumeCursor" | "readOnlyResume">,
   ): Promise<AdapterHandle> {
     const model = toCoreModel(request.model);
-    const cwd = request.policy?.cwd ?? this.options.cwd;
+    const cwd = agentDirectory(request.policy?.cwd ?? this.options.cwd, request.missionId);
     const session = await this.options.adapter.create({
       sessionId: request.runId,
       prompt: request.prompt,
-      ...(cwd !== undefined ? { cwd } : {}),
+      cwd,
       ...(this.options.env !== undefined ? { env: this.options.env } : {}),
       ...(this.options.system !== undefined ? { system: this.options.system } : {}),
       ...(model !== undefined ? { model } : {}),

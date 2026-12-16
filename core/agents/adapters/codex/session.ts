@@ -1,3 +1,4 @@
+import { agentDirectory } from "../../../bots/protection.ts";
 import { usageLimit } from "../../failure.ts";
 import { readFileSync } from "node:fs";
 import type {
@@ -48,7 +49,7 @@ class CodexSession implements AgentSession {
   readonly sessionId: string;
   private readonly descriptor: AgentDescriptor;
   private readonly options: CodexAdapterOptions;
-  private readonly input: SessionCreateInput;
+  private readonly input: SessionCreateInput & { cwd: string };
   private readonly emit = eventFactory();
   private readonly queue = new EventQueue();
   private readonly approvals = new Map<string, { rpcId: unknown; method: string; questionId?: string }>();
@@ -61,7 +62,7 @@ class CodexSession implements AgentSession {
   constructor(descriptor: AgentDescriptor, options: CodexAdapterOptions, input: SessionCreateInput) {
     this.descriptor = descriptor;
     this.options = options;
-    this.input = input;
+    this.input = { ...input, cwd: agentDirectory(input.cwd, input.sessionId) };
     this.sessionId = input.sessionId;
   }
 
@@ -103,9 +104,9 @@ class CodexSession implements AgentSession {
     rpc.notify("initialized", {});
 
     const start = this.input.resumeCursor
-      ? await rpc.call("thread/resume", { threadId: this.input.resumeCursor, ...(this.input.readOnlyResume ? { sandbox: "read-only", approvalPolicy: "untrusted", cwd: this.input.cwd ?? process.cwd() } : {sandbox:"workspace-write",approvalPolicy:"on-request",cwd:this.input.cwd ?? process.cwd()}) })
+      ? await rpc.call("thread/resume", { threadId: this.input.resumeCursor, ...(this.input.readOnlyResume ? { sandbox: "read-only", approvalPolicy: "untrusted", cwd: this.input.cwd } : {sandbox:"workspace-write",approvalPolicy:"on-request",cwd:this.input.cwd}) })
       : await rpc.call("thread/start", threadStartParams({
-          cwd: this.input.cwd ?? process.cwd(),
+          cwd: this.input.cwd,
           ...(this.input.model ? { model: this.input.model.modelId } : {}),
           approvalPolicy: "on-request",
           sandbox: "workspace-write",
@@ -275,7 +276,7 @@ class CodexSession implements AgentSession {
     } catch {
       if (input.recoveryText === undefined) throw new AgentTransportError(this.agentId, "resume was refused");
       const start = await this.rpc.call("thread/start", threadStartParams({
-        cwd: this.input.cwd ?? process.cwd(),
+        cwd: this.input.cwd,
         approvalPolicy: "on-request",
         sandbox: "workspace-write",
       }));

@@ -1,3 +1,4 @@
+import { agentDirectory } from "../../../bots/protection.ts";
 import type {
   AgentAdapter, AgentCapabilities, AgentEvent, AgentSession, ApprovalDecision, ApprovalOutcome, NativeTuiDescriptor,
   ResumeInput, ResumeOutcome, SessionCreateInput, SteerOutcome,
@@ -41,7 +42,7 @@ class AcpSession implements AgentSession {
   readonly agentId = "custom" as const;
   readonly sessionId: string;
   private readonly options: AcpAdapterOptions;
-  private readonly input: SessionCreateInput;
+  private readonly input: SessionCreateInput & { cwd: string };
   private readonly emit = eventFactory();
   private readonly queue = new EventQueue();
   private readonly approvals = new Map<string, unknown>();
@@ -52,7 +53,7 @@ class AcpSession implements AgentSession {
 
   constructor(_descriptor: AgentDescriptor, options: AcpAdapterOptions, input: SessionCreateInput) {
     this.options = options;
-    this.input = input;
+    this.input = { ...input, cwd: agentDirectory(input.cwd, input.sessionId) };
     this.sessionId = input.sessionId;
   }
 
@@ -85,7 +86,7 @@ class AcpSession implements AgentSession {
         clientCapabilities: { fs: { readTextFile: false, writeTextFile: false } },
       });
       const created = await rpc.call("session/new", {
-        cwd: this.input.cwd ?? process.cwd(),
+        cwd: this.input.cwd,
         mcpServers: [],
       });
       const sessionId = (created as { sessionId?: unknown } | null)?.sessionId;
@@ -198,7 +199,7 @@ class AcpSession implements AgentSession {
   async resume(input?: ResumeInput): Promise<ResumeOutcome> {
     if (!input?.cursor) return { resumed: false, nativeSessionId: this.nativeId, rebuilt: false };
     if (!this.rpc) throw new AgentTransportError(this.agentId, "agent is not running");
-    const loaded = await this.rpc.call("session/load", { sessionId: input.cursor, cwd: this.input.cwd ?? process.cwd(), mcpServers: [] });
+    const loaded = await this.rpc.call("session/load", { sessionId: input.cursor, cwd: this.input.cwd, mcpServers: [] });
     const id = (loaded as { sessionId?: unknown } | null)?.sessionId;
     this.nativeId = typeof id === "string" && id ? id : input.cursor;
     return { resumed: true, nativeSessionId: this.nativeId, rebuilt: false };

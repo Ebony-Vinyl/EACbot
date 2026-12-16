@@ -1,7 +1,8 @@
+import { checkWorkspace } from "../bots/protection.ts";
 import { lstatSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, realpath, stat } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { inTransaction, type Database } from "../missions/db.ts";
 import { copyIncluded, optionalText } from "./files.ts";
 import { baseCommit, execute, git, mainCheckout } from "./git.ts";
@@ -62,6 +63,7 @@ export class Workspaces {
 
   async register(path: string, environment: string, folder = false) {
     const root = await realpath(path);
+    checkWorkspace(root);
     if (!(await stat(root)).isDirectory()) throw new Error("无效目录");
     if (!folder) await mainCheckout(root);
     const when = new Date().toISOString();
@@ -102,9 +104,11 @@ export class Workspaces {
       WHERE p.id=? AND w.kind='main'`).get(projectId);
     if (!project || !name || name.startsWith("-")) throw new Error("无效项目或分支名称");
     const root = await mainCheckout(String(project.root_path));
+    checkWorkspace(root);
     await git(root, "check-ref-format", "refs/heads/" + name);
     await mkdir(this.storage, { recursive: true, mode: 0o700 });
     const managed = await realpath(this.storage);
+    if (managed !== join(await realpath(dirname(this.storage)), basename(this.storage))) throw new Error("工作树目录已变化");
     const directory = join(managed, job.id);
     job.step = "fetch";
     if ((await git(root, "remote")).split("\n").includes("origin")) await git(root, "fetch", "origin");
