@@ -216,3 +216,17 @@ export function registerQuota(
     }
   };
 }
+
+export function archiveQuotaAttention(bots: BotHomes) {
+  return bots.db.prepare(`
+    SELECT a.id,b.id AS bot,json_extract(a.payload,'$.definition.name') AS title
+    FROM legacy_archive a JOIN legacy_archive b ON b.kind='bot' AND a.owner='bot:'||b.old_id
+    WHERE a.kind='automation' AND json_extract(a.payload,'$.definition.enabled')=1
+      AND json_extract(a.payload,'$.definition.schedule.type')='limit_reset'
+      AND json_type(a.payload,'$.definition.schedule.at')='integer'
+      AND json_extract(a.payload,'$.definition.schedule.at') BETWEEN 1 AND ?
+      AND NOT EXISTS(SELECT 1 FROM bot_profiles p WHERE p.id=b.id)
+  `).all(Date.now()).map(row=>({
+    id:String(row.id), bot:String(row.bot), title:String(row.title??"额度重置"), reason:"archived_quota",
+  }));
+}

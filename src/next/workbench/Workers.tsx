@@ -213,7 +213,9 @@ export function Workers({
       {(bot || attention.length > 0) && (
         <details open>
           <summary>等你 · {attention.length}</summary>
-          {attention.map((f) => (
+          {attention.map((f) => f.reason === "archived_quota" ? (
+            <p key={f.id}>额度已恢复，但无法自动续接 · {f.title}（导入会话只读，请查看旧档案）</p>
+          ) : (
             <button key={f.id} onClick={() => open?.(f.id)}>
               {f.reason === "quota" ? "额度已恢复，但无法自动续接" : f.reason === "interrupted" ? "中断待处理" : "待回答"} · {f.title}
             </button>

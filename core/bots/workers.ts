@@ -1,3 +1,4 @@
+import { archiveQuotaAttention } from "./quota.ts";
 import { basename } from "node:path";
 import { proposalServer, type Proposal } from "./proposal-mcp.ts";
 import { reduceDispatch } from "../missions/reduce.ts";
@@ -243,7 +244,7 @@ export function registerWorkers(
   router.get(path, "owner", () => ({
     status: 200,
     body: {
-      attention: missionAttention(r),
+      attention: [...missionAttention(r), ...archiveQuotaAttention(bots)],
       jobs: db
         .prepare("SELECT * FROM worker_dispatches ORDER BY rowid DESC")
         .all(),
