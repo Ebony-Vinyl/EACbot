@@ -10,6 +10,7 @@
 import { useState, type ReactNode } from "react";
 
 import type { AgentDescriptor, AuthMode } from "../../../packages/contracts/agents.ts";
+import { WorkspacePicker } from "./WorkspacePicker";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
 import { cn } from "@/lib/cn";
@@ -39,6 +40,7 @@ const textareaClass =
 
 export function CreateMission({ environment, onCreated, onCancel, parentMissionId }: CreateMissionProps): ReactNode {
   const agents = useAgents();
+  const [workspace, setWorkspace] = useState<{ key: string; id: string; busy: boolean }>();
   const [title, setTitle] = useState("");
   const [prompt, setPrompt] = useState("");
   const [agent, setAgent] = useState<string | null>(null);
@@ -54,7 +56,10 @@ export function CreateMission({ environment, onCreated, onCancel, parentMissionI
   const models = useAgentModels(agent);
   const catalog = selected === undefined ? undefined : modelCatalogState(selected, models.status === "ready" ? { agent: selected.kind, models: models.data.models, reported: models.data.reported } : undefined);
 
-  const ready = title.trim().length > 0 && prompt.trim().length > 0 && agent !== null && environment !== null && chosenMode !== undefined;
+  const workspaceKey = environment?.kind === "local" && agent && agent !== "hermes" && agent !== "openCode"
+    ? JSON.stringify([environment.id, agent]) : undefined;
+  const target = workspaceKey && workspace?.key === workspaceKey ? workspace : undefined;
+  const ready = !target?.busy && title.trim().length > 0 && prompt.trim().length > 0 && agent !== null && environment !== null && chosenMode !== undefined;
 
   const submit = async (): Promise<void> => {
     if (!ready || agent === null || environment === null || chosenMode === undefined) {
@@ -69,6 +74,7 @@ export function CreateMission({ environment, onCreated, onCancel, parentMissionI
         title: title.trim(),
         prompt: prompt.trim(),
         agent,
+        ...(target?.id ? { workspaceId: target.id } : {}),
         environment: {
           id: environment.id,
           label: environment.label,
@@ -135,6 +141,8 @@ export function CreateMission({ environment, onCreated, onCancel, parentMissionI
         />
       )}
 
+      {workspaceKey && <WorkspacePicker key={workspaceKey} environmentId={environment.id} selected={target?.id ?? ""}
+        change={(id, busy) => setWorkspace({ key: workspaceKey, id, busy })} />}
       <p className="text-[10px] text-ink-secondary">运行在 {environment.label}。</p>
 
       {missing && <Notice tone="warning" title="还没有选电脑" detail="任务需要一台电脑才能运行。" />}
@@ -142,7 +150,7 @@ export function CreateMission({ environment, onCreated, onCancel, parentMissionI
 
       <div className="flex flex-wrap items-center gap-1.5">
         <Button variant="primary" size="sm" disabled={!ready || saving} onClick={() => void submit()}>
-          {saving ? "创建中…" : "创建任务"}
+          {saving ? (target?.id ? "正在启动 Agent…" : "创建中…") : "创建任务"}
         </Button>
         <Button variant="ghost" size="sm" disabled={saving} onClick={onCancel}>
           取消

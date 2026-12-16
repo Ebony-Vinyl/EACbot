@@ -89,7 +89,8 @@ export interface ProductionComposition {
 export function buildProductionComposition(options: ProductionCompositionOptions): ProductionComposition {
   const config = loadCoreConfig(options.configPath ?? join(options.dataDir, "core.json"));
   const configuredKinds = new Set(config.config.agents.map((agent) => agent.agentId));
-  const discovered = (options.discoveredAgents ?? []).filter((agent) => !configuredKinds.has(agent.agentId));
+  const configuredIds = new Set(config.config.agents.map(agent => agent.id));
+  const discovered = (options.discoveredAgents ?? []).filter(agent => !configuredKinds.has(agent.agentId) && !configuredIds.has(agent.id));
   const built = buildInstances({ ...config.config, agents: [...config.config.agents, ...discovered] }, options);
   mkdirSync(options.dataDir, { recursive: true, mode: 0o700 });
 
@@ -203,7 +204,10 @@ function buildInstances(config: CoreConfig, options: ProductionDependencies): Bu
     }
     if (!agent.enabled) continue;
 
-    if (adapters.has(agent.id)) throw new Error("duplicate agent instance id");
+    if (adapters.has(agent.id)) {
+      skipped.push({ instanceId: agent.id, agentId: agent.agentId, reason: "duplicate agent instance id" });
+      continue;
+    }
     const model = agent.model === undefined ? undefined : modelRef(agent.agentId, agent.model);
     adapters.set(agent.id, withDefaultModel(new CoreAgentBridge({ adapter: core, kind: agent.agentId }), model));
     if (instanceFor.has(agent.agentId)) continue;

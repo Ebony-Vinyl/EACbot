@@ -28,6 +28,7 @@ export interface HttpFixture {
 }
 
 export interface FixtureOptions {
+  readonly workspaces?: import("../../workspaces/service.ts").Workspaces;
   readonly cors?: { readonly enabled: boolean; readonly allowedOrigins?: readonly string[] };
   readonly replayLimit?: number;
 }
@@ -45,6 +46,7 @@ export async function createHttpFixture(options: FixtureOptions = {}): Promise<H
   const streams = new FakeTerminalStreams();
 
   const composed = composeServer({
+    ...(options.workspaces ? { workspaces: options.workspaces } : {}),
     missions,
     identity,
     agents,

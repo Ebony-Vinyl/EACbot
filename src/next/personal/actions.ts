@@ -26,6 +26,7 @@ export const missionActions: MissionActions = {
         prompt: input.prompt,
         agent: input.agent as Parameters<typeof createMission>[0]["agent"],
         environment: input.environment,
+        ...(input.workspaceId ? { workspaceId: input.workspaceId } : {}),
         ...(input.model !== undefined ? { model: input.model as Parameters<typeof createMission>[0]["model"] } : {}),
         ...(input.parentMissionId !== undefined ? { parentMissionId: input.parentMissionId } : {}),
       },
