@@ -232,6 +232,20 @@ describe("optional checks and release", () => {
     expect(check.jobs.check.steps.some((step: Step) => step.run === "pnpm package:win")).toBe(true);
   });
 
+  it("launches both packaged desktops before artifact upload", () => {
+    const { mac, windows } = workflowFile("release.yml").jobs;
+    for (const [job, platform] of [[mac, "mac"], [windows, "win"]] as const) {
+      const steps: Step[] = job.steps;
+      const packaged = steps.findIndex(step => step.run === "pnpm package:" + platform);
+      const smoke = steps.findIndex(step => step.run?.includes("node scripts/smoke-desktop.mjs"));
+      expect(packaged).toBeGreaterThanOrEqual(0);
+      expect(smoke).toBeGreaterThan(packaged);
+      expect(steps[smoke].if).toBeUndefined();
+      expect(steps[smoke]).not.toHaveProperty("continue-on-error", true);
+      expect(steps.findIndex(step => step.uses?.startsWith("actions/upload-artifact@"))).toBeGreaterThan(smoke);
+    }
+  });
+
   it("builds macOS and Windows installers without signing service credentials", () => {
     const { mac, windows } = workflowFile("release.yml").jobs;
     const builder = parse(readFileSync(new URL("../electron-builder.yml", import.meta.url), "utf8"));

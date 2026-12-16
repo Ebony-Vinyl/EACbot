@@ -2188,11 +2188,16 @@ function createWindow({ deferNavigation = false } = {}) {
         }
         result.hardwareAccelerationEnabled = app.isHardwareAccelerationEnabled();
         result.displayMediaRequests = displayMediaRequestCount;
+        if (process.env.EAC_SMOKE_DESKTOP === "1") {
+          const { confirmDesktop } = await import("./desktop-smoke.mjs");
+          await confirmDesktop(win, result, serverProc?.pid, app.getPath("userData"));
+        }
         console.log(`[smoke] renderer-ready ${JSON.stringify(result)}`);
       } catch (error) {
         console.error(`[smoke] renderer-failed ${error?.stack ?? error}`);
       } finally {
-        if (process.env.EAC_SMOKE_KEEP_OPEN !== "1") win.close();
+        if (process.env.EAC_SMOKE_DESKTOP === "1") app.quit();
+        else if (process.env.EAC_SMOKE_KEEP_OPEN !== "1") win.close();
       }
     });
   }

@@ -148,6 +148,13 @@ jobs:
           NODE_OPTIONS: --max-old-space-size=4096
         run: pnpm package:mac
 
+      - name: Launch the native macOS desktop outside the checkout
+        run: |
+          case "$(node -p process.arch)" in
+            arm64) node scripts/smoke-desktop.mjs release/mac-arm64/EACbot.app ;;
+            x64) node scripts/smoke-desktop.mjs release/mac/EACbot.app ;;
+            *) exit 1 ;;
+          esac
       - name: "Gate: both packaged apps use the canonical updater feed"
         run: |
           for app in release/mac-arm64/EACbot.app release/mac/EACbot.app; do
@@ -243,6 +250,8 @@ jobs:
         shell: bash
         run: rm -rf dist dist-server release
       - run: pnpm package:win
+      - name: Launch the Windows desktop outside the checkout
+        run: node scripts/smoke-desktop.mjs release/win-unpacked
       - name: Verify the packaged update source
         run: node scripts/verify-updater-target.mjs release/win-unpacked/resources/app-update.yml --unsigned-windows
       - name: "Gate: bundled browser works with an empty home"
