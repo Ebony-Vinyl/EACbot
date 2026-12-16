@@ -10,6 +10,7 @@ import { applySecurityHeaders, reasonPhrase, requestPath, sendJson } from "./res
 import { ApiError, envelope, mapError } from "./errors.ts";
 import { resolveRequestId } from "./request-id.ts";
 import type { Caller, Closable, RequestContext, Route, RouteResult } from "./context.ts";
+import { restrictDevice } from "./device-grants.ts";
 import { Router } from "./router.ts";
 
 export interface HttpLayerOptions {
@@ -250,14 +251,14 @@ function authenticate(options: HttpLayerOptions, route: Route, req: IncomingMess
     if (ticket === null || ticket.length === 0) throw new IdentityError("unauthenticated", "a ticket is required");
     const grant = options.identity.redeemTicket(ticket, route.ticketPurpose);
     const caller: Caller = { sessionId: grant.sessionId, scope: grant.scope };
-    requireScope(caller, route.scope);
+    restrictDevice(route,caller); requireScope(caller, route.scope);
     return caller;
   }
 
   const header = req.headers.authorization;
   const authenticated = options.identity.authenticateHeader(Array.isArray(header) ? header[0] : header);
   const caller: Caller = { sessionId: authenticated.session.id, scope: authenticated.scope };
-  requireScope(caller, route.scope);
+  restrictDevice(route,caller); requireScope(caller, route.scope);
   return caller;
 }
 

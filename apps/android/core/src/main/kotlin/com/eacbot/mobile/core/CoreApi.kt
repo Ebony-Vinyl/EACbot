@@ -122,6 +122,8 @@ class CoreApi(
 
     // ---- missions ---------------------------------------------------------
 
+    internal fun mobileRead(path: String): JsonObject = getObject(path)
+
     fun missions(): List<Mission> = WireCodec.parseMissions(getObject("/api/v1/missions"))
 
     fun mission(missionId: String): Mission =

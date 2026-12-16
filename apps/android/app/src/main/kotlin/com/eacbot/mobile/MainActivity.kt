@@ -144,6 +144,12 @@ private fun EacbotShell(connection: CoreConnection, sessions: com.eacbot.mobile.
                 SignedOutScreen("无法打开连接", onPairAgain = { connection.forgetDevice() })
                 return
             }
+            if (connection.currentCore()?.scope != "owner") {
+                androidx.compose.runtime.key(api) {
+                    DeviceTasks(api, missions, stream.connected) { connection.forgetDevice() }
+                }
+                return
+            }
             NavHost(navController = nav, startDestination = Routes.Home) {
                 composable(Routes.Home) {
                     HomeScreen(

@@ -1,3 +1,4 @@
+import { readable,visibleTree,registerGrants } from "./device-grants.ts";
 import { resumeMission } from "./mission-resume.ts";
 import type { AgentKind } from "../../packages/contracts/agents.ts";
 import { AGENT_KINDS } from "../../packages/contracts/agents.ts";
@@ -135,34 +136,35 @@ function registerMissions(deps: RouteDeps, router: Router): void {
     return { status: result.replayed ? 200 : 201, body: result };
   });
 
-  router.get("/api/v1/missions", READ, () => ({
+  router.get("/api/v1/missions", READ, (ctx) => ({
     status: 200,
-    body: { missions: deps.missions.listMissions() },
+    body: { missions: deps.missions.listMissions().filter(m=>readable(deps.missions,ctx.caller,m.id)) },
   }));
 
-  router.get("/api/v1/missions/pending-approvals", DEVICE, (context) => {
+  router.get("/api/v1/missions/pending-approvals", READ, (context) => {
     if (!context.caller) throw new ApiError("unauthenticated", "a session is required", 401);
     if (!deps.missions.pendingApprovals) throw new ApiError("forbidden", "pending approval access is unavailable", 403);
     const approvals = deps.missions.pendingApprovals(context.caller);
-    return { status: 200, body: { approvals, totalCount: approvals.length, ...(context.caller.scope === "owner" && deps.attention && context.query.get("attention") === "1" ? { attention: deps.attention() } : {}) } };
+    return { status: 200, body: { approvals, totalCount: approvals.length, ...(deps.attention && context.query.get("attention") === "1" ? { attention: deps.attention().filter(f=>readable(deps.missions,context.caller,f.id)), actionable: approvals.filter(a=>deps.missions.canRespond?.(context.caller!,a.missionId)).map(a=>a.approvalId) } : {}) } };
   });
 
   router.get("/api/v1/missions/:missionId", READ, (context) => {
     const mission = deps.missions.getMission(context.params.missionId as string);
-    if (!mission) throw notFound("no such mission");
+    if (!mission || !readable(deps.missions,context.caller,mission.id)) throw notFound("no such mission");
     return { status: 200, body: { mission } };
   });
 
   router.get("/api/v1/missions/:missionId/tree", READ, (context) => {
     const missionId = context.params.missionId as string;
+    if (!readable(deps.missions,context.caller,missionId)) throw notFound("no such mission");
     const tree = deps.missions.missionTree(missionId);
     if (!tree) throw notFound("no such mission");
-    return { status: 200, body: { tree } };
+    return { status: 200, body: { tree: visibleTree(tree,deps.missions,context.caller) } };
   });
 
   router.get("/api/v1/missions/:missionId/history", READ, (context) => {
     const missionId = context.params.missionId as string;
-    if (!deps.missions.getMission(missionId)) throw notFound("no such mission");
+    if (!readable(deps.missions,context.caller,missionId) || !deps.missions.getMission(missionId)) throw notFound("no such mission");
     const sinceSeq = queryInteger(context, "since");
     if (context.query.has("resume")) {
       return { status: 200, body: resumeMission(deps.missions, missionId, sinceSeq ?? 0, context.query.get("anchor")) };
@@ -403,11 +405,13 @@ function registerTerminals(deps: RouteDeps, router: Router): void {
 }
 
 function registerSessions(deps: RouteDeps, router: Router): void {
-  router.get("/api/v1/sessions", READ, () => ({
+  registerGrants(router,deps.identity);
+  router.get("/api/v1/sessions", OWNER, () => ({
     status: 200,
     body: {
       sessions: deps.identity.listSessions().map((session) => ({
         id: session.id,
+        grant: deps.identity.grant(session.id),
         label: session.label,
         scope: session.scope,
         createdAt: new Date(session.createdAt).toISOString(),
@@ -419,6 +423,8 @@ function registerSessions(deps: RouteDeps, router: Router): void {
   }));
 
   router.delete("/api/v1/sessions/:sessionId", DEVICE, (context) => {
+    if (context.caller?.scope !== "owner" && context.caller?.sessionId !== context.params.sessionId)
+      throw new ApiError("forbidden","只能解除本机配对",403);
     deps.identity.revokeSession(context.params.sessionId as string);
     return { status: 204 };
   });

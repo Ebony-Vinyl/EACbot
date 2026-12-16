@@ -1,3 +1,5 @@
+import { readable } from "./device-grants.ts";
+import type { IdentityService } from "../identity/service.ts";
 import { resumeMission } from "./mission-resume.ts";
 import type { MissionPort } from "./ports.ts";
 import type { EventHub, Notification } from "../events/hub.ts";
@@ -7,6 +9,7 @@ import type { Router } from "./router.ts";
 import { SseStream } from "./sse.ts";
 
 export interface EventsRouteOptions {
+  readonly identity?: IdentityService;
   readonly events: EventHub;
   readonly missions?: MissionPort;
   readonly now: () => string;
@@ -28,6 +31,9 @@ function openEventsStream(context: RequestContext, options: EventsRouteOptions):
   if (!context.caller) throw new ApiError("unauthenticated", "a session is required", 401);
   const missionId = context.query.get("mission");
   const missions = options.missions;
+  const caller = context.caller;
+  const visible = (id?:string) => caller.scope==="owner" || !!id && !!missions && readable(missions,caller,id);
+  if (missionId && !visible(missionId)) throw new ApiError("forbidden","任务未授权",403);
   const requested = lastEventId(context);
   const replay = options.events.replay(requested);
   const sse = new SseStream(context.res, {
@@ -36,13 +42,16 @@ function openEventsStream(context: RequestContext, options: EventsRouteOptions):
     ...(options.retryMs !== undefined ? { retryMs: options.retryMs } : {}),
   });
   const untrack = context.track(sse);
+  const detach = options.identity?.onGrantChange(id=>{ if (!id || id===caller.sessionId) sse.close(); });
+  if(detach) context.res.on("close",detach);
 
   if (replay.resync) sse.resync(replay.cursor, "cursor_too_old");
-  else for (const notification of replay.notifications) sse.send(notification);
+  else for (const notification of replay.notifications) if(visible(notification.missionId)) sse.send(notification);
 
-  const history = missionId && missions?.getMission(missionId) ? streamHistory(missions, missionId, context.query, sse) : undefined;
+  const history = missionId && missions?.getMission(missionId) ? streamHistory(missions, missionId, context.query, sse,()=>visible(missionId)) : undefined;
   if (history) context.res.on("close", history.close);
   const subscription = options.events.subscribe((notification: Notification) => {
+    if (!visible(notification.missionId)) return;
     sse.send(notification);
     if (notification.missionId === missionId) history?.schedule();
     if (notification.kind === "server.shutdown") sse.close();
@@ -60,14 +69,14 @@ function lastEventId(context: RequestContext): string | undefined {
   return fromQuery !== null && fromQuery.length > 0 ? fromQuery : undefined;
 }
 
-function streamHistory(port: MissionPort, id: string, query: URLSearchParams, sse: SseStream) {
+function streamHistory(port: MissionPort, id: string, query: URLSearchParams, sse: SseStream, visible:()=>boolean) {
   const start = Number(query.get("since"));
   let since = Number.isSafeInteger(start) && start > 0 ? start : 0;
   let anchor = query.get("anchor");
   let timer: ReturnType<typeof setTimeout> | undefined;
   function flush() {
     timer = undefined;
-    if (sse.closed) return;
+    if (sse.closed || !visible()) return;
     try {
       const page = resumeMission(port, id, since, anchor);
       sse.history({ missionId: id, since, anchor, page });

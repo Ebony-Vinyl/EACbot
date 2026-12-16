@@ -20,13 +20,23 @@ export function workspaceOwnerMissionAccess(
   now: () => number = Date.now,
 ): MissionAccessPolicy {
   const canAccessMissions = (caller: Caller): boolean => {
-    if (caller.scope !== "owner") return false;
+
     const session = identity.listSessions().find((candidate) => candidate.id === caller.sessionId);
-    return session?.scope === "owner" && session.revokedAt === undefined && session.expiresAt > now();
+    return session?.scope === caller.scope && session.revokedAt === undefined && session.expiresAt > now();
   };
   const canReadMission: MissionReadPolicy = (caller, mission) => {
     if (!canAccessMissions(caller)) return false;
     const local = runtime.store.getMission(mission.id);
+    if (!local) return false;
+    if (caller.scope !== "owner") {
+      const grant = identity.grant(caller.sessionId);
+      if (grant.range === "all") return true;
+      if (!grant.id) return false;
+      if (grant.range === "bot") return local.botId === grant.id || local.workerBotId === grant.id;
+      return grant.range === "project" && !!local.workspaceId && !!runtime.contextValue.db.prepare(
+        "SELECT 1 FROM workspaces WHERE id=? AND project_id=?"
+      ).get(local.workspaceId,grant.id);
+    }
     const root = local ? runtime.store.getMission(local.rootMissionId) : undefined;
     return root !== undefined && root.id === root.rootMissionId && local?.rootMissionId === mission.rootMissionId;
   };
@@ -36,7 +46,8 @@ export function workspaceOwnerMissionAccess(
     canRespond: (caller, missionId) => {
       if (!canAccessMissions(caller)) return false;
       const mission = runtime.store.getMission(missionId);
-      return mission === undefined || canReadMission(caller, mission);
+      if (caller.scope !== "owner" && (caller.scope !== "device" || !identity.grant(caller.sessionId).approve)) return false;
+      return !!mission && canReadMission(caller, mission);
     },
   };
 }
@@ -50,6 +61,10 @@ export function missionPort(
   access: Omit<MissionAccessPolicy, "canReadMission"> = {},
 ): MissionPort {
   return {
+    canRead: (caller,id) => {
+      const m = runtime.store.getMission(id);
+      return !!m && canReadMission?.(caller,m) === true;
+    },
     execute: (command) => runtime.execute(command),
     workspaceCwd: (mission, id) => workspacePolicy(runtime.contextValue.db, id, mission.environment, mission.agent).cwd,
     getMission: (id: string): Mission | undefined => { const m = runtime.store.getMission(id); return m && runtime.withRecovery(m); },
@@ -57,7 +72,7 @@ export function missionPort(
     missionTree: (rootMissionId: string): MissionTreeNode | undefined => runtime.store.missionTree(rootMissionId),
     events: (missionId: string, options?: { sinceSeq?: number; limit?: number }): MissionLogEntry[] => {
       const thread = runtime.store.getMission(missionId)?.threadId;
-      return thread ? threadItems(runtime.contextValue.db, thread, options?.sinceSeq, options?.limit) : runtime.log.events(missionId, options);
+      return thread ? threadItems(runtime.contextValue.db, thread, options?.sinceSeq, options?.limit).filter(event => event.missionId === missionId) : runtime.log.events(missionId, options);
     },
     pendingApprovals: (caller) => {
       if (!canReadMission || access.canAccessMissions?.(caller) === false) {

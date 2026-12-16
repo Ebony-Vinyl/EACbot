@@ -21,11 +21,13 @@ export interface IdentityOptions {
   readonly ticketTtlMs?: number;
 }
 
+export type DeviceGrant = { range: "none" | "all" | "project" | "bot"; id?: string; approve: boolean };
+const empty = (): DeviceGrant => ({range:"none",approve:false});
+
 export interface PairRequest {
   readonly code: string;
   readonly label: string;
-  /** A loopback peer may ask for `owner`; anything else is clamped to the
-   * paired-device scope. The transport decides this, never the body. */
+  /** Owner codes require a loopback connection. */
   readonly loopback?: boolean;
   readonly requestedScope?: PermissionScope;
 }
@@ -62,7 +64,34 @@ export class IdentityService {
       new MemoryTicketStore({ clock, random, ...(options.ticketTtlMs !== undefined ? { ttlMs: options.ticketTtlMs } : {}) });
   }
 
-  issuePairingCode(): PairingCodeView {
+  #ceiling: PermissionScope = "device";
+  #initial = empty();
+  readonly #grants = new Map<string,DeviceGrant>();
+  readonly #changes = new Set<(id:string)=>void>();
+
+  desktopOwner() {
+    return this.#sessions.issue({label:"EACbot Desktop",scope:"owner"});
+  }
+  grant(id:string) {
+    const session = this.#sessions.get(id);
+    if (!session || session.revokedAt !== undefined) return empty();
+    try { this.#sessions.assertActive(id); } catch { return empty(); }
+    return this.#grants.get(id) ?? empty();
+  }
+  updateGrant(id:string, grant:DeviceGrant) {
+    this.#sessions.assertActive(id);
+    const scope = this.#sessions.get(id)?.scope;
+    if (scope === "owner" || (scope !== "device" && grant.approve)) throw new IdentityError("forbidden","invalid device");
+    this.#grants.set(id,{...grant});
+    for(const notify of this.#changes) notify(id);
+  }
+  onGrantChange(notify:(id:string)=>void) {
+    this.#changes.add(notify);
+    return ()=>{this.#changes.delete(notify)};
+  }
+  issuePairingCode(scope:PermissionScope="device",grant:DeviceGrant=empty()): PairingCodeView {
+    this.#ceiling=scope;
+    this.#initial={...grant};
     return this.#pairing.issue();
   }
 
@@ -78,7 +107,11 @@ export class IdentityService {
     if (request.label.trim().length === 0) throw new IdentityError("forbidden", "a device label is required");
     this.#pairing.redeem(request.code);
     const scope = this.#pairedScope(request);
-    return this.#sessions.issue({ label: request.label.trim(), scope });
+    if (!scopeSatisfies(this.#ceiling,scope) || (this.#ceiling === "owner" && scope !== "owner"))
+      throw new IdentityError("forbidden","pairing scope mismatch");
+    const issued = this.#sessions.issue({ label: request.label.trim(), scope });
+    if (scope !== "owner") this.updateGrant(issued.session.id,{...this.#initial,approve:scope==="device" && this.#initial.approve});
+    return issued;
   }
 
   /** Reads an `Authorization: Bearer <token>` header. Anything else is
@@ -111,11 +144,15 @@ export class IdentityService {
   }
 
   revokeSession(id: string): void {
+    this.#grants.delete(id);
+    for(const notify of this.#changes) notify(id);
     if (!this.#sessions.revoke(id)) throw new IdentityError("forbidden", "no such device session");
   }
 
   revokeAllSessions(): void {
     this.#sessions.revokeAll();
+    this.#grants.clear();
+    for(const notify of this.#changes) notify("");
   }
 
   issueTicket(caller: { readonly sessionId: string; readonly scope: PermissionScope }, purpose: TicketPurpose, targetId?: string): IssuedTicket {

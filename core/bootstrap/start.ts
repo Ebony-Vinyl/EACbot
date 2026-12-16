@@ -32,6 +32,7 @@ export interface StartOptions extends Omit<ServerComposition, "identity" | "miss
   readonly listen?: ListenOptions;
   /** Where the pairing code is printed. Defaults to stdout, which on a
    * desktop is the terminal the person started the server in. */
+  readonly pairingScope?: "owner" | "device";
   readonly printPairingCode?: (view: PairingCodeView) => void;
 }
 
@@ -67,7 +68,7 @@ export async function startServer(options: StartOptions): Promise<StartedServer>
 
   const address = server.layer.server.address() as AddressInfo | null;
   const boundPort = address?.port ?? port;
-  const pairing = identity.issuePairingCode();
+  const pairing = identity.issuePairingCode(options.pairingScope);
   (options.printPairingCode ?? printPairing)(pairing);
 
   return {
