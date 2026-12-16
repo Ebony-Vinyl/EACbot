@@ -15,6 +15,8 @@ export interface RevisionedCommand extends CommandEnvelope {
 
 export interface CreateMissionCommand extends CommandEnvelope {
   readonly type: "mission.create";
+  readonly agentInstanceId?: string;
+  readonly workspaceId?: string;
   readonly title: string;
   readonly prompt: string;
   readonly agent: AgentKind;

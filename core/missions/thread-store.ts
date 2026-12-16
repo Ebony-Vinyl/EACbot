@@ -3,15 +3,17 @@ import type { MissionLogEntry } from "../../packages/contracts/events.ts";
 import { entryFromRow } from "./event-log.ts";
 import { text, type Row } from "./rows.ts";
 
-export function attachThread(db: Database, id: string, environment: string, title: string, at: string) {
-  const project = "unassigned:" + environment;
-  const workspace = "default:" + environment;
-  db.prepare("INSERT INTO projects(id, environment_id, created_at) VALUES (?, ?, ?) ON CONFLICT(id) DO NOTHING")
-    .run(project, environment, at);
-  db.prepare("INSERT INTO workspaces(id, project_id, kind, created_at) VALUES (?, ?, 'folder', ?) ON CONFLICT(id) DO NOTHING")
-    .run(workspace, project, at);
-  db.prepare("INSERT INTO threads(id, mission_id, workspace_id, title, created_at) VALUES (?, ?, ?, ?, ?)")
-    .run("mission:" + id, id, workspace, title, at);
+export function attachThread(db: Database, id: string, environment: string, title: string, at: string, target?: string, instance?: string) {
+  const workspace = target ?? "default:" + environment;
+  if (target === undefined) {
+    const project = "unassigned:" + environment;
+    db.prepare("INSERT INTO projects(id, environment_id, created_at) VALUES (?, ?, ?) ON CONFLICT(id) DO NOTHING")
+      .run(project, environment, at);
+    db.prepare("INSERT INTO workspaces(id, project_id, kind, created_at) VALUES (?, ?, 'folder', ?) ON CONFLICT(id) DO NOTHING")
+      .run(workspace, project, at);
+  }
+  db.prepare("INSERT INTO threads(id, mission_id, workspace_id, agent_instance_id, title, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+    .run("mission:" + id, id, workspace, instance ?? null, title, at);
 }
 
 export function migrateThreads(db: Database) {

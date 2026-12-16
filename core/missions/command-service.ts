@@ -1,3 +1,4 @@
+import { workspacePolicy } from "./run-policy.ts";
 import { enqueueEffect } from "./outbox.ts";
 import type { AgentCapabilities, AgentKind } from "../../packages/contracts/agents.ts";
 import type { CommandResult, MissionCommand } from "../../packages/contracts/commands.ts";
@@ -84,9 +85,14 @@ function createMission(ctx: MissionContext, command: Extract<MissionCommand, { t
   if (command.prompt.trim().length === 0) throw new CommandError("invalid_request", "prompt is required");
   requireCapability(ctx, command.agent, "events");
 
+  if (command.workspaceId !== undefined) workspacePolicy(ctx.db, command.workspaceId, command.environment, command.agent);
+  const instance = ctx.resolveInstance?.(command.agent, command.agentInstanceId);
+  if (command.agentInstanceId !== undefined && !instance) throw new CommandError("capability_missing", "agent instance unavailable");
   const mission = ctx.store.createMission(
     {
       title: command.title,
+      ...(instance ? { agentInstanceId: instance } : {}),
+      ...(command.workspaceId !== undefined ? { workspaceId: command.workspaceId } : {}),
       prompt: command.prompt,
       agent: command.agent,
       ...(command.model !== undefined ? { model: command.model } : {}),
