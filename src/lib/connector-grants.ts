@@ -48,7 +48,7 @@ export function connectorServiceAccess(
   grants: unknown,
   slug: string,
 ): ConnectorServiceAccess {
-  if (grants === undefined || grants === null) return { level: "all", count: 0, editable: true };
+  if (grants === undefined || grants === null) return { level: "none", count: 0, editable: true };
   if (typeof grants !== "object" || Array.isArray(grants)) {
     return { level: "partial", count: 0, editable: false };
   }
@@ -66,7 +66,7 @@ export type ConnectorGrantsState = "off" | "full" | "partial" | "none" | "unread
 export function connectorGrantsState(bot: { composio?: boolean; connectorTools?: unknown }): ConnectorGrantsState {
   if (bot.composio === false) return "off";
   const grants = bot.connectorTools;
-  if (grants === undefined || grants === null) return "full";
+  if (grants === undefined || grants === null) return "none";
   if (typeof grants !== "object" || Array.isArray(grants)) return "unreadable";
   const entries = Object.entries(grants as Record<string, unknown>);
   if (!entries.length) return "none";
@@ -78,16 +78,13 @@ export function withServiceGrant(
   current: unknown,
   slug: string,
   next: { tools: "*" | string[] } | null,
-  knownSlugs: readonly string[] = [],
+  _knownSlugs: readonly string[] = [],
 ): Record<string, ConnectorToolGrant> | undefined {
   if (current !== undefined && current !== null && !isConnectorToolsRecordShape(current)) return undefined;
   const record: Record<string, ConnectorToolGrant> =
     current && typeof current === "object" && !Array.isArray(current)
       ? { ...(current as Record<string, ConnectorToolGrant>) }
-      // No record means every connected app keeps every tool. Seed that "all"
-      // for the apps we know about, so restricting one app leaves the others
-      // alone instead of silently emptying them.
-      : Object.fromEntries(knownSlugs.map((known) => [known, { tools: "*" as const }]));
+      : {};
   if (next === null) delete record[slug];
   else record[slug] = { tools: next.tools };
   return record;

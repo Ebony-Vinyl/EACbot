@@ -29,8 +29,7 @@ import {
 } from "./connector-advertisement.ts";
 import { serviceSlugFor, serviceSlugForCandidates } from "./connector-verdict.ts";
 import { parseMcpResponse, withToolsListFallback } from "./connector-tools-list.ts";
-import { brokerAccess, type BrokerAccess } from "./composio-broker-access.ts";
-export { applyManagedBrokerMessage, brokerAccess, setManagedBrokerAccess, type BrokerAccess } from "./composio-broker-access.ts";
+export type BrokerAccess = {url:string;token:string};
 export { prepareProjectSession, trustedSessionMcpUrl } from "./composio-session.ts";
 
 function toolkitBase() {
@@ -80,15 +79,6 @@ const toolkitPageSchema = z.object({
   next_cursor: z.string().nullable().optional(),
 });
 
-const connectorServiceSchema = z.object({
-  connected: z.boolean(),
-  pending: z.boolean().optional(),
-  status: z.string().optional(),
-  accounts: z.array(z.object({ id: z.string(), alias: z.string().optional(), status: z.string() })).optional(),
-});
-const connectorServicesResponseSchema = z.object({ services: z.record(z.string(), connectorServiceSchema).optional() });
-const removalResponseSchema = z.object({ removed: z.number() });
-const authUrlResponseSchema = z.object({ url: z.string().optional() });
 const linkResponseSchema = z.object({ redirect_url: z.string().optional() });
 
 const MAX_CONNECTED_ACCOUNT_PAGES = 100;
@@ -143,25 +133,8 @@ function rememberTransportSession(sessionId: string, identity: string): void {
   }
 }
 
-function canonicalServiceRecord<T>(services: Record<string, T>): Record<string, T> {
-  return Object.fromEntries(
-    Object.entries(services).map(([slug, state]) => [canonicalToolkitSlug(slug), state]),
-  );
-}
-
-function requestedServiceRecord<T>(services: Record<string, T>, requested: string[]): Record<string, T> {
-  const canonical = canonicalServiceRecord(services);
-  return Object.fromEntries(
-    requested.flatMap((slug) => {
-      const state = canonical[canonicalToolkitSlug(slug)];
-      return state === undefined ? [] : [[slug, state]];
-    }),
-  );
-}
-
 export function connectionMode(cfg: AppConfig): "managed" | "self-hosted" | "unavailable" {
   if (projectApiKey(cfg)) return "self-hosted";
-  if (brokerAccess()) return "managed";
   return "unavailable";
 }
 
@@ -185,27 +158,10 @@ export type ConnectorSetup = "ready" | "needs-setup" | "service-unavailable";
 
 export function connectorSetup(
   cfg: AppConfig,
-  managedHost: boolean = process.env.EAC_DESKTOP_PARENT === "1",
+  _managedHost?: boolean,
 ): ConnectorSetup {
   if (configured(cfg)) return "ready";
-  return managedHost ? "service-unavailable" : "needs-setup";
-}
-
-async function brokerRequest(path: string, init?: RequestInit, broker = brokerAccess()): Promise<Response> {
-  if (!broker) throw new Error("The connected-apps service is unavailable");
-  const headers = new Headers(init?.headers);
-  headers.set("authorization", `Bearer ${broker.token}`);
-  if (init?.body) headers.set("content-type", "application/json");
-  return fetch(`${broker.url}${path}`, {
-    ...init,
-    headers,
-    signal: init?.signal ?? AbortSignal.timeout(30_000),
-  });
-}
-
-async function throwBrokerError(res: Response, fallback: string): Promise<never> {
-  const status = res.status >= 400 && res.status < 500 ? res.status : 502;
-  throw Object.assign(new Error(await responseError(res, fallback)), { status });
+  return "needs-setup";
 }
 
 function trustedAuthUrl(value: string | undefined, slug: string): string {
@@ -239,7 +195,7 @@ export async function mcpIntegration(
   cfg: AppConfig,
   context: IntegrationContext,
 ): Promise<ComposioMcpIntegration | null> {
-  if (!configured(cfg)) return null;
+  if (!configured(cfg) || context.as || !Object.keys(context.connectorTools ?? {}).length) return null;
   const allowlist = context.connectorTools === undefined
     ? undefined
     : serializeConnectorAllowedTools(context.connectorTools);
@@ -263,7 +219,7 @@ export async function mcpIntegration(
     args: [SPAWNED_PROXIES.connectors],
     env: {
       ELECTRON_RUN_AS_NODE: "1",
-      // The bridge gets only this boot's loopback token; project and broker credentials never leave the harness.
+      // The bridge receives only a local capability, never project credentials.
       EAC_CONNECTOR_UPSTREAM_URL: `${context.harnessUrl}/api/internal/connectors/mcp`,
       EAC_CONNECTOR_UPSTREAM_HEADERS: JSON.stringify({ authorization: `Bearer ${context.commsToken}` }),
       EAC_HARNESS_URL: context.harnessUrl,
@@ -296,11 +252,7 @@ export async function relayMcp(
     headers.set("x-api-key", apiKey);
     identity = backendFingerprint("project-mcp", url, apiKey);
   } else {
-    const broker = as ?? brokerAccess();
-    if (!broker) throw new Error("Connected apps are unavailable");
-    url = `${broker.url}/v1/mcp`;
-    headers.set("authorization", `Bearer ${broker.token}`);
-    identity = backendFingerprint("managed-mcp", url, broker.token);
+    throw new Error("需要绑定你自己的 Composio 项目");
   }
   const knownIdentity = transportSessionId
     ? transportSessionBackends.get(transportSessionId)
@@ -313,6 +265,7 @@ export async function relayMcp(
     headers.set("mcp-session-id", forwardedTransportSessionId);
   }
   // Discovery may await I/O: check turn authority and permissions after it, right before dispatch.
+  if (!apiKey || projectApiKey(cfg) !== apiKey) throw inputError("Composio 项目已变更", 409);
   beforeSend?.();
   const response = await withToolsListFallback(identity, payload, () => fetch(url, {
     method: "POST",
@@ -472,23 +425,7 @@ export interface ConnectedServicesInventory {
 
 export async function connectedServicesInventory(cfg: AppConfig, as?: BrokerAccess): Promise<ConnectedServicesInventory> {
   const apiKey = as ? null : projectApiKey(cfg);
-  if (!apiKey) {
-    const response = await brokerRequest("/v1/connectors/connected", undefined, as);
-    if (!response.ok) await throwBrokerError(response, `Connected apps: HTTP ${response.status}`);
-    const body = connectorServicesResponseSchema.parse(await response.json());
-    const services = canonicalServiceRecord(body.services ?? {});
-    return {
-      services: Object.fromEntries(
-        Object.entries(services).map(([slug, state]) => [slug, {
-          connected: state.connected,
-          pending: state.pending ?? false,
-          status: state.status ?? (state.connected ? "ACTIVE" : "not_connected"),
-          accounts: state.accounts ?? [],
-        }]),
-      ),
-      complete: true,
-    };
-  }
+  if (!apiKey) throw inputError("需要绑定你自己的 Composio 项目",409);
   const session = await ensureProjectSession(cfg);
   const userId = session.config?.user_id ?? cfg.composio?.userId;
   if (!userId) throw new Error("Composio Session returned no user ID");
@@ -574,8 +511,7 @@ let connectorToolsCache: { at: number; identity: string; services: Record<string
 function connectorToolsIdentity(cfg: AppConfig, as?: BrokerAccess): string {
   const apiKey = as ? null : projectApiKey(cfg);
   if (apiKey) return backendFingerprint("project-tools", apiBase(), apiKey);
-  const broker = as ?? brokerAccess();
-  return broker ? backendFingerprint("managed-tools", broker.url, broker.token) : "none";
+  return "none";
 }
 
 let connectorToolsRequest: { identity: string; services: Promise<Record<string, ConnectorToolListing[]>> } | null = null;
@@ -704,12 +640,7 @@ async function responseErrorFromBytes(status: number, bytes: Uint8Array): Promis
 export async function connectionStatus(cfg: AppConfig, slugs: string[]) {
   const canonicalSlugs = [...new Set(slugs.map(canonicalToolkitSlug))];
   const apiKey = projectApiKey(cfg);
-  if (!apiKey) {
-    const response = await brokerRequest(`/v1/connectors?${new URLSearchParams({ services: canonicalSlugs.join(",") })}`);
-    if (!response.ok) await throwBrokerError(response, `Connected apps: HTTP ${response.status}`);
-    const body = connectorServicesResponseSchema.parse(await response.json());
-    return requestedServiceRecord(body.services ?? {}, slugs);
-  }
+  if (!apiKey) throw inputError("需要绑定你自己的 Composio 项目",409);
   const session = await ensureProjectSession(cfg);
   const params = new URLSearchParams({ limit: "50" });
   if (canonicalSlugs.length) params.set("toolkits", canonicalSlugs.join(","));
@@ -756,11 +687,7 @@ export async function connectionStatus(cfg: AppConfig, slugs: string[]) {
 export async function removeService(cfg: AppConfig, slug: string, as?: BrokerAccess) {
   const toolkit = canonicalToolkitSlug(slug);
   const apiKey = as ? null : projectApiKey(cfg);
-  if (!apiKey) {
-    const response = await brokerRequest(`/v1/connectors/${encodeURIComponent(toolkit)}`, { method: "DELETE" }, as);
-    if (!response.ok) await throwBrokerError(response, `Connected apps: HTTP ${response.status}`);
-    return removalResponseSchema.parse(await response.json());
-  }
+  if (!apiKey) throw inputError("需要绑定你自己的 Composio 项目",409);
   const session = await ensureProjectSession(cfg);
   const params = new URLSearchParams({ limit: "50", toolkits: toolkit });
   const list = await fetch(
@@ -788,14 +715,7 @@ export async function removeAccount(cfg: AppConfig, slug: string, accountId: str
   if (!validAccountId(accountId)) throw inputError("Invalid connected-account ID");
   const toolkit = canonicalToolkitSlug(slug);
   const apiKey = projectApiKey(cfg);
-  if (!apiKey) {
-    const response = await brokerRequest(
-      `/v1/connectors/${encodeURIComponent(toolkit)}/accounts/${encodeURIComponent(accountId)}`,
-      { method: "DELETE" },
-    );
-    if (!response.ok) await throwBrokerError(response, `Connected apps: HTTP ${response.status}`);
-    return removalResponseSchema.parse(await response.json());
-  }
+  if (!apiKey) throw inputError("需要绑定你自己的 Composio 项目",409);
   const session = await ensureProjectSession(cfg);
   const userId = session.config?.user_id ?? cfg.composio?.userId;
   if (!userId) throw new Error("Composio Session has no user ID");
@@ -836,20 +756,10 @@ export async function prepareConnectionAuthConfigs(
 export async function authorizeService(cfg: AppConfig, slug: string, requestedAlias?: string | null, as?: BrokerAccess) {
   const alias = normalizeAccountAlias(requestedAlias);
   const toolkit = canonicalToolkitSlug(slug);
-  const unavailable = managedConnectorUnavailableReason(as ? "managed" : connectionMode(cfg), toolkit);
+  const unavailable = managedConnectorUnavailableReason(connectionMode(cfg), toolkit);
   if (unavailable) throw inputError(unavailable, 409);
   const apiKey = as ? null : projectApiKey(cfg);
-  if (!apiKey) {
-    const request: RequestInit = { method: "POST" };
-    if (alias) request.body = JSON.stringify({ alias });
-    const response = await brokerRequest(`/v1/connectors/${encodeURIComponent(toolkit)}/authorize`, request, as);
-    if (!response.ok && noManagedAuthToolkit(await response.clone().text().catch(() => ""))) {
-      throw inputError(managedCustomAuthReason(toolkit), 409);
-    }
-    if (!response.ok) await throwBrokerError(response, `Connected apps: HTTP ${response.status}`);
-    const body = authUrlResponseSchema.parse(await response.json());
-    return { url: trustedAuthUrl(body.url, toolkit) };
-  }
+  if (!apiKey) throw inputError("需要绑定你自己的 Composio 项目",409);
   const { session } = await sessionForToolkit(cfg, toolkit);
   const userId = session.config?.user_id ?? cfg.composio?.userId;
   if (!userId) throw new Error("Composio Session has no user ID");
@@ -963,16 +873,13 @@ export interface CatalogPagination {
 
 export async function listToolkits(cfg: AppConfig): Promise<{ cards: ToolkitCard[]; source: "api" | "curated"; pagination?: CatalogPagination }> {
   const backendKey = projectApiKey(cfg);
-  const broker = backendKey ? null : brokerAccess();
   const identity = backendKey
     ? backendFingerprint("project-catalog", toolkitBase(), backendKey)
-    : broker
-      ? backendFingerprint("managed-catalog", broker.url, broker.token)
-      : null;
+    : null;
   if (identity && toolkitCache?.identity === identity && Date.now() - toolkitCache.at < 10 * 60_000) {
     return { cards: toolkitCache.cards, source: "api", pagination: toolkitCache.pagination };
   }
-  if (backendKey || broker) {
+  if (backendKey) {
     try {
       const items: any[] = [];
       const seenCursors = new Set<string>();
@@ -984,14 +891,10 @@ export async function listToolkits(cfg: AppConfig): Promise<{ cards: ToolkitCard
       for (let page = 0; page < MAX_CONNECTED_ACCOUNT_PAGES; page += 1) {
         const params = new URLSearchParams({ limit: "500", sort_by: "usage" });
         if (cursor) params.set("cursor", cursor);
-        const res = backendKey
-          ? await fetch(`${toolkitBase()}/toolkits?${params}`, {
+        const res = await fetch(`${toolkitBase()}/toolkits?${params}`, {
               headers: { "x-api-key": backendKey },
               signal: AbortSignal.timeout(15_000),
-            })
-          : await brokerRequest(cursor ? `/v1/catalog?cursor=${encodeURIComponent(cursor)}` : "/v1/catalog", {
-              signal: AbortSignal.timeout(15_000),
-            });
+        });
         if (!res.ok) {
           stop = "http-error";
           break;

@@ -12,6 +12,7 @@ import { connectorAccessDecision } from "../../shared/connector-scopes.ts";
 import type { Notification } from "../../shared/notification.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { writeFileAtomic } from "../atomic.ts";
+import { approvedProject } from "../connector-approval.ts";
 import type { AppConfig } from "../config.ts";
 import { createConnectedReads, READ_APPS, type ReadApp } from "../connected-reads.ts";
 import { evaluateConnectorTools } from "../connector-verdict.ts";
@@ -104,7 +105,7 @@ export function createProactive(deps: ProactiveDeps) {
   /** Connected apps are on for this bot, and its own app switches and tool grants let it read this app. */
   function mayRead(botId: string, app: ReadApp): boolean {
     const bot = store.bot(botId);
-    if (!bot || bot.composio === false || !composio.configured(cfg)) return false;
+    if (!bot || !approvedProject(cfg,bot) || !composio.configured(cfg)) return false;
     const slug = READ_SLUG[app];
     return connectorAccessDecision(bot.connectorScopes, [{ slug }], [...READ_APPS]).ok && evaluateConnectorTools([slug], bot.connectorTools, [...READ_APPS]).allowed;
   }

@@ -9,7 +9,6 @@ import { createConnectionPrompt, type ConnectionPromptBot } from "./cloud-connec
 import { createStayedNotices, type StayedNoticesDeps } from "./cloud-connections-stayed.ts";
 import { movedFrom } from "./cloud-send-arrived.ts";
 import * as composio from "./composio.ts";
-import { brokerAccess } from "./composio-broker-access.ts";
 import { adoptComposioShare, adoptOwnComposio, composioIdentity, composioShareCode } from "./composio-share.ts";
 import type { AppConfig } from "./config.ts";
 import type { EmailAccount } from "./email/store.ts";
@@ -41,7 +40,6 @@ export interface CloudConnectionsHostDeps {
   stayedNotices?: Pick<StayedNoticesDeps, "bots" | "say" | "notify" | "language" | "lent">;
 }
 
-const managedService = (): boolean => { try { return brokerAccess() !== null; } catch { return false; } };
 
 export function createCloudConnectionsHost(deps: CloudConnectionsHostDeps) {
   const label = (process.env.EAC_ENVIRONMENT_LABEL?.trim() || hostname()).slice(0, 120).trim() || "the person's computer";
@@ -69,7 +67,7 @@ export function createCloudConnectionsHost(deps: CloudConnectionsHostDeps) {
       ...(deps.cloudHome?.team ? { personalRefusal: (what: string) => personalConnectionRefusal(deps.cloudHome!.team!, what) } : {}),
       async list() {
         return { computer, connections: await connections(), engines: await deps.engines().catch((): string[] => []), commands: programs(),
-          ...(deps.cloudHome === null && !managedService() ? { managedApps: false as const } : {}) };
+          ...(deps.cloudHome === null ? { managedApps: false as const } : {}) };
       },
       adoptShare: adoptComposioShare,
       adoptOwn: (apiKey, userId) => adoptOwnComposio(deps.config(), apiKey, userId),

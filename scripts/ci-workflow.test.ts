@@ -77,14 +77,14 @@ describe("essential CI", () => {
     expect(runs("tests")).toEqual(expect.arrayContaining([
       "pnpm exec vitest run --config core/vitest.config.ts --reporter=default --reporter=github-actions",
       "pnpm exec vitest run --shard=${{ matrix.shard }}/2 --reporter=default --reporter=github-actions",
-      "pnpm broker:test", "pnpm test:electron",
+      "pnpm test:electron",
     ]));
     const steps: Step[] = workflow.jobs.tests.steps;
     const commandIndex = (command: string) => steps.findIndex((step) => step.run?.includes(command));
     const application = commandIndex("vitest run --shard=");
     expect(steps[application].if).toBe("${{ !cancelled() && steps.electron-runtime.outcome == 'success' }}");
     expect(steps[commandIndex("core/vitest.config.ts")].if).toBe("matrix.shard == 1");
-    for (const command of ["pnpm broker:test", "pnpm test:electron"]) {
+    for (const command of ["pnpm test:electron"]) {
       const index = commandIndex(command);
       expect(index).toBeLessThan(application);
       expect(steps[index].if).toBe("${{ !cancelled() && steps.electron-runtime.outcome == 'success' && matrix.shard == 1 }}");
@@ -122,7 +122,7 @@ describe("optional checks and release", () => {
     expect(workflows.filter((file) => "schedule" in workflowFile(file).on)).toEqual([]);
   });
 
-  it.each(["browser-vendor-windows.yml", "connector-e2e.yml", "docs.yml", "windows-defender-check.yml", "shared-terminal-smoke.yml", "deploy-composio-broker.yml"])("keeps %s manual", (file) => {
+  it.each(["browser-vendor-windows.yml", "connector-e2e.yml", "docs.yml", "windows-defender-check.yml", "shared-terminal-smoke.yml"])("keeps %s manual", (file) => {
     expect(workflowFile(file).on).toEqual({ workflow_dispatch: null });
   });
 
@@ -143,20 +143,6 @@ describe("optional checks and release", () => {
     expect(note?.if).toBe("needs.publish-npm.result == 'success'");
     expect(attach).toBeDefined();
     expect(attach?.if).toBeUndefined();
-  });
-
-  it("requires broker tests and a main-branch manual run before deployment", () => {
-    const deploy = workflowFile("deploy-composio-broker.yml").jobs.deploy;
-    expect(deploy.if).toBe("github.ref == 'refs/heads/main'");
-    const steps: Step[] = deploy.steps;
-    expect(steps[0].run).toContain("::warning");
-    for (const step of steps.slice(1)) expect(step.if).toBe("steps.token.outputs.present == 'true'");
-    const commands = steps.map((step) => step.run);
-    const publish = steps.findIndex((step) => step.uses?.startsWith("cloudflare/wrangler-action@"));
-    for (const command of ["pnpm broker:check", "pnpm broker:test"]) {
-      expect(commands.indexOf(command)).toBeGreaterThan(-1);
-      expect(commands.indexOf(command)).toBeLessThan(publish);
-    }
   });
 
   it("sets the runner-specific retry log from a step", () => {

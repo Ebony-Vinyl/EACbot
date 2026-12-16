@@ -106,9 +106,7 @@ export function evaluateConnectorTools(
   grants: Record<string, ConnectorToolGrant> | undefined,
   candidates: readonly string[] = [],
 ): ConnectorVerdict {
-  if (grants === undefined) {
-    return { allowed: true, legacy: true, denials: [], rule: "composio" };
-  }
+  grants ??= {};
   const denials: ConnectorDenial[] = [];
   let rule = "";
   for (const tool of new Set(names)) {

@@ -10,7 +10,6 @@ import {
   prepareConnectionAuthConfigs,
   prepareProjectSession,
   relayMcp,
-  setManagedBrokerAccess,
 } from "./composio.ts";
 import { forgetProjectAuthConfigs } from "./composio-project.ts";
 
@@ -156,7 +155,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
-  setManagedBrokerAccess(null);
+  legacyEnvironment(null);
 });
 
 const existingSession = (auth_configs: Record<string, string> = {}) => {
@@ -426,7 +425,7 @@ describe("EACbot's managed connected apps", () => {
     + "uses your xero auth config from that project. Connect again.";
 
   it("answers a toolkit that needs the person's own OAuth app with one plain line instead of Composio's error", async () => {
-    setManagedBrokerAccess({ url: `${origin}/broker`, token: "c".repeat(64) });
+    legacyEnvironment({ url: `${origin}/broker`, token: "c".repeat(64) });
     await expect(authorizeService(managed, "xero")).rejects.toMatchObject({ status: 409, message: plainLine });
 
     const before = calls.length;
@@ -441,3 +440,8 @@ describe("EACbot's managed connected apps", () => {
     expect(calls.slice(before).some((call) => call.path.startsWith("/api/"))).toBe(false);
   });
 });
+
+function legacyEnvironment(value:{url:string;token:string}|null) {
+ if(value){process.env.EAC_COMPOSIO_BROKER_URL=value.url;process.env.EAC_COMPOSIO_BROKER_TOKEN=value.token}
+ else {delete process.env.EAC_COMPOSIO_BROKER_URL;delete process.env.EAC_COMPOSIO_BROKER_TOKEN}
+}

@@ -219,7 +219,7 @@ export class AppTriggerManager {
       if (!parsed.success) throw parsed.error;
       this.pollerId = parsed.data.pollerId;
       this.cursor = parsed.data.cursor;
-      this.triggers = parsed.data.triggers;
+      this.triggers = options.service().available ? parsed.data.triggers : parsed.data.triggers.map(trigger=>({...trigger,enabled:false}));
       this.attemptLog = parsed.data.attempts.slice(-MAX_ATTEMPTS);
       this.deleted = parsed.data.deleted.filter((entry) => entry.at >= this.now() - RESTORE_WINDOW_MS);
     } catch (error) {
