@@ -242,7 +242,7 @@ export function registerLegacy(router: Router, bots: BotHomes) {
     }
     const rows = db
       .prepare(
-        "SELECT id,kind,old_id,owner,CASE WHEN kind='privateFile' THEN json_remove(payload,'$.data') ELSE payload END AS payload,CASE WHEN kind='privateFile' THEN json_type(payload,'$.data') END AS stored FROM legacy_archive WHERE kind IN ('private','privateFile','bot','group','thread','assignment','automation') ORDER BY rowid",
+        "SELECT id,kind,old_id,owner,CASE WHEN kind='privateFile' THEN json_remove(payload,'$.data') ELSE payload END AS payload,CASE WHEN kind='privateFile' THEN json_type(payload,'$.data') END AS stored FROM legacy_archive WHERE kind IN ('privateAbout','private','privateFile','bot','group','thread','assignment','automation') ORDER BY rowid",
       )
       .all();
     return {

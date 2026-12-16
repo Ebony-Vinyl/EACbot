@@ -23,13 +23,20 @@ export interface TeamPrivacy {
 
 type Row = Record<string, unknown>;
 const record = (value: unknown): value is Row => value !== null && typeof value === "object" && !Array.isArray(value);
+function readStarters(file:string):unknown {
+  try { return JSON.parse(readFileSync(file,"utf8")); }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return {};
+    throw Error("团队会话归属表不可读或已损坏");
+  }
+}
 function readJson(file: string): unknown {
   try { return JSON.parse(readFileSync(file, "utf8")); } catch { return null; }
 }
 /** What a Team Cloud's export must leave out; null anywhere else, where nothing is left out. */
 export function teamPrivateThreads(files: { starters: string; groups: string; bots: string }, env: NodeJS.ProcessEnv = process.env): TeamPrivacy | null {
   if (env.EAC_CLOUD_ROLE !== "team") return null;
-  return classifyTeam(readJson(files.starters), existsSync(files.groups) ? readJson(files.groups) : [], readJson(files.bots), MARKERS);
+  return classifyTeam(readStarters(files.starters), existsSync(files.groups) ? readJson(files.groups) : [], readJson(files.bots), MARKERS);
 }
 
 const memberLayer = (id: string): boolean => isLayerId(id) && layerAudience(id).startsWith("member:");

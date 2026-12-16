@@ -12,7 +12,7 @@ import { lineCount, serverLines, sourceFiles } from "../source-files.mjs";
 
 const HARD_CAP = 2000;
 const LISTED_FROM = 1000;
-const SERVER_LINES = 249194;
+const SERVER_LINES = 249164;
 
 const LINES: Record<string, number> = {
   "server/index.ts": 15751,

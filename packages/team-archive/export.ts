@@ -220,7 +220,21 @@ export function memberArchive(d: Input) {
     files: files.size,
   };
   if (files.size > 50000) return { problems: ["文件超过归档上限"] };
+  let about;
+  try {
+    const dir = join(root,"people",d.person);
+    const path = join(dir,"about.json");
+    const st = lstatSync(path,{throwIfNoEntry:false});
+    if(st){
+      if(!st.isFile() || st.nlink!==1 || realpathSync(path)!==path || st.size>65536) throw Error();
+      const doc = JSON.parse(readFileSync(path,"utf8"));
+      if(doc.version!==1 || typeof doc.aboutMe!=="string" || doc.aboutMe.length>8000) throw Error();
+      const text=doc.aboutMe.slice(0,4000);
+      about={text,digest:hash(text)};
+    }
+  } catch { return {problems:["个人资料无法安全读取"]}; }
   const header = JSON.stringify({
+    about,
     format: "eac-member-v1",
     source: hash(JSON.stringify([d.team, d.person])),
     counts,

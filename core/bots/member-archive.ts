@@ -14,6 +14,7 @@ const line = z.strictObject({
 const pack = z.strictObject({
   format: z.literal("eac-member-v1"),
   source: digest,
+  about: z.strictObject({text:z.string().max(4000),digest}).optional(),
   counts: z.strictObject({
     bots: z.number(),
     threads: z.number(),
@@ -56,6 +57,12 @@ export function privateEntries(
   const owners = new Set(bots.map((b) => b.id));
   const attached = new Set<string>();
   let total = 0;
+  const about=checked.data.about;
+  if(about){
+    if(hash(about.text)!==about.digest)invalid("个人资料摘要不一致");
+    const owner=key("about",about.digest);
+    add({kind:"privateAbout",key:owner,owner,value:{name:about.text}});
+  }
   for (const b of bots) {
     const owner = key("shell", b.id);
     add({
