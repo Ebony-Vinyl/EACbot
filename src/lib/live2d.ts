@@ -12,13 +12,20 @@ function storage(): Storage | undefined {
   }
 }
 
+const pluginKey="eac.plugins.live2d.enabled";
 let enabled: boolean | undefined;
 const listeners = new Set<() => void>();
 
 function current(): boolean {
   if (enabled !== undefined) return enabled;
   try {
-    return storage()?.getItem(LIVE2D_KEY) === "1";
+    const store=storage();
+    if(!store)return false;
+    const saved=store.getItem(pluginKey);
+    if(saved!==null)return saved==="1";
+    enabled=store.getItem(LIVE2D_KEY)==="1";
+    store.setItem(pluginKey,enabled?"1":"0");
+    return enabled;
   } catch {
     return false;
   }
@@ -35,7 +42,7 @@ function model(): string {
 export function setLive2dEnabled(value: boolean): void {
   enabled = value;
   try {
-    storage()?.setItem(LIVE2D_KEY, value ? "1" : "0");
+    storage()?.setItem(pluginKey, value ? "1" : "0");
   } catch {
     // private browsing: the choice stays session-only
   }

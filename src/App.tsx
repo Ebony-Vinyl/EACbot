@@ -1,3 +1,4 @@
+import {useFeatures,useFeatureSync} from "@/lib/builtin-features";
 import { WorkspaceHeader, WorkspaceNavigation } from "@/components/shell/NeutralWorkspace";
 import { MobileConversationStrip } from "@/components/shell/MobileConversationStrip";
 import { ConversationSidebar } from "@/components/shell/ConversationSidebar";
@@ -8,7 +9,12 @@ import { CommandPageView } from "@/next/pages/CommandPageView";
 import { NEW_PAGES, type NewPage } from "@/state/store";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { PluginUiHost } from "@/components/PluginUiHost";
-import { Live2dOverlay } from "@/components/Live2dOverlay";
+import { lazy, Suspense } from "react";
+import { useLive2dEnabled } from "@/lib/live2d";
+const Live2dOverlay=lazy(async()=>({default:(await import("@/components/Live2dOverlay")).Live2dOverlay}));
+function LivePlugin(){
+ return useLive2dEnabled()?<Suspense fallback={null}><Live2dOverlay /></Suspense>:null;
+}
 import { Loader2, PanelLeft, X } from "lucide-react";
 import { CLOUD_LINK_SETTINGS, openBot, StoreProvider, useStore } from "@/state/store";
 import { nextShortcutBot, shortcutBots, shownBotIds } from "@/lib/sidebar-shortcut-order";
@@ -102,6 +108,8 @@ function PersistentMiniPlayer() {
 
 function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   const { state, dispatch } = useStore();
+  useFeatureSync();
+  const features=useFeatures();
   const skin = useSyncExternalStore(subscribeSkin, readSkin);
   const neutralTheme = skinColorScheme(skin);
   const conversationView = state.activeView === "chat" || state.activeView === "web-panel";
@@ -395,11 +403,11 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
       <div className="workspace-content" inert={mobileListOpen}>
       {isNewPage(state.activeView) ? (
         <CommandPageView page={state.activeView} onBackToChat={() => dispatch({ type: "showChat" })} />
-      ) : tasksOpen ? <TaskCenter onClose={() => dispatch({ type: "showChat" })} /> : state.activeView === "health" ? (
+      ) : tasksOpen ? <TaskCenter onClose={() => dispatch({ type: "showChat" })} /> : state.activeView === "health" && features.health ? (
         <HealthPage />
-      ) : state.activeView === "home" ? (
+      ) : state.activeView === "home" && features.home ? (
         <HomePage />
-      ) : state.activeView === "music" ? (
+      ) : state.activeView === "music" && features.music ? (
         <MusicPage onBack={() => dispatch({ type: "showChat" })} />
       ) : state.activeView === "platforms" ? (
         <PlatformCenter onOpen={(platform) => dispatch({ type: "showPlatform", platform })} onConnect={() => dispatch({ type: "togglePlugins", open: true })} />
@@ -486,7 +494,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
       </>}
       </div>
       </div>
-      <PersistentMiniPlayer />
+      {features.music && <PersistentMiniPlayer />}
       </div>
       {cloudAddOpened.current && <CloudAddDialog />}
       <CloudHowTo />
@@ -533,7 +541,7 @@ function Application() {
         <GuidedTour />
         <LiveCallHost />
         <DaozaiBridge />
-        <Live2dOverlay />
+        <LivePlugin />
         <PluginUiHost />
         <FirstConversationTour quiet={spotlightsQuiet(viewer)} />
       </StoreProvider>
