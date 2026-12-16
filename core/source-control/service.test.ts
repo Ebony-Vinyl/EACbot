@@ -104,6 +104,9 @@ it("restricts delivery to owners and rejects remote, force and credential overri
     });
     const input = {action:"commit",title:"测试",body:""};
     await stage("hello");
+    const url = "/api/v1/workspaces/" + ws.workspaceId + "/delivery/details";
+    expect((await api.request(url, {token:device})).status).toBe(403);
+    expect((await api.request(url, {token:owner})).status).toBe(200);
     expect((await post(device,"preview",input)).status).toBe(403);
     for (const extra of [{force:true},{remote:"another"},{token:"fake"}]) expect((await post(owner,"preview",{...input,...extra})).status).toBe(400);
     const {confirmation} = await (await post(owner,"preview",input)).json() as {confirmation:string};
@@ -130,4 +133,16 @@ it("revalidates the remote default and refuses duplicate PRs or a stale branch t
   await expect(confirm(pr.confirmation)).rejects.toThrow("默认分支");
   expect(gh.mock.calls.some(([,args]) => args[1] === "create")).toBe(false);
   expect(await git(root,"remote","get-url","origin")).toBe(remote);
+});
+
+it("keeps local reads offline and identifies only personal review requests on this repository branch",async()=>{
+  const {root,gh,delivery,stage}=await setup();
+  await stage("example");
+  expect(await delivery.details(root,false)).toMatchObject({branch:"topic",changes:[{name:"hello",status:"A "}],commits:[{subject:"base"}]});
+  expect(gh).not.toHaveBeenCalled();
+  const pull={number:12,title:"Topic",headRefName:"topic",headRefOid:"abcd",isCrossRepository:false,reviewRequests:[{login:"Alice"}],statusCheckRollup:[{name:"build",conclusion:"SUCCESS"},{context:"legacy",state:"PENDING"}]};
+  gh.mockResolvedValueOnce("alice").mockResolvedValueOnce(JSON.stringify([pull,{...pull,isCrossRepository:true},{...pull,headRefName:"else"},{...pull,number:13,reviewRequests:[{login:"Bob"}],statusCheckRollup:null}]));
+  expect(await delivery.details(root,true)).toMatchObject({pulls:[{number:12,requested:true,checks:[{name:"build",state:"SUCCESS"},{name:"legacy",state:"PENDING"}]},{number:13,requested:false,checks:[]}]});
+  expect(gh.mock.calls[1]?.[1]).toContain("--head=topic");
+  expect(await git(root,"diff","--cached","--name-only")).toBe("hello");
 });

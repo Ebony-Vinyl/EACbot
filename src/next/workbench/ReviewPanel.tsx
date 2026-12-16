@@ -1,3 +1,4 @@
+import { WorkspaceDetails } from "./WorkspaceDetails";
 import { DeliveryPanel } from "./DeliveryPanel.tsx";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { apiClient } from "../../../packages/client-runtime/api.ts";
@@ -35,6 +36,7 @@ export function ReviewPanel({workspace, runs}: {workspace:string; runs:readonly 
   const result = response?.data;
   if (!source || source.data?.git === false) return null;
   return <>
+    {source.data?.git && <WorkspaceDetails key={workspace} workspace={workspace} />}
     <details className="wb-review">
     <summary>查看差异</summary>
     <button className="wb-link-button" onClick={() => { selectFile(""); refresh(v => v+1); }}>刷新差异</button>

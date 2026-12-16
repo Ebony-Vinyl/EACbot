@@ -1,3 +1,4 @@
+import { ReviewProvider } from "./WorkspaceDetails";
 import { t } from "@/lib/i18n";
 /** The workbench shell: machines on the left, mission tabs on top, a BSP grid
  * of real terminals in the middle, and the mission's own panel on the right.
@@ -327,6 +328,7 @@ export function Workbench(props: WorkbenchProps = {}) {
   }, [terminals, registry.bindings, byId]);
 
   return (
+    <ReviewProvider enabled={!!key}>
     <div className="wb-shell" data-testid="workbench">
       <WorkbenchSidebar
         modern={!!key}
@@ -436,6 +438,7 @@ export function Workbench(props: WorkbenchProps = {}) {
         ) : null}
       </div>
     </div>
+    </ReviewProvider>
   );
 }
 

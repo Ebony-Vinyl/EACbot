@@ -1,3 +1,4 @@
+import { details } from "./details.ts";
 import { randomUUID } from "node:crypto";
 import { realpath } from "node:fs/promises";
 import { execute, git } from "../workspaces/git.ts";
@@ -38,6 +39,10 @@ export class Delivery {
   constructor(gh = github, repoFor = repository) {
     this.gh = gh;
     this.repoFor = repoFor;
+  }
+
+  details(root: string, remote: boolean) {
+    return details(root, remote, this.gh, this.repoFor);
   }
 
   private async plan(root: string, input: Request): Promise<Preview> {

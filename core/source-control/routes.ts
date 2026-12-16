@@ -7,6 +7,15 @@ import { Delivery, Refusal } from "./service.ts";
 
 export function registerDelivery(router: Router, workspaces: Workspaces, delivery = new Delivery()) {
   const path = "/api/v1/workspaces/:id/delivery/";
+  router.get(path + "details", "owner", async ctx => {
+    const row = workspaces.list().find(item => item.workspaceId === ctx.params.id);
+    if (!row || row.kind === "folder" || typeof row.directory !== "string") throw new ApiError("not_found","找不到 Git 工作区",404);
+    try {
+      return { status: 200, body: await delivery.details(row.directory, ctx.query.get("remote") === "1") };
+    } catch {
+      throw new ApiError("details_unavailable","读取失败，请检查工作区、GitHub origin 和 gh 登录状态",409);
+    }
+  });
   for (const step of ["preview", "confirm"]) {
     router.post(path + step, "owner", async ctx => {
       const row = workspaces.list().find(item => item.workspaceId === ctx.params.id);
