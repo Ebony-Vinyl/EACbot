@@ -39,3 +39,16 @@
   outline: 2px solid currentColor;
   outline-offset: -2px;
 }
+.bot-home :is(input, textarea, select) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  color: inherit;
+  background: var(--color-paper);
+  border: 1px solid color-mix(in srgb, currentColor 24%, transparent);
+  border-radius: 6px;
+  padding: 7px;
+  margin-block: 4px;
+}
+.bot-home article { padding: 6px; }
