@@ -71,12 +71,16 @@ it("keeps text after failure, retries with the same command id and never sends s
 });
 it.each([false, true])("requires confirmation and preserves the recovery permission mode %s", async (normal) => {
   request.mockClear();
-  vi.stubGlobal("confirm", vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true));
+  const confirm = () => [...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')].find(b => b.textContent === "确认发送")!;
   const ui = await fixture({ status: "interrupted", recovery: { runId: "r", normal } });
   try {
     await act(async () => ui.button("发回").click());
+    expect(document.activeElement?.textContent).toBe("取消");
+    await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape"})); });
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
     expect(request).not.toHaveBeenCalled();
     await act(async () => ui.button("发回").click());
+    await act(async () => confirm().click());
     expect(request).toHaveBeenCalledWith(
       "/missions/m/resume",
       expect.objectContaining({
@@ -89,7 +93,6 @@ it.each([false, true])("requires confirmation and preserves the recovery permiss
       }),
     );
   } finally {
-    vi.unstubAllGlobals();
     await ui.close();
   }
 });

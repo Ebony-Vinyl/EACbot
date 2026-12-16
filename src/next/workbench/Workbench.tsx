@@ -1,3 +1,4 @@
+import { WorkbenchCommands } from "./WorkbenchCommands";
 import { ReviewProvider } from "./WorkspaceDetails";
 import { t } from "@/lib/i18n";
 /** The workbench shell: machines on the left, mission tabs on top, a BSP grid
@@ -76,7 +77,7 @@ export function Workbench(props: WorkbenchProps = {}) {
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
 
-  const load = useCallback(async (): Promise<void> => {
+  const load = useCallback(async (): Promise<readonly Mission[]> => {
     try {
       const [nextMissions, nextTerminals, nextAgents, nextComputers] = await Promise.all([
         getMissions(),
@@ -89,8 +90,10 @@ export function Workbench(props: WorkbenchProps = {}) {
       setAgents(nextAgents);
       setComputers(nextComputers);
       setError(null);
+      return nextMissions;
     } catch (failure) {
       setError(messageOf(failure));
+      return [];
     } finally {
       setLoading(false);
     }
@@ -169,8 +172,8 @@ export function Workbench(props: WorkbenchProps = {}) {
     }
   }, [activeId, history]);
 
-  const openMission = useCallback((missionId: string): void => {
-    const mission = byId.get(missionId);
+  const openMission = useCallback((missionId: string, created?: Mission): void => {
+    const mission = created ?? byId.get(missionId);
     if (key && mission) change(workspaceKey(mission));
     setLayout((current) => ({
       ...current,
@@ -331,6 +334,11 @@ export function Workbench(props: WorkbenchProps = {}) {
     <ReviewProvider enabled={!!key}>
     <div className="wb-shell" data-testid="workbench">
       <WorkbenchSidebar
+        commands={<WorkbenchCommands collapsed={layout.sidebarCollapsed} missions={missions} environments={environments} refresh={load}
+          openMission={openMission} split={axis => {
+            const id = layout.focusedPaneId ?? leaves(layout.root)[0]?.id;
+            if (id) { showSplit(); zoom(null); split(id, axis); }
+          }} />}
         modern={!!key}
         toggleLayout={toggle}
         machines={machines}

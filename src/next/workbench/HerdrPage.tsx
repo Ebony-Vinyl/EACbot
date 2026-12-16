@@ -1,3 +1,4 @@
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { t } from "@/lib/i18n";
 import { useEffect, useRef, useState } from "react";
 import { usePopoverDismiss } from "@/hooks/use-popover-dismiss";
@@ -114,8 +115,10 @@ export function HerdrPage() {
     } catch (error) { setError(error instanceof Error ? error.message : "会话未启动"); }
     finally { setBusy(false); }
   };
+  const [ending, setEnding] = useState<string | null>(null);
   const end = async () => {
-    if (!active || !window.confirm("结束这个 Agent 会话？正在执行的工作会停止。")) return;
+    setEnding(null);
+    if (!active || ending !== active.id || busy || active.endedAt) return;
     setBusy(true);
     try { await herdrApi.end(active.id, true); await refresh(); }
     catch (error) { setError(error instanceof Error ? error.message : "会话未结束"); }
@@ -130,6 +133,7 @@ export function HerdrPage() {
   const projectName = active?.project.split(/[\\/]/).filter(Boolean).at(-1);
   const newSession = () => { setCreating("session"); setError(""); };
   return <div className="herdr-page" data-testid="herdr-page" data-sidebar={sidebar}>
+    <ConfirmDialog open={!!ending && ending === active?.id} title="结束 Agent 会话" body="正在执行的工作会停止。" confirmLabel="结束会话" tone="danger" onCancel={() => setEnding(null)} onConfirm={() => void end()} />
     <aside className="herdr-sidebar" hidden={!sidebar}>
       <div className="herdr-sidebar-toolbar"><span>项目会话</span><button aria-label="收起会话栏" onClick={() => setSidebar(false)}><PanelLeft size={14} /></button><button aria-label="搜索会话" onClick={() => setSearching(value => !value)}><Search size={14} /></button></div>
       <header className="herdr-machine"><strong>这台电脑</strong><ChevronDown size={12} /><details ref={machineMenuRef} className="herdr-menu" open={machineMenuOpen}><summary aria-label="电脑菜单" onClick={event => { event.preventDefault(); setMachineMenuOpen(open => !open); }}><Ellipsis size={16} /></summary><div><button onClick={() => void refresh().catch(error => setError(error.message))}>刷新会话</button><button onClick={() => dispatch({ type: "toggleAppSettings", open: true, section: "resources" })}>资源与连接</button></div></details><button aria-label="新建会话" onClick={newSession}><SquarePen size={14} /></button></header>
@@ -182,7 +186,7 @@ export function HerdrPage() {
         </footer>
       </form></dialog>}
       {panes.length > 0 && active ? <HerdrGrid sessions={sessions} panes={panes} focused={active.id} onFocus={setSelected} onChange={ids => { if (layoutKey) { sessionStorage.removeItem(layoutKey); if (ids.length) localStorage.setItem(layoutKey, JSON.stringify(ids)); else localStorage.removeItem(layoutKey); } setPanes(ids); }} tools={tools.map(item => item.name)} onNew={chosenTool => { setProject(active.project); setTool(chosenTool); setTitle(""); setError(""); setCreating("pane"); }} /> : active ? <>
-        <header className="herdr-session-header"><div className="herdr-breadcrumb"><span title={active.project}>{projectName}</span><span>/</span><details className="herdr-menu"><summary><strong>{active.title}</strong><ChevronDown size={12} /></summary><div><button disabled={busy || !!active.endedAt} onClick={() => void end()}>结束会话</button></div></details></div>
+        <header className="herdr-session-header"><div className="herdr-breadcrumb"><span title={active.project}>{projectName}</span><span>/</span><details className="herdr-menu"><summary><strong>{active.title}</strong><ChevronDown size={12} /></summary><div><button disabled={busy || !!active.endedAt} onClick={() => setEnding(active.id)}>结束会话</button></div></details></div>
           <div className="herdr-views"><button aria-pressed={mode === "conversation"} disabled={!active.conversation} title={!active.conversation ? "此 Agent 暂仅支持原生终端" : undefined} onClick={() => setMode("conversation")}>对话</button><button aria-pressed={mode === "terminal"} onClick={() => void refresh().then(() => setMode("terminal"), error => setError(error.message))}>终端</button></div>
         </header>
         {active.endedAt ? <div className="herdr-empty">这个会话已结束。可以新建会话继续工作。</div> : mode === "conversation" && active.conversation

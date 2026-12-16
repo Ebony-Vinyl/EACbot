@@ -722,3 +722,9 @@ Hermes 不再单列一页，改为一个预置 Bot。
 [o-docconn]: https://github.com/stablyai/orca/blob/1eabe2fb2a5f8faa90988158b63939dd085c6f55/docs/site/content/docs/bots/connectors.mdx
 [o-docwt]: https://github.com/stablyai/orca/blob/1eabe2fb2a5f8faa90988158b63939dd085c6f55/docs/site/content/docs/model/worktrees.mdx
 [o-docorch]: https://github.com/stablyai/orca/blob/1eabe2fb2a5f8faa90988158b63939dd085c6f55/docs/site/content/docs/cli/orchestration.mdx
+
+## 统一测试清单
+
+功能落地期间按仓库推送钩子执行检查。阶段 3 至 6 功能合入后按各阶段通过条件、下列条目及累计待决项统一验证。版本号与草稿组装留至测试阶段。
+
+- [ ] 3.5　键盘新建和切换任务、双向分屏、终端与输入法不抢键、审批与提问权限及重复提交、确认框 Escape 和焦点恢复、390 像素与皮肤和减弱动态效果。

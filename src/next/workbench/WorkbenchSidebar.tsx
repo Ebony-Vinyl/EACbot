@@ -28,6 +28,7 @@ export interface MachineGroup {
 }
 
 export interface WorkbenchSidebarProps {
+  readonly commands?: import("react").ReactNode;
   readonly modern: boolean;
   readonly toggleLayout: () => void;
   readonly machines: readonly MachineGroup[];
@@ -93,6 +94,7 @@ export function WorkbenchSidebar(props: WorkbenchSidebarProps) {
         {!collapsed && <button type="button" className="wb-button" aria-pressed={modern} onClick={toggle}>{modern ? "切回经典布局" : "试用新布局"}</button>}
       </div>
 
+      {modern && props.commands}
       {collapsed ? (
         <div className="wb-side-rail" aria-hidden="true">
           {props.machines.slice(0, 6).map((machine) => (
