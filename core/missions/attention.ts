@@ -1,13 +1,15 @@
 import { reduceAttention } from "./reduce.ts";
 import type { MissionRuntime } from "./runtime.ts";
 
-export function missionAttention(runtime: MissionRuntime) {
+export function missionAttention(runtime: MissionRuntime, all = false) {
   const db = runtime.contextValue.db;
   const approvals = runtime.records.pendingApprovals(
     runtime.contextValue.now(),
   );
   const pending = new Set(approvals.map((a) => a.missionId));
-  const bindings = db
+  const bindings = all ? db.prepare(
+    "SELECT id, NULL AS bot FROM missions WHERE status IN ('waiting_input','interrupted') OR id IN (SELECT mission_id FROM approvals WHERE status='pending')"
+  ).all() : db
     .prepare(
       `SELECT b.id,b.bot FROM (
         SELECT mission_id AS id,bot_id AS bot FROM bot_threads
@@ -31,4 +33,12 @@ export function missionAttention(runtime: MissionRuntime) {
     );
     return reason ? [{ id, bot: String(row.bot), reason, title: m.title }] : [];
   });
+}
+
+export function islandAttention(runtime: MissionRuntime) {
+  const items = missionAttention(runtime, true).map(({ id, reason }) => ({ id, reason }));
+  const pending = runtime.contextValue.db.prepare(
+    "SELECT id, origin FROM worker_dispatches WHERE phase='pending' ORDER BY rowid"
+  ).all();
+  return [...items, ...pending.map(row => ({ id: String(row.origin), reason: "dispatch", dispatchId: String(row.id) }))];
 }

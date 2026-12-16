@@ -24,6 +24,7 @@ import { registerEventsRoute } from "../http/events-route.ts";
 import { registerTerminalStreamRoute } from "../http/terminal-stream.ts";
 import type { AgentCatalogPort, EnvironmentPort, MissionPort, TerminalPort, TerminalStreamHandler } from "../http/ports.ts";
 
+import { islandAttention } from "../missions/attention.ts";
 import { machines } from "../http/machines.ts";
 import { EnvironmentStorePort } from "./environments.ts";
 
@@ -84,6 +85,7 @@ export function composeServer(composition: ServerComposition): ComposedServer {
   const deps: RouteDeps = {
     router,
     missions: composition.missions,
+    attention: composition.workerRuntime && composition.bots ? () => islandAttention(composition.workerRuntime!) : undefined,
     agents: composition.agents,
     environments: composition.environments,
     terminals: composition.terminals,

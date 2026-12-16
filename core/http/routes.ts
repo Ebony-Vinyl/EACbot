@@ -15,6 +15,7 @@ import type { Router } from "./router.ts";
 import { optionalBoolean, optionalInteger, optionalString, rejectUnknownFields, requireInteger, requireObject, requireOneOf, requireString } from "./validate.ts";
 
 export interface RouteDeps {
+  readonly attention?: () => ReturnType<typeof import("../missions/attention.ts").islandAttention>;
   readonly router: Router;
   readonly missions: MissionPort;
   readonly agents: AgentCatalogPort;
@@ -143,7 +144,7 @@ function registerMissions(deps: RouteDeps, router: Router): void {
     if (!context.caller) throw new ApiError("unauthenticated", "a session is required", 401);
     if (!deps.missions.pendingApprovals) throw new ApiError("forbidden", "pending approval access is unavailable", 403);
     const approvals = deps.missions.pendingApprovals(context.caller);
-    return { status: 200, body: { approvals, totalCount: approvals.length } };
+    return { status: 200, body: { approvals, totalCount: approvals.length, ...(context.caller.scope === "owner" && deps.attention && context.query.get("attention") === "1" ? { attention: deps.attention() } : {}) } };
   });
 
   router.get("/api/v1/missions/:missionId", READ, (context) => {

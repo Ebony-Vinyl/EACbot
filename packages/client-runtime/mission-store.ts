@@ -7,6 +7,7 @@ import type { Notification } from "./notifications";
 
 export type MissionDomainState = "loading" | "ready" | "empty" | "forbidden" | "unsupported" | "error" | "stale";
 export interface MissionStoreSnapshot {
+  attention?: readonly { id: string; reason: "approval" | "interrupted" | "input" | "dispatch"; dispatchId?: string }[];
   state: MissionDomainState;
   pendingState: MissionDomainState;
   missions: readonly Mission[];
@@ -37,12 +38,13 @@ export function createMissionStore(client: Pick<ApiClient, "request"> = apiClien
         again = false;
         const [missions, pending] = await Promise.allSettled([
           client.request<{ missions: Mission[] }>("/missions"),
-          client.request<{ approvals: PendingMissionApproval[] }>("/missions/pending-approvals"),
+          client.request<{ approvals: PendingMissionApproval[]; attention?: MissionStoreSnapshot["attention"] }>("/missions/pending-approvals", { query: { attention: 1 } }),
         ]);
         if (current !== generation) return;
         set({ ...value, observedAt: new Date().toISOString(),
           missions: missions.status === "fulfilled" ? missions.value.missions : [],
           state: missions.status === "fulfilled" ? missions.value.missions.length ? "ready" : "empty" : failureState(missions.reason),
+          attention: pending.status === "fulfilled" ? pending.value.attention : undefined,
           pending: pending.status === "fulfilled" ? pending.value.approvals : [],
           pendingState: pending.status === "fulfilled" ? pending.value.approvals.length ? "ready" : "empty" : failureState(pending.reason),
         });
