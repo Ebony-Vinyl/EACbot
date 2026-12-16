@@ -32,3 +32,17 @@ it("does not treat a restricted session as a standalone device after access chan
   await expect(apiClient().request("/agents")).rejects.toMatchObject({ status: 403 });
   expect(authSnapshot()).toMatchObject({ status: "anonymous", sameOrigin: true });
 });
+
+it("shares simultaneous list reads only within one session and one turn", async () => {
+  const fetcher = vi.fn(async () => Response.json({ missions: [] }));
+  vi.stubGlobal("fetch", fetcher);
+  adoptAppSession({ kind: "loopback", coreAccess: true });
+  const read = () => apiClient().request("/missions");
+  const first = read();
+  expect(read()).toBe(first);
+  clearSession();
+  expect(read()).not.toBe(first);
+  await first;
+  await read();
+  expect(fetcher).toHaveBeenCalledTimes(3);
+});
