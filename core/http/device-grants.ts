@@ -79,7 +79,7 @@ export function registerGrants(router: Router, identity: IdentityService) {
     const pairing = identity.issuePairingCode("device", grant);
     return {
       status: 201,
-      body: { code: pairing.code },
+      body: { code: pairing.code, pairing: identity.pairingSummary() },
       headers: { "cache-control": "no-store" },
     };
   });

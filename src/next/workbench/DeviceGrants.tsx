@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import {
@@ -11,6 +11,12 @@ type Grant = {
   id?: string;
   approve: boolean;
 };
+type Pairing = {scope:string; grant:Grant; expiresAt:number};
+function describe({scope,grant}:Pairing) {
+  if (scope === "owner") return "主人 · 全部权限";
+  const range = {none:"不共享", all:"全部任务", project:"项目", bot:"Bot"}[grant.range];
+  return [scope,range,grant.id,grant.approve?"可审批":"不可审批"].filter(Boolean).join(" · ");
+}
 type Device = {
   id: string;
   label: string;
@@ -31,6 +37,20 @@ export function DeviceGrants() {
   const [grant, set] = useState<Grant>(none);
   const [busy, wait] = useState(false);
   const [message, note] = useState("");
+  const [pairing, current] = useState<Pairing|null>(null);
+  useEffect(()=>{
+    if (!open) return;
+    let live=true;
+    const timer=setInterval(()=>{
+      if (busy) return;
+      void apiClient().request<{pairing:Pairing|null}>("/sessions").then(result=>{
+        if (!live) return;
+        if (pairing?.expiresAt !== result.pairing?.expiresAt) note("");
+        current(result.pairing);
+      }).catch(()=>{if(live){current(null);note("配对码状态不可用")}});
+    },5000);
+    return ()=>{live=false;clearInterval(timer)};
+  },[open,busy,pairing?.expiresAt]);
   const device = devices.find((d) => d.id === target);
   if (remoteMachine) return null;
   async function load() {
@@ -41,12 +61,13 @@ export function DeviceGrants() {
     try {
       const api = apiClient();
       const [sessions, spaces, homes] = await Promise.all([
-        api.request<{ sessions: Device[] }>("/sessions"),
+        api.request<{ sessions: Device[]; pairing:Pairing|null }>("/sessions"),
         api.request<{ workspaces: { projectId: string; directory: string }[] }>(
           "/workspaces",
         ),
         api.request<{ bots: Option[] }>("/bots"),
       ]);
+      current(sessions.pairing);
       setDevices(
         sessions.sessions.filter(
           (d) =>
@@ -75,12 +96,13 @@ export function DeviceGrants() {
     wait(true);
     note("");
     try {
-      const result = await apiClient().request<{ code?: string }>(
+      const result = await apiClient().request<{ code?: string; pairing?:Pairing }>(
         target
           ? "/devices/" + encodeURIComponent(target) + "/grant"
           : "/devices/code",
         { method: "POST", body: value },
       );
+      if (result.pairing) current(result.pairing);
       if (target) {
         setDevices((old) =>
           old.map((d) => (d.id === target ? { ...d, grant: value } : d)),
@@ -123,6 +145,8 @@ export function DeviceGrants() {
             默认不共享任务。重启 core
             后需重新配对。读取包含会话历史和回合期间工作区的全部文件差异。
           </p>
+          <p>当前配对码 · {pairing ? describe(pairing) : "无有效配对码"}</p>
+          <p>生成新码会让旧码失效。</p>
           <fieldset disabled={busy} className="grid min-w-0 gap-3">
             <select
               aria-label="设备"
