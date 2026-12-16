@@ -158,6 +158,7 @@ export class FakeCoreSession implements AgentSession {
 /** One fake core adapter. `create` either returns a session or throws, so a
  * test can prove a failed start is recorded rather than swallowed. */
 export class FakeCoreAdapter implements AgentAdapter {
+  readonly readOnlyResume = true;
   readonly agentId: AgentAdapter["agentId"];
   readonly transport = "stdio-jsonl" as const;
   readonly capabilities: AgentCapabilities = CORE_CAPABILITIES;

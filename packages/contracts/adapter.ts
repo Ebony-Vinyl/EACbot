@@ -5,6 +5,7 @@ import type { AdapterEvent } from "./events.ts";
 import type { ModelRef } from "./agents.ts";
 
 export interface AdapterStartRequest {
+  readonly afterSequence?: number;
   readonly agentInstanceId?: string;
   readonly policy?: { readonly workspaceId: string; readonly cwd: string; readonly permissions: "native-default" };
   readonly missionId: string;
@@ -37,6 +38,7 @@ export interface NativeApprovalDecision {
 }
 
 export interface AgentAdapter {
+  readonly readOnlyResume?: boolean;
   readonly kind: AgentKind;
   describe(): AgentDescriptor;
   start(request: AdapterStartRequest, sink: AdapterSink): Promise<AdapterHandle>;

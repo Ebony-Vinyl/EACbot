@@ -264,3 +264,13 @@ describe("Claude adapter", () => {
 function spawnWithLongLivedChild(): ReturnType<typeof fakeSpawn> {
   return fakeSpawn();
 }
+
+it("keeps read-only continuation in plan mode with only inspection tools",async () => {
+  const fake = fakeSpawn();
+  const session = await adapter(fake).create({sessionId:"resume",prompt:"check",readOnlyResume:true,resumeCursor:"prior"});
+  const args = fake.calls[0]!.args;
+  expect(args[args.indexOf("--permission-mode")+1]).toBe("plan");
+  expect(args[args.indexOf("--tools")+1]).toBe("Read,Glob,Grep");
+  expect(args).toContain("--strict-mcp-config");
+  await session.close();
+});

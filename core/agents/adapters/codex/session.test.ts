@@ -281,3 +281,12 @@ describe("Codex adapter", () => {
     await session.close();
   });
 });
+
+it("sets read-only and untrusted on both resumed thread and turn",async () => {
+  const fake = fakeSpawn(child => scriptHandshake(child));
+  const session = await adapter(fake).create({sessionId:"r",prompt:"check",readOnlyResume:true,resumeCursor:"old"});
+  const lines = fake.children[0]!.lines;
+  expect(lines.find(line=>line.method==="thread/resume")?.params).toMatchObject({sandbox:"read-only",approvalPolicy:"untrusted"});
+  expect(lines.find(line=>line.method==="turn/start")?.params).toMatchObject({sandboxPolicy:{type:"readOnly",networkAccess:false},approvalPolicy:"untrusted"});
+  await session.close();
+});

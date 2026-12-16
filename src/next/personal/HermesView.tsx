@@ -1,3 +1,4 @@
+import { RecoveryActions } from "../workbench/RecoveryActions.tsx";
 import { t } from "@/lib/i18n";
 /**
  * The Hermes conversation: one mission's log as a chat, with the controls
@@ -214,6 +215,7 @@ function ReadyConversation({
       </p>
 
       <footer className="shrink-0 border-t border-hairline/30 px-4 py-3">
+        {mission.recovery && <RecoveryActions key={mission.revision} mission={mission} refresh={refreshMission} />}
         <ComposerBar
           value={draft}
           onChange={setDraft}
@@ -228,7 +230,7 @@ function ReadyConversation({
               "已请求中断",
             )
           }
-          canResume={operations.resume}
+          canResume={operations.resume && !mission.recovery}
           onResume={() =>
             void run(
               { kind: "resume" },

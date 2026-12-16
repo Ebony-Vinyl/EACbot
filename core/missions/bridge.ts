@@ -75,6 +75,7 @@ interface LiveSession {
  * that slice. */
 export class CoreAgentBridge implements ProtocolAdapter {
   readonly kind: AgentKind;
+  get readOnlyResume() { return this.options.adapter.readOnlyResume === true; }
   private readonly options: BridgeOptions;
   private readonly sessions = new Map<string, LiveSession>();
   private readonly seq = new Map<string, number>();
@@ -113,9 +114,10 @@ export class CoreAgentBridge implements ProtocolAdapter {
   }
 
   async resume(request: AdapterStartRequest, sink: AdapterSink): Promise<AdapterHandle> {
+    if (request.afterSequence !== undefined) this.seq.set(request.runId, request.afterSequence);
     const cursor = request.resumeFromSessionId;
     if (!cursor) throw new Error(`resume of ${request.runId} has no native session to reattach`);
-    return this.open(request, sink, { resumeCursor: cursor });
+    return this.open(request, sink, { resumeCursor: cursor, readOnlyResume: true });
   }
 
   async steer(runId: string, input: string, commandId: string): Promise<{ accepted: boolean; reason?: string }> {
@@ -178,7 +180,7 @@ export class CoreAgentBridge implements ProtocolAdapter {
   private async open(
     request: AdapterStartRequest,
     sink: AdapterSink,
-    extra: Pick<SessionCreateInput, "resumeCursor">,
+    extra: Pick<SessionCreateInput, "resumeCursor" | "readOnlyResume">,
   ): Promise<AdapterHandle> {
     const model = toCoreModel(request.model);
     const cwd = request.policy?.cwd ?? this.options.cwd;

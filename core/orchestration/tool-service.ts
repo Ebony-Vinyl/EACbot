@@ -407,6 +407,7 @@ export class ToolService {
     const revision = requireInteger(args, "expectedRevision", 1, Number.MAX_SAFE_INTEGER);
     const commandId = optionalString(args, "commandId") ?? `tool-${randomUUID()}`;
 
+    if (this.#runtime.requiresOwner(mission.id)) throw new ToolError("not_resumable", "requires owner confirmation");
     if (mission.status !== "interrupted") {
       throw new ToolError("not_resumable", `mission ${mission.id} is ${mission.status}; only an interrupted mission resumes`);
     }
@@ -484,6 +485,7 @@ export class ToolService {
     const answer = optionalString(args, "answer", 4_000);
     const commandId = optionalString(args, "commandId") ?? `tool-${randomUUID()}`;
 
+    if (this.#runtime.requiresOwner(mission.id)) throw new ToolError("not_resumable", "requires owner confirmation");
     const approval = this.#runtime.records.getApproval(approvalId);
     if (!approval || approval.missionId !== mission.id) {
       throw new ToolError("not_found", `no approval ${approvalId} on mission ${mission.id}`);

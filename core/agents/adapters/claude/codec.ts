@@ -48,7 +48,7 @@ export function userFrame(text: string, images: Array<{ mime: string; base64: st
 export function claudeArgs(input: {
   resume?: string;
   model?: string;
-  permissionMode: "default" | "acceptEdits" | "auto" | "bypassPermissions";
+  permissionMode: "plan" | "default" | "acceptEdits" | "auto" | "bypassPermissions";
   systemPrompt?: string;
 }): string[] {
   const args = [

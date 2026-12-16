@@ -52,8 +52,8 @@ export function missionPort(
   return {
     execute: (command) => runtime.execute(command),
     workspaceCwd: (mission, id) => workspacePolicy(runtime.contextValue.db, id, mission.environment, mission.agent).cwd,
-    getMission: (id: string): Mission | undefined => runtime.store.getMission(id),
-    listMissions: (): Mission[] => runtime.store.listMissions(),
+    getMission: (id: string): Mission | undefined => { const m = runtime.store.getMission(id); return m && runtime.withRecovery(m); },
+    listMissions: (): Mission[] => runtime.store.listMissions().map(m => runtime.withRecovery(m)),
     missionTree: (rootMissionId: string): MissionTreeNode | undefined => runtime.store.missionTree(rootMissionId),
     events: (missionId: string, options?: { sinceSeq?: number; limit?: number }): MissionLogEntry[] => {
       const thread = runtime.store.getMission(missionId)?.threadId;
@@ -68,10 +68,12 @@ export function missionPort(
         return mission !== undefined && canReadMission(caller, mission);
       });
     },
-    canRespond: access.canRespond ?? ((caller, missionId) => {
+    canRespond: (caller, missionId) => {
+      if (runtime.requiresOwner(missionId) && caller.scope !== "owner") return false;
+      if (access.canRespond) return access.canRespond(caller,missionId);
       const mission = runtime.store.getMission(missionId);
       return mission !== undefined && canReadMission?.(caller, mission) === true;
-    }),
+    },
     subscribe: (listener) => runtime.subscribe(listener),
   };
 }

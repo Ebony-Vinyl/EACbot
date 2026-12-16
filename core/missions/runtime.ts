@@ -6,7 +6,7 @@ import type { AgentKind } from "../../packages/contracts/agents.ts";
 import type { CommandResult, MissionCommand } from "../../packages/contracts/commands.ts";
 import { CommandError } from "../../packages/contracts/commands.ts";
 import type { AdapterEvent } from "../../packages/contracts/events.ts";
-import type { Mission } from "../../packages/contracts/mission.ts";
+import { RESUME_MESSAGE, type Mission } from "../../packages/contracts/mission.ts";
 import { isTerminalMissionStatus } from "../../packages/contracts/mission-status.ts";
 import type { PendingControl, ReconcileAction } from "../../packages/contracts/run.ts";
 import { isTerminalRunStatus, type Run } from "../../packages/contracts/run.ts";
@@ -87,6 +87,7 @@ export class MissionRuntime {
       registry: this.registry,
       now: options.now ?? (() => new Date().toISOString()),
       capabilitiesFor,
+      resumeSupported: mission => this.adapterFor(mission)?.readOnlyResume === true,
       resolveInstance: (kind, requested) => {
         const id = requested ?? options.defaultInstance?.(kind);
         if (id !== undefined && (!id || options.instanceAdapter?.(kind, id)?.kind !== kind)) {
@@ -95,6 +96,33 @@ export class MissionRuntime {
         return id;
       },
     };
+    inTransaction(this.db, () => {
+      this.db.exec("CREATE TABLE IF NOT EXISTS interrupted_on_restart(run_id TEXT PRIMARY KEY REFERENCES runs(id))");
+      const rows = this.db.prepare("SELECT id, mission_id FROM runs WHERE status='running'").all();
+      for (const row of rows) {
+        const mission = this.store.requireMission(String(row.mission_id));
+        if (mission.status !== "running" || mission.activeRunId !== row.id) continue;
+        const now = this.context.now();
+        this.store.updateRun(String(row.id), {status:"interrupted", interruptedAt:now});
+        this.store.applyAuthorityStatus(mission.id,"interrupted",now);
+        this.db.prepare("INSERT OR IGNORE INTO interrupted_on_restart VALUES (?)").run(String(row.id));
+        this.log.appendAuthorityEvent(mission.id,"run.interrupted",{reason:"backend_restart"},now,String(row.id));
+      }
+    });
+  }
+
+  requiresOwner(missionId: string): boolean {
+    const run = this.store.latestRun(missionId);
+    return !!run && (!!run.resumeOfRunId || !!this.db.prepare("SELECT 1 FROM interrupted_on_restart WHERE run_id=?").get(run.id));
+  }
+
+  withRecovery(mission: Mission): Mission {
+    if (mission.status !== "interrupted") return mission;
+    const run = this.store.latestRun(mission.id);
+    if (!run) return mission;
+    const blocked = run.controlPending ? "有尚未确认的控制操作" : !run.nativeSessionId ? "没有原生会话游标" :
+      !this.context.resumeSupported?.(mission) ? "该 Agent 暂不支持安全的只读续接" : undefined;
+    return {...mission,recovery:{runId:run.id,...(blocked ? {blocked} : {})}};
   }
 
   get contextValue(): MissionContext {
@@ -124,7 +152,10 @@ export class MissionRuntime {
       }
       case "mission.resume": {
         const run = result.runId ? this.store.getRun(result.runId) : undefined;
-        if (run) await this.resumeNative(result.missionId, run);
+        if (run) {
+          if (command.restart) await this.startNative(result.missionId, run);
+          else await this.resumeNative(result.missionId, run, command.message);
+        }
         break;
       }
       case "run.steer": {
@@ -400,10 +431,11 @@ export class MissionRuntime {
     }
   }
 
-  private async resumeNative(missionId: string, run: Run): Promise<void> {
+  private async resumeNative(missionId: string, run: Run, message?: string): Promise<void> {
     const mission = this.store.requireMission(missionId);
     const adapter = this.requireAdapter(mission);
     try {
+      if (!adapter.readOnlyResume) throw new Error("当前适配器无法安全续接");
       const policy = this.routing(mission).policy;
       if (policy) {
         await this.snapshots.begin(run.id, policy.workspaceId, policy.cwd);
@@ -413,7 +445,8 @@ export class MissionRuntime {
         {
           missionId: mission.id,
           runId: run.id,
-          prompt: mission.prompt,
+          afterSequence: run.lastAdapterSeq,
+          prompt: message?.trim() || (mission.prompt.trim() === RESUME_MESSAGE ? "只汇报当前进展，等待主人指示。" : RESUME_MESSAGE),
           ...(mission.model !== undefined ? { model: mission.model } : {}),
           environmentId: mission.environment.id,
           ...this.routing(mission),

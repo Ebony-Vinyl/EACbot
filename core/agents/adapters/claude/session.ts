@@ -25,6 +25,7 @@ export interface ClaudeAdapterOptions {
 /** Claude Code over stream-json. One process per session: stdin stays open for steers and the
  * next turn, and `--resume` carries the CLI's own session id as the resume cursor. */
 export class ClaudeAdapter implements AgentAdapter {
+  readonly readOnlyResume = true;
   readonly agentId = "claudeCode" as const;
   readonly transport = "stdio-stream-json" as const;
   readonly capabilities: AgentCapabilities;
@@ -83,9 +84,10 @@ class ClaudeSession implements AgentSession {
     const args = claudeArgs({
       ...(this.input.resumeCursor ? { resume: this.input.resumeCursor } : {}),
       ...(this.input.model ? { model: this.modelArg(this.input.model) } : {}),
-      permissionMode: "default",
+      permissionMode: this.input.readOnlyResume ? "plan" : "default",
       ...(this.input.system ? { systemPrompt: this.input.system } : {}),
     });
+    if (this.input.readOnlyResume) args.push("--strict-mcp-config", "--tools", "Read,Glob,Grep");
     const child = this.options.spawn(this.options.cli ?? "claude", args, {
       env: { ...this.input.env, HOME: this.options.home },
       ...(this.input.cwd ? { cwd: this.input.cwd } : {}),

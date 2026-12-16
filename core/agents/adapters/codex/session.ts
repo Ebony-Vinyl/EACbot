@@ -25,6 +25,7 @@ export interface CodexAdapterOptions {
 /** Codex over its `app-server` JSON-RPC. One process per session; `thread/resume` carries the
  * engine's own thread id, which stays a resume cursor rather than the conversation's identity. */
 export class CodexAdapter implements AgentAdapter {
+  readonly readOnlyResume = true;
   readonly agentId = "codex" as const;
   readonly transport = "stdio-json-rpc" as const;
   readonly capabilities: AgentCapabilities;
@@ -102,7 +103,7 @@ class CodexSession implements AgentSession {
     rpc.notify("initialized", {});
 
     const start = this.input.resumeCursor
-      ? await rpc.call("thread/resume", { threadId: this.input.resumeCursor })
+      ? await rpc.call("thread/resume", { threadId: this.input.resumeCursor, ...(this.input.readOnlyResume ? { sandbox: "read-only", approvalPolicy: "untrusted", cwd: this.input.cwd ?? process.cwd() } : {}) })
       : await rpc.call("thread/start", threadStartParams({
           cwd: this.input.cwd ?? process.cwd(),
           ...(this.input.model ? { model: this.input.model.modelId } : {}),
@@ -116,11 +117,11 @@ class CodexSession implements AgentSession {
       ? { type: "session.resumed", nativeSessionId: this.threadId }
       : { type: "session.started", nativeSessionId: this.threadId, model: this.input.model ?? null }));
 
-    const turn = await rpc.call("turn/start", turnStartParams({
+    const turn = await rpc.call("turn/start", { ...turnStartParams({
       threadId: this.threadId,
       text: this.promptText(),
       images: this.readImages(),
-    }));
+    }), ...(this.input.readOnlyResume ? { approvalPolicy: "untrusted", sandboxPolicy: { type: "readOnly", networkAccess: false } } : {}) });
     this.turnId = readTurnId(turn);
     if (!this.turnId) throw new AgentTransportError(this.agentId, "Codex did not return a turn id");
     this.queue.push(this.emit(this.sessionId, this.turnId, { type: "turn.started" }));
