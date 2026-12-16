@@ -269,6 +269,8 @@ macOS 和 Windows 的 Release 任务在上传前复制本机架构的桌面产�
 
 ### 阶段 2：ADE 竖切
 
+**状态**　四项本机隔离验收通过。#70 已补充差异临时目录清理。
+
 **45–68 人日**。2.1–2.3 数据模型、实例路由与 worktree 12–18，2.4 适配器 18–28，2.5–2.8 终端、快照、差异与 PR 15–22。
 
 目标是一条完整的路：打开仓库，并行跑两个 Agent，看差异，提 PR。先用最朴素的界面。
@@ -299,7 +301,7 @@ macOS 和 Windows 的 Release 任务在上传前复制本机架构的桌面产�
 
 #### 2.4 完成后的工作区后续项
 
-以下三项在阶段 2 收尾前分别提交独立 PR。
+三项已在 #68 合入。
 
 1. 启动时核对 `managed_worktrees` 关联的 `workspaces.directory IS NULL` 记录。仅在确认目录不存在时清理数据库记录。目录仍存在就标为失败，允许用户预览风险后删除。分别覆盖路径不存在、存在、无法读取三种情况。
 2. 按项目和初始化命令内容摘要持久化批准结果。相同项目与摘要复用已批准决定，变更命令、切换项目时重新询问。跳过初始化不计为批准。
@@ -307,7 +309,7 @@ macOS 和 Windows 的 Release 任务在上传前复制本机架构的桌面产�
 
 #### 2.6 快照后续项
 
-阶段 2 收尾前单独提交。保护 home 的上级、系统盘根、macOS 的 /Users 和 /Volumes、APPDATA、LOCALAPPDATA、~/Library 及这些路径的上级，补平台路径测试。界面提示多文件回退中途强杀不保证原子性，重启识别备份已写但回退未完成的记录，提供用备份恢复的入口。已撤销的回退不能误报为中断。
+已在 #69 合入。保护 home 的上级、系统盘根、macOS 的 /Users 和 /Volumes、APPDATA、LOCALAPPDATA、~/Library 及这些路径的上级，补平台路径测试。界面提示多文件回退中途强杀不保证原子性，重启识别备份已写但回退未完成的记录，提供用备份恢复的入口。已撤销的回退不能误报为中断。
 
 
 #### 工作区保护
@@ -330,6 +332,36 @@ worktree 有未提交或未推送内容时默认拒绝删除。强制删除需�
 - Claude Code 2.1.332 在临时工作树用原生游标续接，使用 plan、禁用外部 MCP、仅开放 Read/Glob/Grep。普通模式第一次验证达到外层 120 秒期限，放宽测试进程期限至 240 秒复验完成。另一次使用临时设置文件允许 Bash。两次完成的会话都返回相同游标，写文件与 touch 的目标均不存在。没有修改用户设置。验证的是组合限制，不证明仅靠 plan 即可阻止所有写操作。
 - Codex 0.178.0-alpha.3 在 thread/resume 与 turn/start 都指定只读和 untrusted，关闭沙箱网络访问。真实续接收到文件修改审批与 touch 命令审批，分别拒绝后两份目标文件均不存在。此项没有对真实外部服务发起写请求。
 - 没有游标、控制结果未决、适配器无法提供受限续接时隐藏继续。桌面工作台及任务页已接入。阶段 3 侧栏仍需汇总，Windows 与安卓实机未验收。
+
+#### 阶段 2 统一验收记录（2026-12-16）
+
+| 通过条件 | 实测及证据 |
+| --- | --- |
+| 两个 Agent 同时修改同名文件 | 同一个临时 Git 仓库，两个独立工作树。UTC 09:24:37.012 和 09:24:37.014 分别启动真实 Claude 和 Codex。两者只改 shared.txt。Codex 于 09:24:47.707、Claude 于 09:28:27.779 完成。逐个核对仅此文件变化，随后通过 Delivery 各自预览、确认提交、推送、模拟创建 PR。 |
+| 重启不重放 | 重新执行 `node --experimental-strip-types scripts/verify-stage2-restart.mjs`。首进程 98905 被 SIGKILL 终止，98942 重启后等待确认。检查使用新消息和原游标，结果为 starts=1、resumes=1、runs=1、completed。 |
+| 非 Git 文件夹 | 同一进程测试在普通目录启动任务，校验启动及续接 cwd。隔离 HTTP 对普通文件夹返回 git=false，回合差异请求被拒，ReviewPanel 的 DOM 测试确认分支、差异和交付入口均不显示。 |
+| 两种真实 CLI | Claude Code 2.1.332 首次并行测试等待工具超时。第二次只对临时 shared.txt 指定 Read、Edit 许可后完成。Codex 0.178.0-alpha.3 同轮完成。真实只读续接的条件和边界见上文。 |
+
+本地裸远端逐一读回记录如下。gh 仅使用模拟实现，返回值不对应 GitHub 上的真实 PR。没有把测试提交发到真实远端。
+
+| 分支 | 提交 | shared.txt | 模拟 PR |
+| --- | --- | --- | --- |
+| main | 初始提交未变 | BASE | 无 |
+| check/claude | `01501c2e027cfb89a8a36fc744c7d0b6875f39c7` | CLAUDE | 1 |
+| check/codex | `b72c27b2a588555eb9c313ea736aacb888d85bc9` | CODEX | 2 |
+
+合入记录按 PR 编号排列。#59 7107bb9、#60 d5f3747、#61 8b84fbe、#62 10cfe5e、#63 fce043d、#64 8612a34、#65 b9e35ba、#66 9d31a04、#67 18b29aa、#68 5a3ed46、#69 ea7606d、#70 4d4b748、#71 018e787、#72 deae1b7。
+
+以上为本机隔离验收。Windows 真机、安卓完整应用、真实远端 gh 写入和外部 CLI 进程在宿主强杀后的存活情况均未验证。
+
+恢复检查结束后，主人输入新消息并确认即可在同一原生会话恢复正常权限。失败和取消后的普通续接也使用新消息。临时 Git 仓库中，`core/missions/resume-modes.test.ts` 用 FakeAdapter 核对同一游标先只读后写入、拒绝原任务文本。另用两个独立的临时工作树实测生产适配器，分别连续传入 readOnlyResume=true 和 false。每轮都收到 session.resumed 和成功的 turn.completed，原生游标与该工作树的初始游标相同。只读轮要求读取文件，正常轮明确要求改写。Claude 夹具只批准目标文件的读取或编辑。未通过真实桌面 UI 发起。
+
+| 真实 CLI | 只读检查后 | 正常续接后 | Git 状态 |
+| --- | --- | --- | --- |
+| Claude Code 2.1.332 | CLAUDE | CLAUDE-NORMAL，观察到审批并确认 | 从干净变为仅 shared.txt 修改 |
+| Codex 0.178.0-alpha.3 | CODEX | CODEX-NORMAL | 从干净变为仅 shared.txt 修改 |
+
+本轮回归运行 `pnpm exec vitest run --config core/vitest.config.ts`（1157 通过、6 跳过）与 `pnpm exec vitest run src/next/workbench src/next/personal`（344 通过），lint 和 typecheck 均通过。
 
 ### 阶段 3：新外壳
 
