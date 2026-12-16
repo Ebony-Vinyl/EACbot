@@ -333,6 +333,7 @@ function switchFixture(t, { startResults = [], releaseLeaseThrows = false, stopU
   let acquires = 0;
   const context = vm.createContext({
     app: { isPackaged: true },
+    daozai: null,
     localSwitchInFlight: false,
     runningDataDir: null,
     serverProc: null,
