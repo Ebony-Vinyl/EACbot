@@ -1,3 +1,4 @@
+import { RecoveryActions } from "./RecoveryActions.tsx";
 import { ReviewPanel } from "./ReviewPanel.tsx";
 import { TurnSnapshots } from "./TurnSnapshots.tsx";
 import { t } from "@/lib/i18n";
@@ -70,6 +71,7 @@ export function MissionPanel(props: MissionPanelProps) {
         <ReviewPanel key={"review-" + mission.id} workspace={mission.workspaceId} runs={mission.runIds} />
         <TurnSnapshots key={mission.id} runs={mission.runIds} />
       </>}
+      {mission.recovery && <RecoveryActions key={mission.revision} mission={mission} refresh={props.onResync} />}
       <MissionTree nodes={props.tree} currentId={mission.id} onSelect={props.onSelect} />
 
       <div className="wb-commands" role="group" aria-label={t("workspaceUi.copy14")}>
@@ -92,7 +94,7 @@ export function MissionPanel(props: MissionPanelProps) {
           >
             {props.busy === "interrupt" ? t("workspaceUi.interrupting") : t("call.turns.interrupt")}
           </button>
-          <button
+          {!mission.recovery && <button
             type="button"
             className="wb-button"
             onClick={props.onResume}
@@ -100,7 +102,7 @@ export function MissionPanel(props: MissionPanelProps) {
             title={canResume ? t("workspaceUi.copy57") : t("workspaceUi.copy50")}
           >
             {props.busy === "resume" ? t("workspaceUi.resuming") : t("workspaces.resume")}
-          </button>
+          </button>}
           <button
             type="button"
             className="wb-button wb-danger-button"
