@@ -1,7 +1,9 @@
+import { randomUUID } from "node:crypto";
 import { fork } from "node:child_process";
 
 /** Credentials arrive only from the child this desktop owns, never from a discovered port. */
 export function createCoreService({ entry, dataDir, origin, identityRegistry, execPath = process.execPath, source = false, spawn = fork }) {
+  const launchId = randomUUID();
   let child;
   let ready;
   let stopped = false;
@@ -25,7 +27,7 @@ export function createCoreService({ entry, dataDir, origin, identityRegistry, ex
     const proc = spawn(entry, [], {
       execPath,
       execArgv: source ? ["--experimental-strip-types"] : [],
-      env: { ...process.env, PATH: commandPath, ELECTRON_RUN_AS_NODE: "1", EAC_CORE_DATA_DIR: directory, EAC_SSH_IDENTITY_REGISTRY: identities ?? "", EAC_CORE_PORT: "0", EAC_CORE_HOST: "127.0.0.1", EAC_CORE_DESKTOP_ORIGIN: allowedOrigin, EAC_CORE_FAKE_AGENTS: "0" },
+      env: { ...process.env, PATH: commandPath, ELECTRON_RUN_AS_NODE: "1", EAC_CORE_DATA_DIR: directory, EAC_CORE_LAUNCH_ID: launchId, EAC_SSH_IDENTITY_REGISTRY: identities ?? "", EAC_CORE_PORT: "0", EAC_CORE_HOST: "127.0.0.1", EAC_CORE_DESKTOP_ORIGIN: allowedOrigin, EAC_CORE_FAKE_AGENTS: "0" },
       stdio: ["ignore", "ignore", "ignore", "ipc"],
       windowsHide: true,
     });

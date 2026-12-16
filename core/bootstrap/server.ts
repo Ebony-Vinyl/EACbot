@@ -1,3 +1,4 @@
+import { registerAutomations } from "../bots/automations.ts";
 import { registerWorkers } from "../bots/workers.ts";
 import type { MissionRuntime } from "../missions/runtime.ts";
 import type { connectBotThreads } from "../bots/threads.ts";
@@ -103,6 +104,7 @@ export function composeServer(composition: ServerComposition): ComposedServer {
   registerEventsRoute(router, { events, now, missions: composition.missions });
   registerTerminalStreamRoute(router, { terminals: composition.terminals, handler: composition.terminalStreams });
 
+  const stopAutomations = composition.workerRuntime && composition.bots ? registerAutomations(router,composition.workerRuntime,composition.bots) : undefined;
   const layer = createHttpLayer({
     identity: composition.identity,
     events,
@@ -124,6 +126,7 @@ export function composeServer(composition: ServerComposition): ComposedServer {
     publish: (input) => void events.publish(input),
     async shutdown() {
       unsubscribeMissions?.();
+      stopAutomations?.();
       events.close();
       await layer.shutdown();
     },
