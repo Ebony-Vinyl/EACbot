@@ -79,6 +79,8 @@ curl http://127.0.0.1:8899/api/plugins
 - 创建 QQ 账户，绑定现有 Bot，登记主人与普通成员。两人分别向同一群发送消息，`POST /api/platforms/inbound` 各返回 **202 + threadId**，隔离引擎收到对应正文，outbox 出现回复。确认收取后 outbox 清空，同 eventId 重投返回 `ignored/duplicate`。
 - 新旧 QQ 账户默认开启「只回应登记过的人」。未登记者在群内或私聊发言应返回 **200** 和 `ignored/unregistered-sender`，不建线程、不进模型、不入 outbox。关闭后只放行新事件，重新开启后未完成的陌生人回复不能入队。用 `pnpm exec vitest run server/qq-inbound.e2e.test.ts server/host/platform-inbound.test.ts server/plugins/qq-bridge.test.ts src/components/PlatformAccountsPanel.test.ts` 复测。该用例使用假引擎和模拟 OneBot，未接入真实 QQ。
 - 在隔离页面「资源与连接 → 平台 → 连接账户」核对 [原账户卡片](images/qq-senders/before.png)、[默认开启](images/qq-senders/after.png) 和 [390 像素宽](images/qq-senders/mobile.png)。关闭后刷新应仍为关闭，再开启并从 `GET /api/platforms/accounts` 读回该账户的 `registeredSendersOnly: true`。其它平台不显示此开关。
+- 在同一账户尝试把主人号码加成成员，应得到 409 且输入保留。再添加两位普通成员并刷新，核对[成员列表](images/qq-senders/members.png)和[窄屏布局](images/qq-senders/members-mobile.png)。`GET /api/platforms/accounts?members=1` 仅列成员的号码和名称，不列主人或内部身份。普通客户端读取和写入都应得到 403。
+- 以已登记成员发一条群消息，核对 `known=true`、`guest/member` 和隔离假引擎回信。保持保护开启，移除该成员再发新事件，应返回 `ignored/unregistered-sender`，主人和另一位成员不变。验证用户提升为主人后，从旧列表点击删除不会移除主人。复测命令为 `pnpm exec vitest run server/routes/platforms.test.ts server/plugins/platform-accounts.test.ts server/qq-inbound.e2e.test.ts src/components/PlatformAccountsPanel.test.ts`。
 
 仍未执行/未通过（同上文既有条目）：真实 OS 沙箱、真实 QQ/B站账户桥、UI 浏觉器视觉验收；`pnpm i18n:check` 仍被仓库既有 stale translations 阻断（非本次新增 key 引起）。
 

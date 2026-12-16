@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useState } from "react";
 import { Loader2, Plus, ShieldCheck, Trash2, Users, X } from "lucide-react";
 
-import { api, useStore } from "@/state/store";
+import { api, ApiError, useStore } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { glassPopupFrameStyle } from "@/lib/glass-popup";
 import { t } from "@/lib/i18n";
 import { PLATFORM_LABELS } from "@/lib/platforms";
-import type { PlatformAccount as Account, PlatformId } from "../../shared/plugins/accounts.ts";
+import type { PlatformAccount, PlatformId, PlatformMember } from "../../shared/plugins/accounts.ts";
 import { Switch } from "./SettingsPrimitives";
+
+type Account = PlatformAccount & { members?: PlatformMember[] };
 
 interface MemorySpace {
   spaceId: string;
@@ -41,7 +43,7 @@ export function PlatformAccountsPanel({ onClose, embedded = false }: { onClose()
   const load = useCallback(async () => {
     try {
       const [accountAnswer, spaceAnswer] = await Promise.all([
-        api<{ accounts: Account[] }>("/api/platforms/accounts", { background: true }),
+        api<{ accounts: Account[] }>("/api/platforms/accounts?members=1", { background: true }),
         api<{ spaces: MemorySpace[] }>("/api/memory-spaces", { background: true }),
       ]);
       setAccounts(accountAnswer.accounts);
@@ -98,8 +100,28 @@ export function PlatformAccountsPanel({ onClose, embedded = false }: { onClose()
       method: "POST",
       body: JSON.stringify({ registeredSendersOnly: account.registeredSendersOnly === false }),
     });
-    setAccounts((current) => current.map((row) => row.accountId === result.account.accountId ? result.account : row));
+    setAccounts((current) => current.map((row) => row.accountId === result.account.accountId ? { ...row, ...result.account } : row));
   });
+
+  const registerMember = (account: Account, form: HTMLFormElement) => mutate(`qq-add:${account.accountId}`, async () => {
+    const data = new FormData(form);
+    const externalPersonId = String(data.get("externalPersonId") ?? "").trim();
+    const displayName = String(data.get("displayName") ?? "").trim();
+    if (!displayName || externalPersonId === account.externalAccountId) throw new Error(t("platforms.qqMemberInvalid"));
+    try {
+      await api(`/api/platforms/accounts/${account.accountId}/members`, {
+        method: "POST", body: JSON.stringify({ externalPersonId, displayName }),
+      });
+      form.reset();
+    } catch (reason) {
+      if (reason instanceof ApiError && reason.body?.code === "duplicate") throw new Error(t("platforms.qqMemberDuplicate"));
+      if (reason instanceof ApiError && reason.body?.code === "invalid") throw new Error(t("platforms.qqMemberInvalid"));
+      throw reason;
+    }
+  });
+
+  const removeMember = (account: Account, id: string) => mutate(`qq-remove:${account.accountId}:${id}`, () =>
+    api(`/api/platforms/accounts/${account.accountId}/members/${encodeURIComponent(id)}`, { method: "DELETE" }));
 
   const addSpace = () => mutate("space:add", async () => {
     await api("/api/memory-spaces", { method: "POST", body: JSON.stringify(spaceForm) });
@@ -131,7 +153,7 @@ export function PlatformAccountsPanel({ onClose, embedded = false }: { onClose()
           </button>
         </div>
         <div className="overflow-y-auto px-5 py-4">
-          {error && <p className="mb-3 rounded-lg bg-danger/10 px-3 py-2 text-[13px] text-danger">{error}</p>}
+          {error && <p role="alert" className="mb-3 rounded-lg bg-danger/10 px-3 py-2 text-[13px] text-danger">{error}</p>}
           {loading ? <p className="flex items-center gap-2 text-[13px] text-ink-secondary"><Loader2 size={14} className="animate-spin" />{t("platforms.loading")}</p> : (
             <>
               <section>
@@ -180,6 +202,34 @@ export function PlatformAccountsPanel({ onClose, embedded = false }: { onClose()
                             </label>
                           )}
                         </div>
+                        {account.platform === "qq" && (
+                          <div className="mt-3 border-t border-hairline pt-3 text-[13px]">
+                            <form className="flex flex-wrap items-center gap-2" aria-label={`${account.displayName} · ${t("platforms.qqMembers")}`}
+                              onSubmit={(event) => { event.preventDefault(); if (!busy) void registerMember(account, event.currentTarget); }}>
+                              <input name="externalPersonId" inputMode="numeric" pattern="[1-9][0-9]{0,19}" required maxLength={20}
+                                className={cn(field, "h-8 min-w-0 basis-36 grow")} disabled={busy !== null}
+                                aria-label={t("platforms.qqMemberId")} placeholder={t("platforms.qqMemberId")} />
+                              <input name="displayName" required maxLength={120} className={cn(field, "h-8 min-w-0 basis-28 grow")}
+                                disabled={busy !== null} aria-label={t("platforms.qqMemberName")} placeholder={t("platforms.qqMemberName")} />
+                              <button type="submit" className={pill} disabled={busy !== null}><Plus size={14} />{t("platforms.addMember")}</button>
+                            </form>
+                            {!!account.members?.length && (
+                              <ul className="mt-2 max-h-44 divide-y divide-hairline overflow-y-auto" aria-label={t("platforms.qqMembers")}>
+                                {account.members.map(({ displayName, externalPersonId }) => (
+                                  <li key={externalPersonId} className="flex items-center gap-2 py-1.5">
+                                    {displayName && <span className="min-w-0 truncate" title={displayName}>{displayName}</span>}
+                                    <span className="min-w-0 truncate text-ink-secondary" title={externalPersonId}>{externalPersonId}</span>
+                                    <button type="button" className="ml-auto shrink-0 rounded-md p-2 text-ink-secondary hover:bg-raised hover:text-danger" title={t("platforms.removeMember")}
+                                      disabled={busy !== null} onClick={() => void removeMember(account, externalPersonId)}
+                                      aria-label={`${t("platforms.removeMember")} · ${displayName ?? ""} ${externalPersonId}`}>
+                                      <Trash2 size={14} />
+                                    </button>
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
+                          </div>
+                        )}
                       </li>
                     ))}
                   </ul>

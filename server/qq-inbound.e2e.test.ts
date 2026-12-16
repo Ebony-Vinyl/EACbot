@@ -12,9 +12,8 @@ it("keeps unknown QQ senders out of the model and delivers both registered roles
     const { account } = await api("POST", "/api/platforms/accounts", { platform: "qq", externalAccountId: "999", displayName: "Fixture QQ" });
     const path = `/api/platforms/accounts/${account.accountId}`;
     await api("POST", path + "/bind", { mode: "existing", botId: bot.id });
-    for (const [id, role] of [["101", "owner"], ["102", "member"]] as const) {
-      await api("POST", path + "/identities", { externalPersonId: id, personId: role, role });
-    }
+    await api("POST", path + "/identities", { externalPersonId: "101", personId: "owner", role: "owner" });
+    await api("POST", path + "/members", { externalPersonId: "102", displayName: "Fixture member" });
     const post = (id: string, text: string, kind = "group") => api("POST", "/api/platforms/inbound", {
       eventId: text, platform: "qq", accountId: account.accountId, conversation: { kind, id: kind === "group" ? "202" : id },
       sender: { id, name: "Fixture" }, text, receivedAt: new Date().toISOString(),
@@ -35,6 +34,9 @@ it("keeps unknown QQ senders out of the model and delivers both registered roles
       expect(JSON.stringify(dump.prompt)).not.toContain("QQ_UNKNOWN");
     }
     expect((await post("103", "QQ_UNKNOWN_DM", "direct")).route).toMatchObject({ action: "ignored", reason: "unregistered-sender" });
+    expect(await replyIds()).toEqual(["QQ_OWNER", "QQ_REGISTERED_MEMBER"]);
+    expect(await api("DELETE", path + "/members/102")).toEqual({ removed: true });
+    expect((await post("102", "QQ_REVOKED")).route).toMatchObject({ action: "ignored", reason: "unregistered-sender" });
     expect(await replyIds()).toEqual(["QQ_OWNER", "QQ_REGISTERED_MEMBER"]);
     await api("POST", path + "/sender-policy", { registeredSendersOnly: false });
     expect((await post("103", "QQ_UNKNOWN")).route).toMatchObject({ action: "ignored", reason: "duplicate" });

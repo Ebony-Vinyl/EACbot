@@ -93,12 +93,18 @@ export function createPlatformRoutes(deps: PlatformRouteDeps): RouteHandler {
     };
 
     if (platformPath) {
-      if (method === "GET" && path === "/api/platforms/accounts") {
-        return json(res, 200, { accounts: deps.accounts.listAccounts() });
-      }
+      try {
+        if (method === "GET" && path === "/api/platforms/accounts") {
+          const accounts = deps.accounts.listAccounts();
+          if (url.searchParams.get("members") !== "1") return json(res, 200, { accounts });
+          return json(res, 200, { accounts: accounts.map(account => account.platform !== "qq" ? account : {
+            ...account,
+            members: deps.accounts.identities(account.accountId).filter(row => row.role === "member")
+              .map(({ externalPersonId, displayName }) => ({ externalPersonId, displayName })),
+          }) });
+        }
 
-      if (method === "POST" && path === "/api/platforms/accounts") {
-        try {
+        if (method === "POST" && path === "/api/platforms/accounts") {
           const input = await body();
           if (typeof input.platform !== "string" || typeof input.externalAccountId !== "string" || typeof input.displayName !== "string") {
             return json(res, 400, { error: "platform, externalAccountId and displayName are required.", code: "invalid" });
@@ -111,66 +117,41 @@ export function createPlatformRoutes(deps: PlatformRouteDeps): RouteHandler {
             ...(Array.isArray(input.capabilities) ? { capabilities: input.capabilities.filter((item): item is string => typeof item === "string") } : {}),
           });
           return json(res, 200, { account });
-        } catch (error) {
-          const answer = refused(error);
-          return json(res, answer.status, answer.body);
         }
-      }
 
-      if (method === "POST" && path === "/api/platforms/inbound") {
-        try {
+        if (method === "POST" && path === "/api/platforms/inbound") {
           if (deps.inbound) {
             const delivered = await deps.inbound.deliver(await body(128 * 1024));
             return json(res, delivered.status, delivered.body);
           }
           const route = deps.accounts.resolveInbound(await body(128 * 1024));
           return json(res, route.action === "unknown-account" ? 404 : 200, { route });
-        } catch (error) {
-          const answer = refused(error);
-          return json(res, answer.status, answer.body);
         }
-      }
 
-      const accountOne = accountIdFromPath(path, "");
-      if (method === "DELETE" && accountOne) {
-        try {
+        const accountOne = accountIdFromPath(path, "");
+        if (method === "DELETE" && accountOne) {
           const binding = deps.accounts.binding(accountOne);
           const account = deps.accounts.removeAccount(accountOne);
           if (binding) deps.bots.bind(binding.botId, null);
           return json(res, 200, { removed: account });
-        } catch (error) {
-          const answer = refused(error);
-          return json(res, answer.status, answer.body);
         }
-      }
 
-      const statusPath = accountIdFromPath(path, "/status");
-      if (method === "POST" && statusPath) {
-        try {
+        const statusPath = accountIdFromPath(path, "/status");
+        if (method === "POST" && statusPath) {
           const input = await body();
           if (typeof input.status !== "string") return json(res, 400, { error: "status is required.", code: "invalid" });
           return json(res, 200, { account: deps.accounts.setStatus(statusPath, input.status as PlatformAccount["status"]) });
-        } catch (error) {
-          const answer = refused(error);
-          return json(res, answer.status, answer.body);
         }
-      }
 
-      const policyPath = accountIdFromPath(path, "/sender-policy");
-      if (method === "POST" && policyPath) {
-        try {
+        const policyPath = accountIdFromPath(path, "/sender-policy");
+        if (method === "POST" && policyPath) {
           const { registeredSendersOnly } = await body();
           if (typeof registeredSendersOnly !== "boolean") return json(res, 400, { error: "registeredSendersOnly must be a boolean.", code: "invalid" });
           return json(res, 200, { account: deps.accounts.setRegisteredSendersOnly(policyPath, registeredSendersOnly) });
-        } catch (error) {
-          const answer = refused(error);
-          return json(res, answer.status, answer.body);
         }
-      }
 
-      const identitiesPath = accountIdFromPath(path, "/identities");
-      if (method === "POST" && identitiesPath) {
-        try {
+        const identitiesPath = accountIdFromPath(path, "/identities");
+        if (method === "POST" && identitiesPath) {
           const input = await body();
           if (typeof input.externalPersonId !== "string" || typeof input.personId !== "string"
             || (input.role !== "owner" && input.role !== "member")) {
@@ -183,20 +164,28 @@ export function createPlatformRoutes(deps: PlatformRouteDeps): RouteHandler {
               role: input.role,
             }),
           });
-        } catch (error) {
-          const answer = refused(error);
-          return json(res, answer.status, answer.body);
         }
-      }
 
-      const identitiesOne = /^\/api\/platforms\/accounts\/([0-9a-f-]{36})\/identities\/([^/]{1,200})$/.exec(path);
-      if (method === "DELETE" && identitiesOne) {
-        try {
+        const identitiesOne = /^\/api\/platforms\/accounts\/([0-9a-f-]{36})\/identities\/([^/]{1,200})$/.exec(path);
+        if (method === "DELETE" && identitiesOne) {
           return json(res, 200, { removed: deps.accounts.removeIdentity(identitiesOne[1]!, decodeURIComponent(identitiesOne[2]!)) });
-        } catch (error) {
-          const answer = refused(error);
-          return json(res, answer.status, answer.body);
         }
+
+        const membersPath = accountIdFromPath(path, "/members");
+        if (method === "POST" && membersPath) {
+          const { externalPersonId, displayName } = deps.accounts.addQqMember(membersPath, await body());
+          return json(res, 200, { member: { externalPersonId, displayName } });
+        }
+        const member = /^\/api\/platforms\/accounts\/([0-9a-f-]{36})\/members\/([^/]+)$/.exec(path);
+        if (method === "DELETE" && member) {
+          if (deps.accounts.account(member[1]!)?.platform !== "qq") return json(res, 404, { error: "No such QQ account.", code: "not-found" });
+          let id: string;
+          try { id = decodeURIComponent(member[2]!); } catch { return json(res, 400, { error: "Invalid member ID.", code: "invalid" }); }
+          return json(res, 200, { removed: deps.accounts.removeIdentity(member[1]!, id, "member") });
+        }
+      } catch (error) {
+        const answer = refused(error);
+        return json(res, answer.status, answer.body);
       }
 
       const bindPath = accountIdFromPath(path, "/bind");

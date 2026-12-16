@@ -98,6 +98,43 @@ describe("/api/platforms and /api/memory-spaces", () => {
     expect((await call(base, "GET", "/api/platforms/accounts")).body.accounts).toMatchObject([allow, { platform: "xianyu" }]);
   });
 
+  it("manages ordinary QQ members by account without exposing owners or accepting a client-selected principal", async () => {
+    const { base, accounts, setAuth } = await serve();
+    const create = (id: string) => accounts.addAccount({ platform: "qq", externalAccountId: id, displayName: "QQ" }).accountId;
+    const first = create("901"), second = create("902");
+    const shop = accounts.addAccount({ platform: "xianyu", externalAccountId: "903", displayName: "Shop" });
+    const path = (id: string) => `/api/platforms/accounts/${id}/members`;
+    const member = { externalPersonId: "202", displayName: "Mia" };
+    accounts.upsertIdentity(first, { externalPersonId: "101", role: "owner", personId: "owner" });
+    accounts.upsertIdentity(second, { externalPersonId: "303", role: "member", personId: "legacy" });
+    setAuth(client);
+    expect((await call(base, "GET", "/api/platforms/accounts?members=1")).status).toBe(403);
+    expect((await call(base, "POST", path(first), member)).status).toBe(403);
+    expect((await call(base, "DELETE", path(second) + "/303")).status).toBe(403);
+    setAuth(owner);
+    for (const bad of [{ role: "owner" }, { personId: "owner" }, { externalPersonId: "x" }, { externalPersonId: "901" },
+      { externalPersonId: "9".repeat(21) }, { displayName: "  " }, { displayName: "a".repeat(121) }]) {
+      expect((await call(base, "POST", path(first), { ...member, ...bad })).status).toBe(400);
+    }
+    expect((await call(base, "POST", path(shop.accountId), member)).status).toBe(400);
+    expect((await call(base, "POST", path(first), { ...member, externalPersonId: " 101 " })).status).toBe(409);
+    expect((await call(base, "POST", path(first), { ...member, displayName: "  Mia " })).status).toBe(200);
+    expect((await call(base, "POST", path(first), member)).status).toBe(409);
+    const list = async (query = "") => (await call(base, "GET", "/api/platforms/accounts" + query)).body.accounts as Array<{ members?: unknown[] }>;
+    expect((await list())[0]).not.toHaveProperty("members");
+    const rows = await list("?members=1");
+    expect(rows[0]!.members).toEqual([member]);
+    expect(rows[1]!.members).toEqual([{ externalPersonId: "303" }]);
+    expect(rows[2]).not.toHaveProperty("members");
+    expect((await call(base, "DELETE", path(first) + "/%GG")).status).toBe(400);
+    expect((await call(base, "DELETE", path(shop.accountId) + "/202")).status).toBe(404);
+    expect((await call(base, "DELETE", path(second) + "/202")).body.removed).toBe(false);
+    expect((await call(base, "DELETE", path(first) + "/202")).body.removed).toBe(true);
+    expect((await call(base, "DELETE", path(first) + "/101")).body.removed).toBe(false);
+    expect(accounts.identities(first)).toMatchObject([{ externalPersonId: "101", role: "owner" }]);
+    expect(accounts.identities(second)).toMatchObject([{ externalPersonId: "303", role: "member" }]);
+  });
+
   it("connects an account, creates a dedicated bot and routes an event", async () => {
     const { base, bots } = await serve();
     const created = await call(base, "POST", "/api/platforms/accounts", {
