@@ -1,3 +1,4 @@
+import { rejectPersonalHome } from "./retired-home.ts";
 // OMB Cloud Pro home machine. The server binds 127.0.0.1 behind an edge proxy and every request carries X-Forwarded-*
 // headers, so no network request is ever the loopback owner. The Admin never holds a session: it signs a request with the
 // bootstrap secret (HMAC-SHA256 over method, path and query, timestamp, nonce and body hash). A valid pairing request opens
@@ -68,6 +69,7 @@ function exactHttpsOrigin(raw: string | undefined, name: string): string {
 
 /** Null on any machine that is not a Cloud home; throws, so the server refuses to start, on a partial or invalid one. */
 export function cloudHomeConfiguration(env: NodeJS.ProcessEnv = process.env): CloudHomeConfig | null {
+  rejectPersonalHome(env);
   if (!cloudHomeConfigured(env)) return null;
   if (env.EAC_DESKTOP_PARENT === "1") invalid("the desktop app cannot run as a Cloud home machine");
   if (hostedWorkspaceConfigured(env)) invalid("a Cloud home is not a hosted team workspace; remove EAC_ADMIN_URL, EAC_ADMIN_WORKSPACE and EAC_ADMIN_MEMBERSHIP");

@@ -1,3 +1,4 @@
+import "./retired-home.ts";
 import { coreHost } from "../packages/core-gateway/host.ts";
 import { ownsCore, allowed as coreAllowed, proxyCore, refusal as coreRefusal } from "../packages/core-gateway/proxy.ts";
 // Import first: it reads a Cloud home's secrets off the launcher's pipe before any module can start a process.
