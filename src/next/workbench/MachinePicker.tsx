@@ -42,6 +42,8 @@ export function MachinePicker() {
   const [peer, setPeer] = useState<Peer>();
   const [error, fail] = useState("");
   const [notice, setNotice] = useState("");
+  const [ports, setPorts] = useState<Record<string,number>>({});
+  const [port,setPort] = useState("8789");
   const [code, setCode] = useState("");
   const [busy, wait] = useState(false);
   const host = hosts.find((h) => h.id === selected);
@@ -49,13 +51,15 @@ export function MachinePicker() {
     let live = true;
     void Promise.all([
       local.request<{ environments: Host[] }>("/environments"),
-      local.request<{ machines: { id: string; environment: string }[] }>(
+      local.request<{ machines: { id: string; environment: string; corePort: number }[] }>(
         "/machines",
       ),
     ])
       .then(async ([data, links]) => {
         if (!live) return;
         setHosts(data.environments.filter((h) => h.hostKeyFingerprint));
+        const saved = Object.fromEntries(links.machines.map(m => [m.environment,m.corePort]));
+        setPorts(saved);
         const key = links.machines.find(
           (link) => link.id === remoteMachine,
         )?.environment;
@@ -63,7 +67,7 @@ export function MachinePicker() {
         if (current) {
           const result = await local.request<Peer>("/machines/connect", {
             method: "POST",
-            body: { environment: key, fingerprint: current.hostKeyFingerprint },
+            body: { environment: key, corePort: saved[current.id], fingerprint: current.hostKeyFingerprint },
           });
           if (live)
             setNotice(
@@ -86,6 +90,7 @@ export function MachinePicker() {
       const result = await local.request<Peer>("/machines/connect", {
         method: "POST",
         body: {
+          corePort: Number(port),
           environment: host.id,
           fingerprint: host.hostKeyFingerprint,
           ...(pair ? { id: peer?.id, code } : {}),
@@ -130,7 +135,7 @@ export function MachinePicker() {
           </p>
           <code className="break-all">
             EAC_CORE_DATA_DIR=/path/to/core-data EAC_CORE_HOST=127.0.0.1
-            EAC_CORE_PORT=8789 node --experimental-strip-types
+            EAC_CORE_PORT={Number(port) || 8789} node --experimental-strip-types
             core/bootstrap/main.ts
           </code>
           <select
@@ -139,6 +144,7 @@ export function MachinePicker() {
             disabled={busy}
             onChange={(e) => {
               select(e.target.value);
+              setPort(String(ports[e.target.value] ?? 8789));
               setPeer(undefined);
               setCode("");
               fail("");
@@ -153,6 +159,10 @@ export function MachinePicker() {
           </select>
           {host && (
             <>
+              <label>远端 core 端口
+                <Input type="number" min={1} max={65535} value={port} disabled={busy}
+                  onChange={e=>{setPort(e.target.value);setPeer(undefined);setCode("")}} />
+              </label>
               <code className="break-all">{host.hostKeyFingerprint}</code>
               <Button disabled={busy} onClick={() => void connect(false)}>
                 连接并核对机器 ID
