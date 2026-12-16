@@ -41,6 +41,7 @@ const changed = () =>
 export function machines(
   router: Router,
   identity: IdentityService,
+  listeningPort: () => number | undefined,
   root: string,
   port: EnvironmentStorePort,
   version: string,
@@ -64,7 +65,9 @@ export function machines(
     const nonce = requireString(body, "nonce", {maxLength:64});
     if (!/^[a-f0-9]{64}$/.test(nonce)) throw changed();
     const session = requireString(body, "session", {maxLength:128});
-    return {status:200,body:{proof:identity.proveOwner(session,id,version,nonce)}};
+    const actual = listeningPort();
+    if (!actual || actual !== ctx.req.socket.localPort) throw changed();
+    return {status:200,body:{proof:identity.proveOwner(session,id,version,nonce,actual)}};
   }, "public");
   const bindings = () =>
     readdirSync(dir)
@@ -220,7 +223,7 @@ export function machines(
       const nonce = randomBytes(32).toString("hex");
       const {proof} = await channel.exchange("/api/v1/machine/proof", {nonce, session:binding.sessionId})
         .catch(() => {throw changed()});
-      const expected = machineProof(sha256Hex(binding.token),binding.sessionId,peer.id,peer.version,nonce);
+      const expected = machineProof(sha256Hex(binding.token),binding.sessionId,peer.id,peer.version,nonce,corePort);
       if (typeof proof !== "string" || !/^[a-f0-9]{64}$/.test(proof) || !timingSafeEqual(expected, Buffer.from(proof,"hex"))) throw changed();
       url.pathname = "/api/v1/" + match[2] + (match[3] ?? "");
       if (

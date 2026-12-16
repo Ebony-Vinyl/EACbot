@@ -1,3 +1,4 @@
+import { DesktopTab } from "./DesktopTab";
 import { MachinePicker } from "./MachinePicker";
 import { t } from "@/lib/i18n";
 import { useEffect, useState } from "react";
@@ -7,7 +8,7 @@ import { MissionCenter } from "../personal/MissionCenter";
 import { HerdrPage } from "./HerdrPage";
 import { Workbench } from "./Workbench";
 
-const tabs = ["workspaceTabs.conversation", "workspaceTabs.missions", "workspaceTabs.nativeTerminal"] as const;
+const tabs = ["workspaceTabs.conversation", "workspaceTabs.missions", "workspaceTabs.nativeTerminal", "sidebar.nav.computers"] as const;
 type Tab = typeof tabs[number];
 
 export function WorkspaceTabs() {
@@ -41,7 +42,7 @@ export function WorkspaceTabs() {
     </nav>
     {tabs.map(label => visited.has(label) && <section key={label} aria-label={t(label)}
       hidden={tab !== label} inert={tab !== label} className={tab === label ? "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" : "hidden"}>
-      {label === "workspaceTabs.conversation" ? <Workbench requestedMission={requested} onOpened={() => request(null)} /> : label === "workspaceTabs.nativeTerminal" ? <HerdrPage /> :
+      {label === "sidebar.nav.computers" ? (tab === label ? <DesktopTab /> : null) : label === "workspaceTabs.conversation" ? <Workbench requestedMission={requested} onOpened={() => request(null)} /> : label === "workspaceTabs.nativeTerminal" ? <HerdrPage /> :
         <MissionCenter selectedId={navigation?.kind === "mission" ? navigation.missionId : null}
           onSelect={task} onCreate={() => task(null)} />}
     </section>)}

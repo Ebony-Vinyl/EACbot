@@ -35,10 +35,10 @@ function mismatch(peer?: Peer) {
     "）"
   );
 }
-export function MachinePicker() {
+export function MachinePicker({ environment }: { environment?: string } = {}) {
   const [open, show] = useState(false);
   const [hosts, setHosts] = useState<Host[]>([]);
-  const [selected, select] = useState("");
+  const [selected, select] = useState(environment ?? "");
   const [peer, setPeer] = useState<Peer>();
   const [error, fail] = useState("");
   const [notice, setNotice] = useState("");
@@ -57,9 +57,10 @@ export function MachinePicker() {
     ])
       .then(async ([data, links]) => {
         if (!live) return;
-        setHosts(data.environments.filter((h) => h.hostKeyFingerprint));
+        setHosts(data.environments.filter((h) => h.hostKeyFingerprint && (!environment || h.id === environment)));
         const saved = Object.fromEntries(links.machines.map(m => [m.environment,m.corePort]));
         setPorts(saved);
+        if (environment) setPort(String(saved[environment] ?? 8789));
         const key = links.machines.find(
           (link) => link.id === remoteMachine,
         )?.environment;
@@ -81,7 +82,7 @@ export function MachinePicker() {
     return () => {
       live = false;
     };
-  }, [open]);
+  }, [open, environment]);
   async function connect(pair: boolean) {
     if (!host || busy) return;
     wait(true);
@@ -108,7 +109,7 @@ export function MachinePicker() {
     <>
       <Button type="button" className="max-w-full" onClick={() => show(true)}>
         <span className="truncate" title={remoteMachine ?? "本机"}>
-          {remoteMachine ? "SSH · " + remoteMachine : "本机 · 切换机器"}
+          {environment ? "连接此机的 Agent" : remoteMachine ? "SSH · " + remoteMachine : "本机 · 切换机器"}
         </span>
       </Button>
       {remoteMachine && (
@@ -141,7 +142,7 @@ export function MachinePicker() {
           <select
             aria-label="已登记的主机"
             value={selected}
-            disabled={busy}
+            disabled={busy || !!environment}
             onChange={(e) => {
               select(e.target.value);
               setPort(String(ports[e.target.value] ?? 8789));
