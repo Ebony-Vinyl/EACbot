@@ -111,6 +111,10 @@ export function registerQuota(
       .prepare("SELECT 1 FROM recovery_checks WHERE run_id=?")
       .get(run.id);
     const resume = !!run.nativeSessionId && r.contextValue.resumeSupported?.(m);
+    if (!resume) {
+      stop("等待主人处理");
+      return;
+    }
     const claimed = inTransaction(db, () => {
       if (
         !db
@@ -121,7 +125,7 @@ export function registerQuota(
         return false;
       }
       stop("等待主人处理");
-      return resume;
+      return true;
     });
     if (!claimed) return;
     void r
@@ -206,7 +210,7 @@ export function registerQuota(
   });
   return (now: number) => {
     for (const w of db
-      .prepare("SELECT * FROM quota_watches WHERE enabled=1")
+      .prepare("SELECT * FROM quota_watches WHERE enabled=1 ORDER BY due,rowid")
       .all() as Watch[]) {
       try {
         watch(w, now);
