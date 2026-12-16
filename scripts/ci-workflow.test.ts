@@ -122,11 +122,11 @@ describe("optional checks and release", () => {
     expect(workflows.filter((file) => "schedule" in workflowFile(file).on)).toEqual([]);
   });
 
-  it.each(["browser-vendor-windows.yml", "connector-e2e.yml", "docs.yml", "windows-defender-check.yml", "shared-terminal-smoke.yml"])("keeps %s manual", (file) => {
+  it.each(["browser-vendor-windows.yml", "docs.yml", "windows-defender-check.yml", "shared-terminal-smoke.yml"])("keeps %s manual", (file) => {
     expect(workflowFile(file).on).toEqual({ workflow_dispatch: null });
   });
 
-  it.each(["docker.yml", "npm-package.yml", "connector-release.yml"])("keeps %s for tags and manual releases", (file) => {
+  it.each(["docker.yml", "npm-package.yml"])("keeps %s for tags and manual releases", (file) => {
     expect(workflowFile(file).on).toEqual({ workflow_dispatch: null, push: { tags: ["v*"] } });
   });
 

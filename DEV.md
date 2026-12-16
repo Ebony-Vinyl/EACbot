@@ -8,7 +8,7 @@ EACbot 的完整源码仓库。本文档面向后续开发者（人或 AI）。�
 - `server/` — 服务端（TypeScript，Node 24 以 `--experimental-strip-types` 直跑，无需编译即可运行）。
 - `shared/` — 前后端共享类型与工具。
 - `public/characters/` — 内置 Live2D 角色模型（LivLiv 格式）。
-- `docs/`、`skills/`、`companion/`、`connector/`、`electron/` 等 — 上游沿用目录，各自独立。
+- `docs/`、`skills/`、`companion/`、`electron/` 等 — 上游沿用目录，各自独立。
 
 ## 关键自研功能（本项目新增）
 

@@ -23,7 +23,7 @@ type Row = {
   unsupported: boolean;
 };
 const names: Record<string, string> = {
-  private: "私聊归档", privateFile:"个人文件",
+  privateAbout: "关于我（只读）", private: "私聊归档", privateFile:"个人文件",
   bot: "Bot",
   group: "群聊",
   thread: "会话",
