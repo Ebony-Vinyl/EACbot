@@ -72,6 +72,7 @@ export interface SessionCreateInput {
   resumeCursor?: string;
   /** Caller-chosen system prompt; adapters deliver it the engine's own way. */
   system?: string;
+  persona?:string;
   images?: readonly AgentImage[];
   /** A caller-owned command id for an engine that can make creation idempotent. Hermes durably
    * reserves it and replays the original run on an identical retry; engines without such a

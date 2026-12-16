@@ -187,7 +187,7 @@ export class ProviderRegistry {
       const rawCli = cliOfRaw(entry.config);
       if (rawCli) this.cliByInstance.set(instanceId, rawCli);
       const guard = original === entry ? undefined : directGuard(instanceId,original,entry);
-      if(guard) this.guards.set(instanceId,guard.check);
+      if(guard) this.guards.set(instanceId,()=>guard.check(true));
       const live = withLocalContext(withUnaskedStops(withEngineHomes(withEngineMemory(await driver.create({
         instanceId,
         displayName: entry.displayName ?? driver.metadata.displayName,

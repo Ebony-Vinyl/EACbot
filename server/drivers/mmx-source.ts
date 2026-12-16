@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync,readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
@@ -63,12 +63,14 @@ export function decodeMinimaxConfig(raw: unknown): MinimaxConfig {
   };
 }
 
+import {metadataCache} from "../../packages/core-gateway/metadata-cache.ts";
+const cached=metadataCache(()=>loadLocalMiniMaxConfig());
 export function mmxSource(
   config: unknown,
-  environment: Record<string, string> = {},
+  environment: Record<string, string> = {}, reuse=false,
 ) {
   const { url: base } = decodeMinimaxConfig(config);
-  const local = loadLocalMiniMaxConfig();
+  const local = reuse&&existsSync(join(homedir(),".mmx","config.json"))?cached(join(homedir(),".mmx","config.json")):loadLocalMiniMaxConfig();
   const url = base === DEFAULT_URL ? local.url : base;
   const origin = new URL(url).origin;
   const saved = driverConfigSchema.parse(config ?? {}).url;

@@ -1,3 +1,4 @@
+import {dirname,join,resolve} from "node:path";
 import { quotaDeadline, usageLimit } from "../../failure.ts";
 import { readdirSync, readFileSync } from "node:fs";
 import type {
@@ -104,6 +105,15 @@ class ClaudeSession implements AgentSession {
     if (this.input.worker) {
       if (!this.input.readOnlyResume) args.push("--strict-mcp-config");
       args.push("--disallowedTools", "Bash(git push:*)", "Bash(gh:*)");
+    }
+    if(this.input.persona)args.push("--append-system-prompt",this.input.persona);
+    if(process.env.EAC_CORE_CLAUDE_PATH_DENY==="1"&&process.env.EAC_CORE_DATA_DIR){
+      const data=resolve(process.env.EAC_CORE_DATA_DIR);
+      const parent=dirname(data);
+      const paths=[data,join(parent,"legacy-capabilities"),join(parent,"personal-connector-approvals.json")];
+      if(paths.some(p=>/[()*?[\]]/.test(p)))throw Error("数据目录不能安全转换为权限规则");
+      const deny=paths.flatMap((p,i)=>["Read","Edit"].map(tool=>tool+"(/"+p.replaceAll("\\","/")+(i===2?"":"/**")+")"));
+      args.push("--settings",JSON.stringify({permissions:{deny}}));
     }
     const child = this.options.spawn(this.options.cli ?? "claude", args, {
       env: { ...this.input.env, ...(proposals?{EAC_PROPOSAL_TOKEN:proposals.token}:{}), HOME: this.options.home },

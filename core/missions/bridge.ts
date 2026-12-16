@@ -193,6 +193,7 @@ export class CoreAgentBridge implements ProtocolAdapter {
     const proposals = extra.readOnlyResume || request.worker ? undefined : await request.openProposals?.(request.missionId,request.runId);
     let session: AgentSession;
     try {
+    const nativePersona=process.env.EAC_CORE_NATIVE_PERSONA==="1"&&!request.privateCheck&&!request.qqGuest&&(this.kind==="claudeCode"||this.kind==="codex");
     session = await this.options.adapter.create({
       ...(proposals ? {proposals} : {}),
       sessionId: request.runId,
@@ -201,7 +202,8 @@ export class CoreAgentBridge implements ProtocolAdapter {
       privateCheck: request.privateCheck === true,
       qqGuest: request.qqGuest === true,
       worker: request.worker === true,
-      prompt: request.prompt,
+      prompt: (nativePersona?"":request.persona??"")+request.prompt,
+      ...(nativePersona&&request.persona?{persona:request.persona}:{}),
       cwd,
       ...(this.options.env !== undefined ? { env: this.options.env } : {}),
       ...(!request.privateCheck && !request.qqGuest && this.options.system !== undefined ? { system: this.options.system } : {}),

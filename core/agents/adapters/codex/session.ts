@@ -107,13 +107,13 @@ class CodexSession implements AgentSession {
     rpc.notify("initialized", {});
 
     const start = this.input.resumeCursor
-      ? await rpc.call("thread/resume", { threadId: this.input.resumeCursor, ...(this.input.readOnlyResume ? { sandbox: "read-only", approvalPolicy: "untrusted", cwd: this.input.cwd } : {sandbox:"workspace-write",approvalPolicy:"on-request",cwd:this.input.cwd}) })
+      ? await rpc.call("thread/resume", { threadId: this.input.resumeCursor, ...(this.input.persona?{developerInstructions:[this.input.system,this.input.persona].filter(Boolean).join("\n")}:{}), ...(this.input.readOnlyResume ? { sandbox: "read-only", approvalPolicy: "untrusted", cwd: this.input.cwd } : {sandbox:"workspace-write",approvalPolicy:"on-request",cwd:this.input.cwd}) })
       : await rpc.call("thread/start", threadStartParams({
           cwd: this.input.cwd,
           ...(this.input.model ? { model: this.input.model.modelId } : {}),
           approvalPolicy: "on-request",
           sandbox: "workspace-write",
-          ...(this.input.system ? { instructions: this.input.system } : {}),
+          ...(this.input.system||this.input.persona ? { instructions: [this.input.system,this.input.persona].filter(Boolean).join("\n") } : {}),
         }));
     this.threadId = readThreadId(start) ?? this.input.resumeCursor ?? null;
     if (!this.threadId) throw new AgentTransportError(this.agentId, "Codex did not return a thread id");
@@ -281,6 +281,7 @@ class CodexSession implements AgentSession {
     } catch {
       if (input.recoveryText === undefined) throw new AgentTransportError(this.agentId, "resume was refused");
       const start = await this.rpc.call("thread/start", threadStartParams({
+        ...(this.input.persona?{instructions:this.input.persona}:{}),
         cwd: this.input.cwd,
         approvalPolicy: "on-request",
         sandbox: "workspace-write",

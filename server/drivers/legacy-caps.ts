@@ -6,7 +6,7 @@ import { z } from "zod";
 import { writeFileAtomic } from "../atomic.ts";
 import type { InstanceConfig } from "../contracts.ts";
 
-export const capability = z.enum(["computerUse", "images", "tools"]);
+import {capability} from "../../packages/contracts/legacy-access.ts";
 const caps = z.object({
   computerUse: z.boolean(),
   images: z.boolean(),

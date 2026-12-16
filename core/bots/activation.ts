@@ -10,7 +10,8 @@ import {
 } from "../http/validate.ts";
 import { inTransaction } from "../missions/db.ts";
 import type { MissionRuntime } from "../missions/runtime.ts";
-import { scanCopy, sha, invalid } from "./legacy-source.ts";
+import { scanOffline } from "./scan-client.ts";
+import { sha, invalid } from "./legacy-source.ts";
 import { hashMemoryText } from "./memory.ts";
 import type { BotHomes, Profile } from "./home.ts";
 import { ApiError } from "../http/errors.ts";
@@ -94,6 +95,13 @@ export function registerActivation(
       "name",
     ]);
     if (input.copy !== true) invalid("请选择离线副本");
+    const source = requireString(input, "source");
+    let scan;
+    try {
+      scan = await scanOffline(source, bots.dataRoot);
+    } catch {
+      invalid("无法预检离线副本");
+    }
     const row = db
       .prepare(
         "SELECT v.*,a.old_id FROM archive_versions v JOIN legacy_archive a ON a.id=v.bot WHERE v.bot=?",
@@ -104,13 +112,6 @@ export function registerActivation(
       input.version === undefined
         ? "first"
         : requireOneOf(input, "version", ["first", "latest"]);
-    const source = requireString(input, "source");
-    let scan;
-    try {
-      scan = scanCopy(source, bots.dataRoot);
-    } catch {
-      invalid("无法预检离线副本");
-    }
     const found = scan.entries.find(
       (e) => e.kind === "bot" && e.key === row.old_id,
     );

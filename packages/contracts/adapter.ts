@@ -5,6 +5,7 @@ import type { AdapterEvent } from "./events.ts";
 import type { ModelRef } from "./agents.ts";
 
 export interface AdapterStartRequest {
+  readonly persona?:string;
   readonly openProposals?: (id:string,run:string)=>Promise<{url:string;token:string;revoke():void;close():void}|undefined>;
   readonly privateCheck?: boolean;
   readonly mcpFiles?: readonly string[];

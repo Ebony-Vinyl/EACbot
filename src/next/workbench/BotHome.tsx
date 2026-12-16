@@ -167,6 +167,11 @@ function Profile({ missions, open, bot }: Props & { bot: Bot }) {
   const [refresh, reload] = useState(0);
   const [command, setCommand] = useState<{ key: string; id: string }>();
   const threads = missions.filter((m) => m.botId === bot.id);
+  function threadButton(m:Mission){
+    return <button type="button" key={m.id} onClick={()=>open(m.id)}>
+      {m===main?"主会话 · "+m.agent:m.title} · {missionLabel(m.status)}
+    </button>;
+  }
   const main = threads.find((m) => m.botThread === "main");
   useEffect(() => {
     let live = true;
@@ -213,11 +218,11 @@ function Profile({ missions, open, bot }: Props & { bot: Bot }) {
       {error && <p role="alert">{error}</p>}
       <Automations bot={bot.id} open={open} />
       <Workers bot={bot.id} missions={missions} open={open} />
-      {threads.map((m) => (
-        <button type="button" key={m.id} onClick={() => open(m.id)}>
-          {m === main ? "主会话 · "+m.agent : m.title} · {missionLabel(m.status)}
-        </button>
-      ))}
+      {threads.filter(m=>!m.foldGroup).map(threadButton)}
+      {Array.from(new Set(threads.flatMap(m=>m.foldGroup?[m.foldGroup]:[]))).map(group=>{
+        const rows=threads.filter(m=>m.foldGroup===group);
+        return <details key={group}><summary>{group} · {rows.length}</summary>{rows.map(threadButton)}</details>;
+      })}
       <form
         onSubmit={async (e) => {
           e.preventDefault();
