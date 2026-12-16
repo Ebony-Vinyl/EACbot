@@ -1,6 +1,6 @@
 import { userError } from "../user-errors.ts";
 import { basename, join } from "node:path";
-
+import { sidebarPage } from "../../shared/sidebar-summary.ts";
 import type { WireBot, WireGroup } from "../../shared/wire.ts";
 import {
   ATTACHMENTS_DIR, attachmentStorageUsage, clearAttachments, deleteAttachment, extensionForMime, FILE_MAX_BYTES, IMAGE_MAX_BYTES,
@@ -97,13 +97,13 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
           const wired = wireBot(bot);
           // Narrowed first: on a Team Cloud the selected conversation may be someone else's, and its words never go out.
           const shown = memberBot({ ...wired, tasks: wired.tasks ?? [] }, visible);
-          return { ...shown, ...(typeof shown.threadId === "string" ? messagePage(shown.threadId, limit) : { messages: [], hasMore: false, activeLeafId: null }) };
+          return { ...shown, ...(typeof shown.threadId === "string" ? sidebarPage(messagePage, shown.threadId, limit, url.searchParams.get("sidebar") === "1") : { messages: [], hasMore: false, activeLeafId: null }) };
         }),
         botQueuedMessages: visible.everything ? queued : Object.fromEntries(Object.entries(queued).filter(([threadId]) => visible.thread(threadId))),
         sections: visible.sections(store.sections),
         groups: store.groups.filter((g) => visible.group(g.id)).map((g) => {
           const group = publicGroupState(g);
-          const room = { ...(deps.groupFor?.(auth, group) ?? group), ...messagePage(g.threadId, limit) };
+          const room = { ...(deps.groupFor?.(auth, group) ?? group), ...sidebarPage(messagePage, g.threadId, limit, url.searchParams.get("sidebar") === "1", true) };
           return visible.everything || !visible.member ? room : memberGroup(room);
         }),
         computerControl: Object.fromEntries(
