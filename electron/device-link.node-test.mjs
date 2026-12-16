@@ -301,11 +301,27 @@ test("a link that cannot open says so at once, with the close code My Cloud gave
   await new Promise((resolve) => http.listen(0, "127.0.0.1", resolve));
   t.after(() => { wss.close(); http.close(); });
   assert.deepEqual(await runDeviceLink({ url: `ws://127.0.0.1:${http.address().port}/link`, egress: { interfaces: () => ({}) } }), { code: 4001, reason: "asleep" });
+});
+
+test("an HTTP 403 rejects the upgrade without opening the link and preserves the runtime's close code", async (t) => {
   const refusing = createHttpServer((_req, res) => { res.writeHead(403).end(); });
-  refusing.on("upgrade", (_req, socket) => socket.end("HTTP/1.1 403 Forbidden\r\ncontent-length: 0\r\n\r\n"));
+  let upgrades = 0, opened = false;
+  refusing.on("upgrade", (_req, socket) => {
+    upgrades++;
+    socket.end("HTTP/1.1 403 Forbidden\r\ncontent-length: 0\r\n\r\n");
+  });
   await new Promise((resolve) => refusing.listen(0, "127.0.0.1", resolve));
   t.after(() => refusing.close());
-  assert.equal((await runDeviceLink({ url: `ws://127.0.0.1:${refusing.address().port}/link`, egress: { interfaces: () => ({}) } })).code, 1006);
+  const ended = await runDeviceLink({
+    url: `ws://127.0.0.1:${refusing.address().port}/link`, egress: { interfaces: () => ({}) },
+    onOpen: () => { opened = true; },
+  });
+  assert.equal(upgrades, 1);
+  assert.equal(opened, false);
+  // Undici 7.16 changed the close code for a rejected WebSocket handshake from 1002 to 1006.
+  const [major, minor] = process.versions.undici.split(".").map(Number);
+  assert.equal(ended.code, major === 7 && minor < 16 ? 1002 : 1006);
+  assert.notEqual(ended.reason, "timeout");
 });
 
 test("a Chrome stream reaches the computer as { chrome: true } and never carries a host or port", async (t) => {
