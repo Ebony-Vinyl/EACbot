@@ -4,7 +4,7 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { Mission } from "../../../packages/agent-protocol/mission.ts";
+import type { Mission } from "../../../packages/contracts/mission.ts";
 
 interface Fake<T> {
   readonly status: string;

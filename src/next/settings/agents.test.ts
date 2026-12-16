@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { AgentDescriptor, ModelCatalogEntry } from "../../../packages/agent-protocol/agents.ts";
+import type { AgentDescriptor, ModelCatalogEntry } from "../../../packages/contracts/agents.ts";
 import {
   AUTH_MODE_DETAILS, AUTH_MODE_LABELS, CANNOT_LIST_MODELS, authModesFor, capabilityRows, defaultAuthMode,
   installState, missingSelectionNotice, modelCatalogState, modelLabel, selectedStillListed,

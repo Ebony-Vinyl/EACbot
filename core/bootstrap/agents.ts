@@ -1,4 +1,4 @@
-import type { AgentDescriptor, AgentKind, ModelCatalogEntry, ModelRef } from "../../packages/agent-protocol/agents.ts";
+import type { AgentDescriptor, AgentKind, ModelCatalogEntry, ModelRef } from "../../packages/contracts/agents.ts";
 import type { AgentCatalogPort } from "../http/ports.ts";
 import type { ModelCatalogReading } from "../agents/catalog.ts";
 

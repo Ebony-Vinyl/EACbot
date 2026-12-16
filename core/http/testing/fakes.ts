@@ -1,8 +1,8 @@
-import type { AgentDescriptor, AgentKind, ModelCatalogEntry } from "../../../packages/agent-protocol/agents.ts";
-import type { CommandResult, MissionCommand } from "../../../packages/agent-protocol/commands.ts";
-import type { MissionLogEntry } from "../../../packages/agent-protocol/events.ts";
-import type { Mission, MissionTreeNode } from "../../../packages/agent-protocol/mission.ts";
-import type { TerminalRef } from "../../../packages/agent-protocol/terminal.ts";
+import type { AgentDescriptor, AgentKind, ModelCatalogEntry } from "../../../packages/contracts/agents.ts";
+import type { CommandResult, MissionCommand } from "../../../packages/contracts/commands.ts";
+import type { MissionLogEntry } from "../../../packages/contracts/events.ts";
+import type { Mission, MissionTreeNode } from "../../../packages/contracts/mission.ts";
+import type { TerminalRef } from "../../../packages/contracts/terminal.ts";
 import { capabilitiesFor } from "../../missions/capabilities.ts";
 import type {
   AgentCatalogPort,

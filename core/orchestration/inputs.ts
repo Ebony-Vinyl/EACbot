@@ -1,5 +1,5 @@
-import type { AgentKind, ModelRef } from "../../packages/agent-protocol/agents.ts";
-import type { EnvironmentRef } from "../../packages/agent-protocol/environment.ts";
+import type { AgentKind, ModelRef } from "../../packages/contracts/agents.ts";
+import type { EnvironmentRef } from "../../packages/contracts/environment.ts";
 import type { MissionRuntime } from "../missions/runtime.ts";
 import type { ToolArguments } from "./args.ts";
 import { optionalObject } from "./args.ts";

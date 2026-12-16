@@ -5,9 +5,9 @@ import type {
   SessionCreateInput,
   SteerOutcome,
 } from "../agents/contracts.ts";
-import type { AgentAdapter as ProtocolAdapter, AdapterHandle, AdapterStartRequest, AdapterSink, NativeApprovalDecision, NativeResponseDelivery } from "../../packages/agent-protocol/adapter.ts";
-import type { AgentDescriptor, AgentKind, ModelRef } from "../../packages/agent-protocol/agents.ts";
-import type { AdapterEvent } from "../../packages/agent-protocol/events.ts";
+import type { AgentAdapter as ProtocolAdapter, AdapterHandle, AdapterStartRequest, AdapterSink, NativeApprovalDecision, NativeResponseDelivery } from "../../packages/contracts/adapter.ts";
+import type { AgentDescriptor, AgentKind, ModelRef } from "../../packages/contracts/agents.ts";
+import type { AdapterEvent } from "../../packages/contracts/events.ts";
 import { capabilitiesFor } from "./capabilities.ts";
 
 /** Compile-time proof that this bridge still speaks core/agents' contract. A

@@ -1,23 +1,23 @@
-/** The workbench's `/api/v1` client, typed against `packages/agent-protocol`.
+/** The workbench's `/api/v1` client, typed against `packages/contracts`.
  *
  * Every mutation names a caller-chosen `commandId` and the `expectedRevision`
  * it saw, so a retried request is idempotent and a stale one is refused with
  * `revision_conflict` rather than overwriting newer work
- * (packages/agent-protocol/commands.ts, core/http/routes.ts).
+ * (packages/contracts/commands.ts, core/http/routes.ts).
  *
  * Where the protocol has no type for something the UI needs, the function
  * returns a typed `contract_missing` error instead of guessing a field. */
 
-import type { AgentDescriptor } from "../../../packages/agent-protocol/agents.ts";
+import type { AgentDescriptor } from "../../../packages/contracts/agents.ts";
 import type {
   CommandResult,
   CreateMissionCommand,
   MissionCommand,
   ResolveApprovalCommand,
-} from "../../../packages/agent-protocol/commands.ts";
-import type { EventPage, MissionLogEntry } from "../../../packages/agent-protocol/events.ts";
-import type { Mission, MissionTreeNode } from "../../../packages/agent-protocol/mission.ts";
-import type { TerminalRef } from "../../../packages/agent-protocol/terminal.ts";
+} from "../../../packages/contracts/commands.ts";
+import type { EventPage, MissionLogEntry } from "../../../packages/contracts/events.ts";
+import type { Mission, MissionTreeNode } from "../../../packages/contracts/mission.ts";
+import type { TerminalRef } from "../../../packages/contracts/terminal.ts";
 import { apiClient, type ApiClient } from "./http.ts";
 import { connectTerminal, type TerminalConnection, type TerminalConnectionOptions, type TerminalTicket } from "./live.ts";
 

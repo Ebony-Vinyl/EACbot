@@ -1,10 +1,10 @@
 /** Mission status as the new pages show it: a dot tone and a word.
  *
- * The vocabulary is the protocol's (`packages/agent-protocol/mission-status.ts`);
+ * The vocabulary is the protocol's (`packages/contracts/mission-status.ts`);
  * nothing here invents a state the authority cannot enter. */
 
-import type { MissionStatus } from "../../../packages/agent-protocol/mission-status.ts";
-import { isTerminalMissionStatus } from "../../../packages/agent-protocol/mission-status.ts";
+import type { MissionStatus } from "../../../packages/contracts/mission-status.ts";
+import { isTerminalMissionStatus } from "../../../packages/contracts/mission-status.ts";
 
 /** The skin token a status mark paints with. Kept to the app's own tones so a
  * dot reads the same in every surface. */

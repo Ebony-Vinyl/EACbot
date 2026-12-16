@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
-import type { Mission, MissionTreeNode, PendingMissionApproval } from "../../../packages/agent-protocol/mission";
-import type { MissionLogEntry } from "../../../packages/agent-protocol/events";
+import type { Mission, MissionTreeNode, PendingMissionApproval } from "../../../packages/contracts/mission";
+import type { MissionLogEntry } from "../../../packages/contracts/events";
 import { apiClient, authSnapshot, connectDesktopCore, subscribeAuth, type ApiClient } from "./http";
 import { connectLiveEvents } from "./live";
 import type { Notification } from "./notifications";

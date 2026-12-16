@@ -8,7 +8,7 @@ import { t } from "@/lib/i18n";
  */
 
 import { needsInput, sortMissions, missionLabel, missionTone } from "./status.ts";
-import type { MissionSummary } from "../../../packages/agent-protocol/mission.ts";
+import type { MissionSummary } from "../../../packages/contracts/mission.ts";
 
 export interface MissionTabStripProps {
   readonly open: readonly MissionSummary[];

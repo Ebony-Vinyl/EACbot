@@ -12,7 +12,7 @@
 import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 
-import type { TerminalRef } from "../../packages/agent-protocol/terminal.ts";
+import type { TerminalRef } from "../../packages/contracts/terminal.ts";
 import type { IdentityResolver } from "../environments/connect.ts";
 import { TOOL_NAMES, type EnvironmentRecord, type ToolName } from "../environments/types.ts";
 import { AttachStream, type AttachOptions } from "./attach.ts";

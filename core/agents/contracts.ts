@@ -4,7 +4,7 @@
  * `sessionId` is always the caller's own id. Native engines keep their own ids as resume
  * cursors, but no adapter treats a CLI-private session store as the conversation's identity. */
 
-/** The agents this layer drives, named exactly as `packages/agent-protocol`'s `AgentKind` names
+/** The agents this layer drives, named exactly as `packages/contracts`'s `AgentKind` names
  * them, so no mapping table sits between the two. A person-configured ACP agent is `custom`. */
 export type AgentId =
   | "hermes"

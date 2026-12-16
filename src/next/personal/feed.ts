@@ -7,8 +7,8 @@ import { t } from "@/lib/i18n";
  * become conversation; anything else is left out rather than shown as a
  * generic row, because a row a person cannot act on is noise.
  */
-import type { ApprovalStatus } from "../../../packages/agent-protocol/artifact.ts";
-import type { MissionLogEntry } from "../../../packages/agent-protocol/events.ts";
+import type { ApprovalStatus } from "../../../packages/contracts/artifact.ts";
+import type { MissionLogEntry } from "../../../packages/contracts/events.ts";
 
 export type FeedTone = "info" | "success" | "error";
 

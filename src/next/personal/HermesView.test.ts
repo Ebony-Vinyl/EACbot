@@ -4,9 +4,9 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { Mission, MissionTreeNode } from "../../../packages/agent-protocol/mission.ts";
-import type { MissionLogEntry } from "../../../packages/agent-protocol/events.ts";
-import type { CommandResult } from "../../../packages/agent-protocol/commands.ts";
+import type { Mission, MissionTreeNode } from "../../../packages/contracts/mission.ts";
+import type { MissionLogEntry } from "../../../packages/contracts/events.ts";
+import type { CommandResult } from "../../../packages/contracts/commands.ts";
 import type { MissionActions } from "./port.ts";
 
 const wire = vi.hoisted(() => ({

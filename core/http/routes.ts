@@ -1,8 +1,8 @@
-import type { AgentKind } from "../../packages/agent-protocol/agents.ts";
-import { AGENT_KINDS } from "../../packages/agent-protocol/agents.ts";
-import type { CommandResult, MissionCommand } from "../../packages/agent-protocol/commands.ts";
-import type { CredentialRef } from "../../packages/agent-protocol/environment.ts";
-import { RECONCILE_ACTIONS } from "../../packages/agent-protocol/run.ts";
+import type { AgentKind } from "../../packages/contracts/agents.ts";
+import { AGENT_KINDS } from "../../packages/contracts/agents.ts";
+import type { CommandResult, MissionCommand } from "../../packages/contracts/commands.ts";
+import type { CredentialRef } from "../../packages/contracts/environment.ts";
+import { RECONCILE_ACTIONS } from "../../packages/contracts/run.ts";
 import { EnvironmentError } from "../environments/errors.ts";
 import type { IdentityService } from "../identity/service.ts";
 import { PERMISSION_SCOPES, type PermissionScope } from "../identity/scopes.ts";

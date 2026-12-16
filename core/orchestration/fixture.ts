@@ -1,5 +1,5 @@
 import { createFixture, environment, type Fixture as MissionFixture } from "../missions/fixture.ts";
-import type { AgentKind } from "../../packages/agent-protocol/agents.ts";
+import type { AgentKind } from "../../packages/contracts/agents.ts";
 import { mintScopedToken, TokenSigner, type ScopedTokenClaims } from "./scope.ts";
 import { ToolService, type ToolServiceOptions } from "./tool-service.ts";
 import type { ModelStatus, InstallStatus } from "./types.ts";

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
-import type { AdapterEvent } from "../../packages/agent-protocol/events.ts";
-import type { MissionLogEntry } from "../../packages/agent-protocol/events.ts";
+import type { AdapterEvent } from "../../packages/contracts/events.ts";
+import type { MissionLogEntry } from "../../packages/contracts/events.ts";
 import type { Database } from "./db.ts";
 import { integer, nullableInteger, nullableText, text, type Row } from "./rows.ts";
 

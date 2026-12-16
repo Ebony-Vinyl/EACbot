@@ -6,9 +6,9 @@
  * `foundation/api.ts`, which owns command ids and revisions; this module only
  * decides what to show and what to offer.
  */
-import type { Mission, MissionTreeNode } from "../../../packages/agent-protocol/mission.ts";
-import type { MissionStatus } from "../../../packages/agent-protocol/mission-status.ts";
-import { isTerminalMissionStatus } from "../../../packages/agent-protocol/mission-status.ts";
+import type { Mission, MissionTreeNode } from "../../../packages/contracts/mission.ts";
+import type { MissionStatus } from "../../../packages/contracts/mission-status.ts";
+import { isTerminalMissionStatus } from "../../../packages/contracts/mission-status.ts";
 
 /** The statuses a person filters by. Each group names what it contains, so a
  * filter never silently swallows a status it did not list. */

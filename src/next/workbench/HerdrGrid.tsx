@@ -1,6 +1,6 @@
 import { ArrowUp, ChevronDown } from "lucide-react";
 import { useState } from "react";
-import type { HerdrSession } from "../../../packages/agent-protocol/herdr";
+import type { HerdrSession } from "../../../packages/contracts/herdr";
 import { herdrApi } from "./herdr-api";
 import { HerdrTerminal } from "./HerdrTerminal";
 

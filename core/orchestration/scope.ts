@@ -1,8 +1,8 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
-import type { AgentKind } from "../../packages/agent-protocol/agents.ts";
-import type { Mission } from "../../packages/agent-protocol/mission.ts";
-import { findSecretFields } from "../../packages/agent-protocol/guards.ts";
+import type { AgentKind } from "../../packages/contracts/agents.ts";
+import type { Mission } from "../../packages/contracts/mission.ts";
+import { findSecretFields } from "../../packages/contracts/guards.ts";
 import { stableStringify } from "../missions/command-registry.ts";
 import { ToolError } from "./errors.ts";
 

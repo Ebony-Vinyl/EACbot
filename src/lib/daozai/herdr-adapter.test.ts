@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { HerdrSession } from "../../../packages/agent-protocol/herdr";
+import type { HerdrSession } from "../../../packages/contracts/herdr";
 import type { DaozaiActionRequest } from "../../../shared/daozai";
 import { handleHerdrAction, projectHerdrWork } from "./herdr-adapter";
 import { herdrApi } from "@/next/workbench/herdr-api";

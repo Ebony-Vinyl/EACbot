@@ -6,9 +6,9 @@
  * revision without a transport, and `foundation.ts` is the only place that
  * knows how a request is actually made.
  */
-import type { ModelCatalogEntry } from "../../../packages/agent-protocol/agents.ts";
-import type { CommandResult } from "../../../packages/agent-protocol/commands.ts";
-import type { MissionLogEntry } from "../../../packages/agent-protocol/events.ts";
+import type { ModelCatalogEntry } from "../../../packages/contracts/agents.ts";
+import type { CommandResult } from "../../../packages/contracts/commands.ts";
+import type { MissionLogEntry } from "../../../packages/contracts/events.ts";
 
 /** Four states, because a screen must tell "still asking" from "the server
  * refused us" from "it failed" without reading a message. */

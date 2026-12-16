@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { usePopoverDismiss } from "@/hooks/use-popover-dismiss";
 import { ChevronDown, ChevronLeft, Ellipsis, PanelLeft, PanelsTopLeft, Search, SquarePen, Terminal } from "lucide-react";
 import { useStore } from "@/state/store";
-import type { HerdrSession } from "../../../packages/agent-protocol/herdr";
+import type { HerdrSession } from "../../../packages/contracts/herdr";
 import { useEnvironments } from "../personal/foundation";
 import { HerdrConversation } from "./HerdrConversation";
 import { HerdrTerminal } from "./HerdrTerminal";

@@ -9,7 +9,7 @@
  */
 import { useState, type ReactNode } from "react";
 
-import type { AgentDescriptor, AuthMode } from "../../../packages/agent-protocol/agents.ts";
+import type { AgentDescriptor, AuthMode } from "../../../packages/contracts/agents.ts";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
 import { cn } from "@/lib/cn";

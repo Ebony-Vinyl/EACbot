@@ -3,9 +3,9 @@ import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { AgentDescriptor } from "../../../packages/agent-protocol/agents.ts";
-import type { Mission } from "../../../packages/agent-protocol/mission.ts";
-import type { TerminalRef } from "../../../packages/agent-protocol/terminal.ts";
+import type { AgentDescriptor } from "../../../packages/contracts/agents.ts";
+import type { Mission } from "../../../packages/contracts/mission.ts";
+import type { TerminalRef } from "../../../packages/contracts/terminal.ts";
 
 const fixture = vi.hoisted(() => ({
   missions: [] as Mission[],

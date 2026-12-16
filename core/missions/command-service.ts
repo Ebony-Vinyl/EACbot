@@ -1,8 +1,8 @@
-import type { AgentCapabilities, AgentKind } from "../../packages/agent-protocol/agents.ts";
-import type { CommandResult, MissionCommand } from "../../packages/agent-protocol/commands.ts";
-import { CommandError } from "../../packages/agent-protocol/commands.ts";
-import { isTerminalMissionStatus } from "../../packages/agent-protocol/mission-status.ts";
-import { isTerminalRunStatus } from "../../packages/agent-protocol/run.ts";
+import type { AgentCapabilities, AgentKind } from "../../packages/contracts/agents.ts";
+import type { CommandResult, MissionCommand } from "../../packages/contracts/commands.ts";
+import { CommandError } from "../../packages/contracts/commands.ts";
+import { isTerminalMissionStatus } from "../../packages/contracts/mission-status.ts";
+import { isTerminalRunStatus } from "../../packages/contracts/run.ts";
 import { requestHash } from "./command-registry.ts";
 import type { MissionContext } from "./ingest.ts";
 import { commandResult, wakeParentIfReady } from "./ingest.ts";

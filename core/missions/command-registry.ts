@@ -1,5 +1,5 @@
-import { CommandError } from "../../packages/agent-protocol/commands.ts";
-import type { CommandRecord, CommandResult, CommandType } from "../../packages/agent-protocol/commands.ts";
+import { CommandError } from "../../packages/contracts/commands.ts";
+import type { CommandRecord, CommandResult, CommandType } from "../../packages/contracts/commands.ts";
 import type { Database } from "./db.ts";
 import { text, type Row } from "./rows.ts";
 

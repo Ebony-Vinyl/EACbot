@@ -3,8 +3,8 @@ import { IncomingMessage, type ServerResponse } from "node:http";
 import { Socket } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { CommandResult } from "../../packages/agent-protocol/commands.ts";
-import type { PendingMissionApproval } from "../../packages/agent-protocol/mission.ts";
+import type { CommandResult } from "../../packages/contracts/commands.ts";
+import type { PendingMissionApproval } from "../../packages/contracts/mission.ts";
 import { missionPort } from "../bootstrap/missions.ts";
 import { composeServer } from "../bootstrap/server.ts";
 import { IdentityService } from "../identity/service.ts";

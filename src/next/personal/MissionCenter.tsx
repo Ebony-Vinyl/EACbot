@@ -9,8 +9,8 @@
  */
 import { useMemo, useState, type ReactNode } from "react";
 
-import type { Mission, MissionTreeNode } from "../../../packages/agent-protocol/mission.ts";
-import { isTerminalMissionStatus } from "../../../packages/agent-protocol/mission-status.ts";
+import type { Mission, MissionTreeNode } from "../../../packages/contracts/mission.ts";
+import { isTerminalMissionStatus } from "../../../packages/contracts/mission-status.ts";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import { missionStatusTone, statusLabel } from "../shared/status.ts";

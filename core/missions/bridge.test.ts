@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import type { AgentKind } from "../../packages/agent-protocol/agents.ts";
+import type { AgentKind } from "../../packages/contracts/agents.ts";
 import { agentKindOf, CoreAgentBridge, coreAgentId, fromCoreModel, toCoreModel } from "./bridge.ts";
 import { FakeCoreAdapter, type FakeCoreScript } from "./fake-core-adapter.ts";
 import { FakeAdapterRegistry } from "./fake-registry.ts";

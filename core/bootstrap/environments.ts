@@ -17,8 +17,8 @@ import { randomUUID } from "node:crypto";
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-import type { EnvironmentRef } from "../../packages/agent-protocol/environment.ts";
-import { assertEnvironmentRef } from "../../packages/agent-protocol/guards.ts";
+import type { EnvironmentRef } from "../../packages/contracts/environment.ts";
+import { assertEnvironmentRef } from "../../packages/contracts/guards.ts";
 import { verifyEnvironment, type IdentityResolver } from "../environments/connect.ts";
 import { UnknownEnvironmentError } from "../environments/errors.ts";
 import { firstContact } from "../environments/first-contact.ts";

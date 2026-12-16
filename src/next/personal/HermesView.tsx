@@ -10,7 +10,7 @@ import { t } from "@/lib/i18n";
  */
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 
-import type { Mission } from "../../../packages/agent-protocol/mission.ts";
+import type { Mission } from "../../../packages/contracts/mission.ts";
 import { cn } from "@/lib/cn";
 import { missionStatusTone, statusLabel } from "../shared/status.ts";
 import { StatusDot } from "../shared/StatusDot.tsx";

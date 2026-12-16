@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { pathFor } from "./api.ts";
-import type { MissionCommand } from "../../../packages/agent-protocol/commands.ts";
+import type { MissionCommand } from "../../../packages/contracts/commands.ts";
 
 describe("mission command paths", () => {
   it("names the mission in the path, not the body", () => {

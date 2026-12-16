@@ -1,10 +1,10 @@
-import type { AgentCapabilities } from "../../packages/agent-protocol/agents.ts";
-import type { Approval } from "../../packages/agent-protocol/artifact.ts";
-import type { CommandResult } from "../../packages/agent-protocol/commands.ts";
-import type { Mission } from "../../packages/agent-protocol/mission.ts";
-import { isTerminalMissionStatus } from "../../packages/agent-protocol/mission-status.ts";
-import { canSteer } from "../../packages/agent-protocol/agents.ts";
-import type { Run } from "../../packages/agent-protocol/run.ts";
+import type { AgentCapabilities } from "../../packages/contracts/agents.ts";
+import type { Approval } from "../../packages/contracts/artifact.ts";
+import type { CommandResult } from "../../packages/contracts/commands.ts";
+import type { Mission } from "../../packages/contracts/mission.ts";
+import { isTerminalMissionStatus } from "../../packages/contracts/mission-status.ts";
+import { canSteer } from "../../packages/contracts/agents.ts";
+import type { Run } from "../../packages/contracts/run.ts";
 import type { ApprovalView, CommandAckView, MissionView, RunView } from "./types.ts";
 
 /** A mission's state plus what that state actually permits. The two are

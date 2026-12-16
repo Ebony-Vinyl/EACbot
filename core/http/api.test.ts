@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { createHttpFixture, type HttpFixture } from "./testing/fixture.ts";
-import { CommandError } from "../../packages/agent-protocol/commands.ts";
+import { CommandError } from "../../packages/contracts/commands.ts";
 import { HostKeyConfirmationRequiredError } from "../environments/errors.ts";
 
 const open: HttpFixture[] = [];

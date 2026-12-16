@@ -3,8 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { CommandResult } from "../../packages/agent-protocol/commands.ts";
-import type { PendingMissionApproval } from "../../packages/agent-protocol/mission.ts";
+import type { CommandResult } from "../../packages/contracts/commands.ts";
+import type { PendingMissionApproval } from "../../packages/contracts/mission.ts";
 import type { AgentSession, ApprovalDecision } from "../agents/contracts.ts";
 import type { Caller } from "../http/context.ts";
 import { FakeAgentCatalog, FakeEnvironments, FakeTerminalStreams, FakeTerminals } from "../http/testing/fakes.ts";

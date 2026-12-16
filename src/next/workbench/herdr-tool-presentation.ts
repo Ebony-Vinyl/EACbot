@@ -1,4 +1,4 @@
-import type { HerdrMessage } from "../../../packages/agent-protocol/herdr";
+import type { HerdrMessage } from "../../../packages/contracts/herdr";
 import type { CodexToolKind } from "./CodexToolIcon";
 
 export const TOOL_GROUP_LABELS: Record<CodexToolKind, string> = {

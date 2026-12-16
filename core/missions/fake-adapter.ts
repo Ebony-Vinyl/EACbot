@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 
-import type { AgentAdapter, AdapterHandle, AdapterStartRequest, AdapterSink } from "../../packages/agent-protocol/adapter.ts";
-import type { AgentDescriptor, AgentKind, ModelCatalogEntry } from "../../packages/agent-protocol/agents.ts";
-import type { AdapterEvent } from "../../packages/agent-protocol/events.ts";
+import type { AgentAdapter, AdapterHandle, AdapterStartRequest, AdapterSink } from "../../packages/contracts/adapter.ts";
+import type { AgentDescriptor, AgentKind, ModelCatalogEntry } from "../../packages/contracts/agents.ts";
+import type { AdapterEvent } from "../../packages/contracts/events.ts";
 import { capabilitiesFor } from "./capabilities.ts";
 
 export interface FakeRunScript {

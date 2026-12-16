@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { Mission, MissionTreeNode } from "../../../packages/agent-protocol/mission.ts";
+import type { Mission, MissionTreeNode } from "../../../packages/contracts/mission.ts";
 import {
   allowedOperations, composerBlocker, countForFilter, filterTree, flattenTree, matchesFilter, needsReconcile,
   summarizeChildren,

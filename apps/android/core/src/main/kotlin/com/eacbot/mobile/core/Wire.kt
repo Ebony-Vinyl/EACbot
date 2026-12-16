@@ -3,7 +3,7 @@ package com.eacbot.mobile.core
 import kotlinx.serialization.json.JsonObject
 
 /**
- * The wire types a phone reads, mirroring `packages/agent-protocol`.
+ * The wire types a phone reads, mirroring `packages/contracts`.
  *
  * Every shape here is parsed by hand from a [kotlinx.serialization.json.JsonObject]
  * rather than by generated serializers: the protocol treats an unknown field as

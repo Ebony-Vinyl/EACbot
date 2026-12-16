@@ -24,7 +24,7 @@ data class CommandResult(
  * A command id is chosen by the caller so a retry of the same intent is
  * idempotent, and every mutation except `mission.create` names the revision the
  * caller saw so a stale one is refused with `revision_conflict` instead of
- * overwriting newer work (`packages/agent-protocol/commands.ts`,
+ * overwriting newer work (`packages/contracts/commands.ts`,
  * `core/http/routes.ts`).
  */
 data class MissionCommandRequest(

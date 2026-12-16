@@ -3,7 +3,7 @@ import { missionStore } from "@/next/foundation/mission-store";
 import { missionActions } from "@/next/personal/actions";
 import type { DaozaiActionRequest, DaozaiNeedsYouItem, DaozaiWorkItem } from "../../../shared/daozai";
 import { daozaiNeedsYouItemSchema, daozaiWorkItemSchema } from "../../../shared/daozai";
-import type { CommandResult } from "../../../packages/agent-protocol/commands";
+import type { CommandResult } from "../../../packages/contracts/commands";
 import { actionFailure, actionUnknown, type DaozaiActionOutcome } from "./action-results";
 import { safeDaozaiText } from "./work";
 

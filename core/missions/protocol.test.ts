@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { AGENT_KINDS, CAPABILITY_NAMES, canSteer, type AgentCapabilities } from "../../packages/agent-protocol/agents.ts";
+import { AGENT_KINDS, CAPABILITY_NAMES, canSteer, type AgentCapabilities } from "../../packages/contracts/agents.ts";
 import { AGENT_REGISTRY } from "../agents/registry.ts";
 import { coreAgentId } from "./bridge.ts";
 import {
@@ -10,8 +10,8 @@ import {
   findSecretFields,
   isAdapterEvent,
   isTerminalStatusSignal,
-} from "../../packages/agent-protocol/guards.ts";
-import { PROTOCOL_VERSION } from "../../packages/agent-protocol/version.ts";
+} from "../../packages/contracts/guards.ts";
+import { PROTOCOL_VERSION } from "../../packages/contracts/version.ts";
 import { capabilitiesFor } from "./capabilities.ts";
 import { environment } from "./fixture.ts";
 

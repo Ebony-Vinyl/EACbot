@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { MissionLogEntry } from "../../../packages/agent-protocol/events.ts";
+import type { MissionLogEntry } from "../../../packages/contracts/events.ts";
 import { drawn, newCreditLedger, received, repainted } from "./credit.ts";
 import { EMPTY_LOG, eventDetail, eventLabel, findGap, mergeEntries, refetchFrom, replaceEntries } from "./event-log.ts";
 import { ancestry, buildTree, countMissions, flatten, neighbourMission, toSummary } from "./mission-tree.ts";

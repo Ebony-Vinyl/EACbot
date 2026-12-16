@@ -1,5 +1,5 @@
-import type { MissionLogEntry } from "../../packages/agent-protocol/events.ts";
-import type { Mission, MissionTreeNode } from "../../packages/agent-protocol/mission.ts";
+import type { MissionLogEntry } from "../../packages/contracts/events.ts";
+import type { Mission, MissionTreeNode } from "../../packages/contracts/mission.ts";
 import type { MissionRuntime } from "../missions/runtime.ts";
 import type { MissionPort, MissionReadPolicy } from "../http/ports.ts";
 import type { Caller } from "../http/context.ts";

@@ -7,9 +7,9 @@ import { t } from "@/lib/i18n";
  * beside an agent come from the mission snapshot alone.
  */
 
-import type { AgentDescriptor } from "../../../packages/agent-protocol/agents.ts";
-import type { Mission } from "../../../packages/agent-protocol/mission.ts";
-import type { TerminalRef } from "../../../packages/agent-protocol/terminal.ts";
+import type { AgentDescriptor } from "../../../packages/contracts/agents.ts";
+import type { Mission } from "../../../packages/contracts/mission.ts";
+import type { TerminalRef } from "../../../packages/contracts/terminal.ts";
 import { isActive, missionLabel, missionTone, sortMissions } from "./status.ts";
 
 export interface SidebarTerminal {

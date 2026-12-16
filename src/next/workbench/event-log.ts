@@ -7,7 +7,7 @@
  * spliced together to look continuous.
  */
 
-import type { MissionLogEntry } from "../../../packages/agent-protocol/events.ts";
+import type { MissionLogEntry } from "../../../packages/contracts/events.ts";
 
 export interface LogGap {
   /** The last sequence this client holds before the gap. */

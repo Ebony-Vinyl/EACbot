@@ -11,7 +11,7 @@ import kotlinx.serialization.json.longOrNull
 
 /**
  * One decoder for every wire type. The core server adds optional fields
- * additively (`packages/agent-protocol/version.ts`), so an unknown key is
+ * additively (`packages/contracts/version.ts`), so an unknown key is
  * ignored rather than failing a whole response, and an absent optional field is
  * absent instead of null.
  */

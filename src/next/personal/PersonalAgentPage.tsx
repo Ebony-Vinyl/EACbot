@@ -8,7 +8,7 @@
  */
 import { useCallback, useState, type ReactNode } from "react";
 
-import type { Mission } from "../../../packages/agent-protocol/mission.ts";
+import type { Mission } from "../../../packages/contracts/mission.ts";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";

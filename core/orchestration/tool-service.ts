@@ -1,14 +1,14 @@
 import { randomUUID } from "node:crypto";
 
-import type { AgentCapabilities, AgentKind } from "../../packages/agent-protocol/agents.ts";
-import { AGENT_KINDS } from "../../packages/agent-protocol/agents.ts";
-import { APPROVAL_STATUSES, type Approval } from "../../packages/agent-protocol/artifact.ts";
-import type { MissionCommand } from "../../packages/agent-protocol/commands.ts";
-import { assertEnvironmentRef } from "../../packages/agent-protocol/guards.ts";
-import type { Mission } from "../../packages/agent-protocol/mission.ts";
-import { MISSION_STATUSES } from "../../packages/agent-protocol/mission-status.ts";
-import { isTerminalRunStatus, type Run } from "../../packages/agent-protocol/run.ts";
-import { TERMINAL_KINDS, type TerminalKind } from "../../packages/agent-protocol/terminal.ts";
+import type { AgentCapabilities, AgentKind } from "../../packages/contracts/agents.ts";
+import { AGENT_KINDS } from "../../packages/contracts/agents.ts";
+import { APPROVAL_STATUSES, type Approval } from "../../packages/contracts/artifact.ts";
+import type { MissionCommand } from "../../packages/contracts/commands.ts";
+import { assertEnvironmentRef } from "../../packages/contracts/guards.ts";
+import type { Mission } from "../../packages/contracts/mission.ts";
+import { MISSION_STATUSES } from "../../packages/contracts/mission-status.ts";
+import { isTerminalRunStatus, type Run } from "../../packages/contracts/run.ts";
+import { TERMINAL_KINDS, type TerminalKind } from "../../packages/contracts/terminal.ts";
 import { agentDescriptor } from "../agents/registry.ts";
 import { capabilitiesFor } from "../missions/capabilities.ts";
 import type { MissionRuntime } from "../missions/runtime.ts";

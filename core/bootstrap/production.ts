@@ -23,10 +23,10 @@ import type {
   AdapterHandle,
   AdapterStartRequest,
   AdapterSink,
-} from "../../packages/agent-protocol/adapter.ts";
-import type { AgentDescriptor, AgentKind, ModelRef } from "../../packages/agent-protocol/agents.ts";
-import type { EnvironmentRef } from "../../packages/agent-protocol/environment.ts";
-import type { CredentialRef } from "../../packages/agent-protocol/environment.ts";
+} from "../../packages/contracts/adapter.ts";
+import type { AgentDescriptor, AgentKind, ModelRef } from "../../packages/contracts/agents.ts";
+import type { EnvironmentRef } from "../../packages/contracts/environment.ts";
+import type { CredentialRef } from "../../packages/contracts/environment.ts";
 import type { TerminalPort, TerminalStreamHandler } from "../http/ports.ts";
 import type { AuthConfig } from "../agents/env.ts";
 import type { AgentAdapter as CoreAgentAdapter } from "../agents/contracts.ts";
