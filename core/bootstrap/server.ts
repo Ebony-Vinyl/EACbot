@@ -4,6 +4,7 @@ import { registerAutomations } from "../bots/automations.ts";
 import { registerWorkers } from "../bots/workers.ts";
 import type { MissionRuntime } from "../missions/runtime.ts";
 import type { connectBotThreads } from "../bots/threads.ts";
+import {registerActivation} from "../bots/activation.ts";
 import { registerBots } from "../bots/routes.ts";
 import type { BotHomes } from "../bots/home.ts";
 import { registerDelivery } from "../source-control/routes.ts";
@@ -123,6 +124,7 @@ export function composeServer(composition: ServerComposition): ComposedServer {
   if (composition.snapshots) registerSnapshots(router, composition.snapshots);
   if (composition.bots) {
     registerBots(router, composition.bots);
+    if(composition.workerRuntime) registerActivation(router,composition.bots,composition.workerRuntime);
     const threads = composition.botThreads;
     if (threads) router.get("/api/v1/bots/:id/threads", "owner", (ctx) => ({ status: 200, body: { threads: threads(ctx.params.id!) } }));
   }

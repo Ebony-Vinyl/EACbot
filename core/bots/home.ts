@@ -49,6 +49,7 @@ export class BotHomes {
     this.db = new DatabaseSync(file);
     this.db.exec(`PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;
       CREATE TABLE IF NOT EXISTS bot_souls(id TEXT PRIMARY KEY, soul TEXT NOT NULL, soulHash TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS manual_reads(bot TEXT,tool TEXT,PRIMARY KEY(bot,tool));
       CREATE TABLE IF NOT EXISTS archive_active(bot TEXT PRIMARY KEY,mode TEXT NOT NULL,payload TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS archive_audit(bot TEXT NOT NULL,actor TEXT NOT NULL,at TEXT NOT NULL,decision TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS bot_profiles(id TEXT PRIMARY KEY, profile TEXT NOT NULL, revision INTEGER NOT NULL);`);

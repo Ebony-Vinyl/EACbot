@@ -65,9 +65,13 @@ export function privateRules(
     const row = bots.activation(rule.bot) ?? bots.db
       .prepare("SELECT payload FROM legacy_archive WHERE kind='bot' AND id=?")
       .get(rule.bot);
-    const grant = row
+    const archived = row
       ? JSON.parse(String(row.payload)).connectorReads
       : undefined;
+    const grant = archived ?? {
+      names:bots.db.prepare("SELECT tool FROM manual_reads WHERE bot=?").all(rule.bot).map(row=>row.tool),
+      digest:hash(JSON.stringify([rule.bot,"manual"])),
+    };
     for (const source of sources(JSON.parse(rule.sources))) {
       if (source === "runs") continue;
       const tool = reads[source][1];

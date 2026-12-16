@@ -196,7 +196,8 @@ export class CoreAgentBridge implements ProtocolAdapter {
     session = await this.options.adapter.create({
       ...(proposals ? {proposals} : {}),
       sessionId: request.runId,
-      botSession: !!request.openProposals,
+      botSession: !!request.openProposals || !!request.mcpFiles,
+      ...(!extra.readOnlyResume && !request.privateCheck && !request.qqGuest && !request.worker && request.mcpFiles?.length ? {mcpFiles:request.mcpFiles}:{}),
       privateCheck: request.privateCheck === true,
       qqGuest: request.qqGuest === true,
       worker: request.worker === true,

@@ -7,6 +7,7 @@ import type { ModelRef } from "./agents.ts";
 export interface AdapterStartRequest {
   readonly openProposals?: (id:string,run:string)=>Promise<{url:string;token:string;revoke():void;close():void}|undefined>;
   readonly privateCheck?: boolean;
+  readonly mcpFiles?: readonly string[];
   readonly qqGuest?: boolean;
   readonly guestKey?: string;
   readonly worker?: boolean;
