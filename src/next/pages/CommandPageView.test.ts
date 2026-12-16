@@ -43,7 +43,7 @@ const { CommandPageView } = await import("./CommandPageView.tsx");
 let root: Root | null = null;
 let container: HTMLDivElement | null = null;
 
-function mount(page: "herdr" | "hermes" | "missions" | "computers" | "agents" | "terminals"): HTMLDivElement {
+function mount(page: "workbench" | "hermes" | "computers"): HTMLDivElement {
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
@@ -71,12 +71,9 @@ afterEach(() => {
 
 describe("the command-centre pages", () => {
   it.each([
-    ["herdr", "page-herdr-stub"],
     ["hermes", "page-hermes-stub"],
-    ["missions", "page-missions-stub"],
     ["computers", "page-computers-stub"],
-    ["agents", "page-agents-stub"],
-    ["terminals", "page-terminals-stub"],
+    ["workbench", "page-terminals-stub"],
   ] as const)("mounts %s once the device is paired", (page, stub) => {
     auth.value = PAIRED;
     const dom = mount(page);
@@ -98,19 +95,19 @@ describe("the command-centre pages", () => {
 
   it("changes the destination heading while unpaired and allows returning to chat", () => {
     const back = vi.fn();
-    const dom = mount("agents");
+    const dom = mount("hermes");
     const agentHeading = dom.querySelector("h1")?.textContent;
-    act(() => root!.render(h(CommandPageView, { page: "terminals", onBackToChat: back })));
+    act(() => root!.render(h(CommandPageView, { page: "workbench", onBackToChat: back })));
     expect(dom.querySelector("h1")?.textContent).not.toBe(agentHeading);
-    expect(dom.querySelector('[data-testid="command-page-terminals"]')).not.toBeNull();
+    expect(dom.querySelector('[data-testid="command-page-workbench"]')).not.toBeNull();
     act(() => dom.querySelector<HTMLButtonElement>("header button")!.click());
     expect(back).toHaveBeenCalledOnce();
   });
 
   it("fills the shell's main pane with the app's own pane colour", () => {
     auth.value = PAIRED;
-    const dom = mount("missions");
-    const frame = dom.querySelector('[data-testid="command-page-missions"]');
+    const dom = mount("workbench");
+    const frame = dom.querySelector('[data-testid="command-page-workbench"]');
     expect(frame?.tagName).toBe("MAIN");
     // The background layer makes `bg-app` see-through while a picture is drawn,
     // so the page must use it rather than a colour of its own.

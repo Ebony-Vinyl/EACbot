@@ -31,7 +31,7 @@ export function openDaozaiTarget(target: DaozaiTarget, dispatch: Dispatch<Action
       return;
     case "herdr":
       publish({ kind: "herdr", sessionId: target.sessionId, terminal: true, nonce: (current?.nonce ?? 0) + 1 });
-      dispatch({ type: "showNewPage", page: "herdr" });
+      dispatch({ type: "showNewPage", page: "workbench" });
       return;
     case "routine": dispatch({ type: "showRoutines", routineId: target.routineId, section: target.runId ? "logs" : "schedule" }); return;
     case "task": dispatch({ type: "showTaskCenter" }); return;

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useState, type ReactNode } from "react";
-import { Bot, Files, Monitor, Terminal, Workflow } from "lucide-react";
+import { Bot, Files, Monitor, Workflow } from "lucide-react";
 import type { PlatformId } from "../../shared/plugins/accounts";
 import { t } from "@/lib/i18n";
 import { useAuth } from "../../packages/client-runtime/api";
@@ -7,7 +7,6 @@ import { PairingGate } from "@/next/pages/PairingGate";
 
 const Agents = lazy(async () => ({ default: (await import("@/next/settings/AgentSettings")).AgentSettings }));
 const Computers = lazy(async () => ({ default: (await import("@/next/settings/CloudComputerSettings")).CloudComputerSettings }));
-const Terminals = lazy(async () => ({ default: (await import("@/next/workbench/Workbench")).Workbench }));
 const FileSettings = lazy(async () => ({ default: (await import("./FilesView")).FilesView }));
 const Platforms = lazy(async () => ({ default: (await import("./platforms/PlatformCenter")).PlatformCenter }));
 const PlatformDetails = lazy(async () => ({ default: (await import("./platforms/PlatformDashboard")).PlatformDashboard }));
@@ -16,7 +15,6 @@ const PlatformAccounts = lazy(async () => ({ default: (await import("./PlatformA
 const tabs = [
   { id: "agents", label: "sidebar.nav.agents", icon: Bot },
   { id: "computers", label: "sidebar.nav.computers", icon: Monitor },
-  { id: "terminals", label: "sidebar.nav.terminals", icon: Terminal },
   { id: "files", label: "neutral.files", icon: Files },
   { id: "platforms", label: "neutral.platforms", icon: Workflow },
 ] as const;
@@ -45,7 +43,6 @@ export function ResourceSettings({ connectComputer = false }: { connectComputer?
       <Suspense fallback={<p role="status" className="p-4 text-sm text-ink-secondary">正在加载…</p>}>
         {selected === "agents" && <CoreResource><Agents /></CoreResource>}
         {selected === "computers" && <CoreResource><Computers revealConnections={connectComputer} /></CoreResource>}
-        {selected === "terminals" && <CoreResource><Terminals /></CoreResource>}
         {selected === "files" && <FileSettings />}
         {selected === "platforms" && (accounts
           ? <PlatformAccounts embedded onClose={() => setAccounts(false)} />

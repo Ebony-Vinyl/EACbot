@@ -55,27 +55,24 @@ beforeEach(() => {
 });
 
 describe("the store's page list and the page component", () => {
-  it("leaves Agent for task centre and then returns to command pages or chat", () => {
-    const agents = reducer(initialState, { type: "showNewPage", page: "agents" });
+  it("leaves Hermes for task centre and then returns to command pages or chat", () => {
+    const agents = reducer(initialState, { type: "showNewPage", page: "hermes" });
     const tasks = reducer(agents, { type: "showTaskCenter" });
     expect(tasks.activeView).toBe("task-center");
-    const terminals = reducer(tasks, { type: "showNewPage", page: "terminals" });
-    expect(terminals.activeView).toBe("terminals");
+    const terminals = reducer(tasks, { type: "showNewPage", page: "workbench" });
+    expect(terminals.activeView).toBe("workbench");
     expect(reducer(terminals, { type: "showChat" }).activeView).toBe("chat");
     expect(reducer(tasks, { type: "select", id: "bot" }).activeView).toBe("chat");
   });
 
-  it("names the same five pages on both sides, so a rail row always has a page", () => {
-    expect([...NEW_PAGES]).toEqual(["herdr", "hermes", "missions", "computers", "agents", "terminals"]);
+  it("names the same pages on both sides, so a rail row always has a page", () => {
+    expect([...NEW_PAGES]).toEqual(["workbench", "hermes", "computers"]);
   });
 
   it.each([
-    ["herdr", "page-herdr-stub"],
     ["hermes", "page-hermes-stub"],
-    ["missions", "page-missions-stub"],
     ["computers", "page-computers-stub"],
-    ["agents", "page-agents-stub"],
-    ["terminals", "page-terminals-stub"],
+    ["workbench", "page-terminals-stub"],
   ] as const)("mounts %s from the list", (page, stub) => {
     container = document.createElement("div");
     document.body.append(container);
@@ -90,9 +87,9 @@ describe("the store's page list and the page component", () => {
     root = createRoot(container);
     act(() =>
       root!.render(
-        h(StoreProvider, null, h(CommandPageView, { page: "missions", onBackToChat: vi.fn() })),
+        h(StoreProvider, null, h(CommandPageView, { page: "workbench", onBackToChat: vi.fn() })),
       ),
     );
-    expect(container.querySelector('[data-testid="page-missions-stub"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="page-terminals-stub"]')).not.toBeNull();
   });
 });
