@@ -4,7 +4,7 @@ import { noteTurnEvent, resetTurnLive } from "@/state/turn-status";
 import type { RuntimeEvent } from "../../../shared/runtime-events";
 import type { DaozaiActionRequest } from "../../../shared/daozai";
 import type { AppState } from "@/state/store";
-import { handleBotAction } from "./bot-adapter";
+import { handleBotAction } from "./attention-adapter";
 
 const event = (turnId: string) => ({ type: "turn.started", threadId: "thread", turnId }) as RuntimeEvent;
 beforeEach(() => { forgetStops(); resetTurnLive(); });

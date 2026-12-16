@@ -17,9 +17,7 @@ vi.mock("@/next/workbench/herdr-store", () => ({ useHerdrStore: () => fixture.he
 vi.mock("@/lib/daozai/snapshot", () => ({ buildDaozaiSnapshot: ({ scope }: { scope: unknown }) => ({ connection: scope, counts: { rootWorkCount: 1 } }), snapshotContentKey: (snapshot: { counts: unknown }) => JSON.stringify(snapshot.counts) }));
 vi.mock("@/lib/daozai/tasks", () => ({ loadTaskProjection: vi.fn(async () => ({ state: "empty", items: [] })) }));
 vi.mock("@/lib/daozai/usage", () => ({ loadUsageProjection: vi.fn(async () => ({ state: "empty", items: [] })) }));
-vi.mock("@/lib/daozai/bot-adapter", () => ({ handleBotAction: vi.fn() }));
-vi.mock("@/lib/daozai/mission-adapter", () => ({ handleMissionAction: vi.fn() }));
-vi.mock("@/lib/daozai/herdr-adapter", () => ({ handleHerdrAction: vi.fn() }));
+vi.mock("@/lib/daozai/attention-adapter", () => ({ handleBotAction: vi.fn(), handleMissionAction: vi.fn(), handleHerdrAction: vi.fn() }));
 const { DaozaiBridge, createDaozaiCoordinator } = await import("./DaozaiBridge");
 
 function bridgeFixture() {

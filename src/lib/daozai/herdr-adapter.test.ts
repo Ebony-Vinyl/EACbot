@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { HerdrSession } from "../../../packages/contracts/herdr";
 import type { DaozaiActionRequest } from "../../../shared/daozai";
-import { handleHerdrAction, projectHerdrWork } from "./herdr-adapter";
+import { handleHerdrAction, projectHerdrWork } from "./attention-adapter";
 import { herdrApi } from "@/next/workbench/herdr-api";
 
 vi.mock("@/next/workbench/herdr-api", () => ({ herdrApi: { interrupt: vi.fn(async () => ({ receipt: { outcome: "stopped" } })), send: vi.fn(), list: vi.fn(async () => ({ sessions: [] })) } }));

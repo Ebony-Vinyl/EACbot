@@ -628,7 +628,7 @@ pub fn action_preconditions(action: &ActionRequest, snapshot: &Snapshot) -> Chec
         "resolve" | "submit-input" => {
             let decision = pending.ok_or_else(|| ProtocolError::new(ErrorCode::PreconditionMismatch))?;
             if decision.expires_at.as_ref().is_some_and(|expires| instant_value(expires).unwrap_or(i64::MIN) <= instant_value(&connection.observed_at).unwrap_or(i64::MAX)) { return refusal(ErrorCode::PreconditionMismatch); }
-            if action.operation == "resolve" && decision.kind != if action.decision.as_deref() == Some("answer") { "question" } else { "approval" } { return refusal(ErrorCode::PreconditionMismatch); }
+            if action.operation == "resolve" && !matches!((decision.kind.as_str(), action.decision.as_deref()), ("question", Some("answer" | "deny")) | ("approval", Some("allow-once" | "deny"))) { return refusal(ErrorCode::PreconditionMismatch); }
             let answer = if action.operation == "submit-input" { action.text.as_ref() } else { action.answer.as_ref() };
             if answer.zip(decision.answer.as_ref()).is_some_and(|(answer, budget)| answer.chars().count() as u64 > budget.max_characters) { return refusal(ErrorCode::PreconditionMismatch); }
             if action.preconditions.request_id.as_ref().is_some_and(|value| Some(value) != decision.request.request_id.as_ref()) { return refusal(ErrorCode::PreconditionMismatch); }
