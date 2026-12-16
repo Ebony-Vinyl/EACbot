@@ -140,11 +140,16 @@ export class Workspaces {
       const argv: unknown = JSON.parse(text);
       if (!Array.isArray(argv) || !argv.length || !argv.every(value => typeof value === "string") || !argv[0]) throw new Error("初始化配置应为命令参数数组");
       const digest = createHash("sha256").update(text).digest("hex");
-      if (digest !== approved) {
+      const project = this.db.prepare("SELECT project_id FROM workspaces WHERE id=?").get(job.id)?.project_id;
+      if (typeof project !== "string") throw Error("找不到项目");
+      const previous = this.db.prepare("SELECT digest FROM setup_approvals WHERE project_id=?").get(project);
+      if (digest !== approved && (approved !== undefined || previous?.digest !== digest)) {
         job.step = "approval";
         job.approval = { argv, digest };
         return;
       }
+      if (approved === digest) this.db.prepare(`INSERT INTO setup_approvals VALUES (?,?)
+        ON CONFLICT(project_id) DO UPDATE SET digest=excluded.digest`).run(project,digest);
       delete job.approval;
       job.step = "setup";
       const env: NodeJS.ProcessEnv = {};
