@@ -60,7 +60,7 @@ export type ConnectorAccess =
  * mixes an allowed read with a forbidden write is refused whole rather
  * than half-run. */
 export function connectorAccessDecision(scopes: ConnectorScopes | undefined, calls: ScopedCall[], toolkits: readonly string[] = []): ConnectorAccess {
-  if (!scopes) return { ok: true };
+  scopes ??= { apps: {} };
   for (const call of calls) {
     const toolkit = toolkits.filter(candidate => call.slug.startsWith(candidate.toUpperCase() + "_"))
       .sort((a, b) => b.length - a.length)[0] ?? toolkitOf(call.slug);

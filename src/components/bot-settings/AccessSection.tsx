@@ -1,3 +1,4 @@
+import { ProjectApproval } from "../ProjectApproval";
 import { useEffect, useState } from "react";
 import { browserUnavailableReason } from "@/lib/feature-flags";
 import { ChevronDown, ChevronRight, FolderOpen, Plus } from "lucide-react";
@@ -266,7 +267,7 @@ function ConnectorToolsGrants({
     };
   }, [openSlug, tools, toolsError]);
 
-  const record = bot.connectorTools;
+  const record = bot.connectorTools ?? {};
   const recordExists = record !== undefined && record !== null;
   const selectedFor = (slug: string): string[] => {
     const grant = record?.[slug];
@@ -376,10 +377,10 @@ function ConnectorToolsGrants({
                         {recordExists && (
                           <button
                             type="button"
-                            onClick={() => patch({ connectorTools: null })}
+                            onClick={() => patch({ connectorTools: {} })}
                             className="rounded-full bg-control px-2.5 py-1 text-[12px] font-medium text-ink hover:bg-raised-hover"
                           >
-                            {t("botAccess.grants.allApps")}
+                            清空工具
                           </button>
                         )}
                       </div>
@@ -728,6 +729,7 @@ export function AccessSection({
             className="disabled:cursor-not-allowed"
           />
         </div>
+        {!draft && <ProjectApproval id={bot.id} revision={JSON.stringify([bot.composio,bot.connectorTools,bot.connectorScopes])} />}
         {connectedAppsEnabled && inventoryReady && (
           <>
             {!draft && <ConnectorScopesControl connectedSlugs={connectedSlugs} labels={appLabels} scopes={bot.connectorScopes} onChange={(connectorScopes) => patch({ connectorScopes })} />}
@@ -874,7 +876,7 @@ function ConnectorScopesControl({ connectedSlugs, labels = {}, scopes, onChange 
   return <div className="mt-3">
     <div className="flex items-center justify-between gap-4">
       <div className="text-[13px] text-ink-secondary">
-        {limited ? t("botAccess.scopes.limited") : t("botAccess.scopes.unlimited")}
+        {limited ? t("botAccess.scopes.limited") : "未选择范围，默认拒绝"}
       </div>
       <Switch checked={limited} aria-label={t("botAccess.scopes.limitLabel")} onClick={() => onChange(limited ? null : { apps: {} })} />
     </div>

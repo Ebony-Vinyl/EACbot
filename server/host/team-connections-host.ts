@@ -222,12 +222,6 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
       const base = { harnessUrl: deps.harnessUrl, botId: bot.id, threadId, connectorTools: bot.connectorTools };
       const shared = await deps.composio.mcpIntegration(cfg, { ...base, commsToken: deps.mint({ botId: bot.id, threadId, generation }) });
       if (shared) out.composio = await withAppTools(shared, bot, names);
-      const person = personApps().length ? turnPerson(threadId, generation) : null;
-      const access = person ? people.appsAccess(person) : null;
-      if (person && access) {
-        const own = await deps.composio.mcpIntegration(cfg, { ...base, as: access, commsToken: deps.mint({ botId: bot.id, threadId, generation, connectorsFor: person }) });
-        if (own) out.composioOwn = await withAppTools(own, bot, names, access);
-      }
       return out;
     },
 

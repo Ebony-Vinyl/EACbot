@@ -1,4 +1,5 @@
 import { t } from "@/lib/i18n";
+import { ProjectApproval } from "@/components/ProjectApproval";
 import { LegacyImport } from "./LegacyImport";
 import { Groups } from "./Groups";
 import { Automations } from "./Automations";
@@ -70,6 +71,7 @@ export function BotHome(props: Props) {
   return (
     <div className="bot-home">
       <LegacyImport />
+      <ProjectApproval />
       <Groups bots={bots.filter(b=>b.agent!=="hermes"&&b.agent!=="openCode")} open={props.open} />
       <details open={!bots.length}>
         <summary>新建 Bot</summary>
