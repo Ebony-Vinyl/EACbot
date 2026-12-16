@@ -7,6 +7,7 @@ import type { Mission, MissionTreeNode } from "../../packages/contracts/mission.
 import { assertTransition, isTerminalMissionStatus, type MissionStatus } from "../../packages/contracts/mission-status.ts";
 import type { Run, RunStatus } from "../../packages/contracts/run.ts";
 import type { PendingControl } from "../../packages/contracts/run.ts";
+import { attachThread } from "./thread-store.ts";
 import { inTransaction, type Database } from "./db.ts";
 import { MissionNotFoundError, RevisionConflictError, RunNotFoundError } from "./errors.ts";
 import { integer, json, missionFromRow, runFromRow, text, type Row } from "./rows.ts";
@@ -86,6 +87,7 @@ export class MissionStore {
           now,
           now,
         );
+      attachThread(this.db, id, input.environment.id, input.title, now);
       if (input.parentMissionId !== undefined) {
         this.bumpMission(input.parentMissionId, now);
         this.waitOnChildren(input.parentMissionId, now);
@@ -335,12 +337,17 @@ export class MissionStore {
 
   private missionWithExtras(row: Row): Mission {
     const id = text(row, "id");
-    return missionFromRow(row, {
-      runIds: this.idsFor("runs", "mission_id", id, "attempt"),
-      childIds: this.idsFor("missions", "parent_mission_id", id, "created_at"),
-      artifactIds: this.idsFor("artifacts", "mission_id", id, "created_at"),
-      approvalIds: this.idsFor("approvals", "mission_id", id, "requested_at"),
-    });
+    const thread = this.db.prepare("SELECT id, workspace_id, agent_instance_id FROM threads WHERE mission_id = ?").get(id);
+    return {
+      ...(thread ? { threadId: String(thread.id), workspaceId: String(thread.workspace_id) } : {}),
+      ...(typeof thread?.agent_instance_id === "string" ? { agentInstanceId: thread.agent_instance_id } : {}),
+      ...missionFromRow(row, {
+        runIds: this.idsFor("runs", "mission_id", id, "attempt"),
+        childIds: this.idsFor("missions", "parent_mission_id", id, "created_at"),
+        artifactIds: this.idsFor("artifacts", "mission_id", id, "created_at"),
+        approvalIds: this.idsFor("approvals", "mission_id", id, "requested_at"),
+      }),
+    };
   }
 
   private idsFor(table: string, column: string, value: string, order: string): string[] {
