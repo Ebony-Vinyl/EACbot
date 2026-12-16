@@ -29,6 +29,7 @@ export function workspaceOwnerMissionAccess(
     const local = runtime.store.getMission(mission.id);
     if (!local) return false;
     if (caller.scope !== "owner") {
+      if (local.privateCheck) return false;
       const grant = identity.grant(caller.sessionId);
       if (grant.range === "all") return true;
       if (!grant.id) return false;

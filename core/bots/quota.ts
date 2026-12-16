@@ -56,6 +56,7 @@ export function registerQuota(
       m.status !== "failed" ||
       run.error?.code !== "usage_limit" ||
       run.status !== "failed" ||
+      m.privateCheck ||
       !m.agentInstanceId ||
       r.store.runsFor(id)[0]?.acceptedCommandId.startsWith("qq-guest:")
     )

@@ -19,6 +19,7 @@ import { safeDaozaiText } from "./work";
 
 export function projectMissionWork(snapshot: MissionStoreSnapshot): DaozaiWorkItem[] {
   return snapshot.missions.flatMap(mission => {
+    if (mission.privateCheck) return [];
     const status = mission.status;
     const terminal = ["succeeded", "failed", "cancelled"].includes(status);
     const displayStatus = status === "succeeded" ? "completed" : status === "running" ? "running" : ["queued", "provisioning", "resuming"].includes(status) ? "queued"
@@ -54,8 +55,8 @@ export function projectMissionPending(snapshot: MissionStoreSnapshot): DaozaiNee
     const requestId = f.dispatchId ?? f.id;
     const parsed = daozaiNeedsYouItemSchema.safeParse({
       id: f.reason + ":" + requestId, source: "mission", target: { kind: "mission", missionId: f.id },
-      title: safeDaozaiText(mission.title, 160), createdAt: mission.updatedAt, kind: "complex-review",
-      summary: f.reason === "dispatch" ? "派发待确认" : f.reason === "interrupted" ? "运行已中断" : "等待输入",
+      title: mission.privateCheck ? "有新的私人提醒" : safeDaozaiText(mission.title, 160), createdAt: mission.updatedAt, kind: "complex-review",
+      summary: mission.privateCheck ? "" : f.reason === "dispatch" ? "派发待确认" : f.reason === "interrupted" ? "运行已中断" : "等待输入",
       request: { requestId, state: "pending", authoritative: true }, actions: ["open"],
     });
     return parsed.success ? [parsed.data] : [];

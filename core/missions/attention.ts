@@ -21,7 +21,7 @@ export function missionAttention(runtime: MissionRuntime, all = false) {
   const facts = bindings.flatMap((row) => {
     const id = String(row.id);
     const m = runtime.store.getMission(id);
-    if (!m) return [];
+    if (!m || m.privateCheck) return [];
     const input =
       m.activeRunId && m.status === "waiting_input"
         ? runtime.records.pendingInputFor(m.activeRunId)
@@ -45,5 +45,8 @@ export function islandAttention(runtime: MissionRuntime) {
   const pending = runtime.contextValue.db.prepare(
     "SELECT id, origin FROM worker_dispatches WHERE phase='pending' ORDER BY rowid"
   ).all();
-  return [...items, ...pending.map(row => ({ id: String(row.origin), reason: "dispatch", dispatchId: String(row.id) }))];
+  const privateNotice = runtime.contextValue.db.prepare(
+    "SELECT p.mission FROM private_checks p JOIN missions m ON p.mission=m.id WHERE p.viewed=0 AND m.status='succeeded' ORDER BY p.rowid DESC LIMIT 1"
+  ).get();
+  return [...items, ...(privateNotice ? [{id:String(privateNotice.mission),reason:"private"}] : []), ...pending.map(row => ({ id: String(row.origin), reason: "dispatch", dispatchId: String(row.id) }))];
 }

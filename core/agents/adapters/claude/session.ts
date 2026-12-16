@@ -89,10 +89,11 @@ class ClaudeSession implements AgentSession {
       ...(this.input.system ? { systemPrompt: this.input.system } : {}),
     });
     if (this.input.readOnlyResume) args.push("--strict-mcp-config", "--tools", "Read,Glob,Grep");
-    if (this.input.qqGuest) {
-      if (process.env.EAC_CORE_QQ_GUEST_CLAUDE_VERIFIED !== "1" || this.input.resumeCursor ||
+    if (this.input.qqGuest || this.input.privateCheck) {
+      const verified = this.input.privateCheck ? process.env.EAC_CORE_PRIVATE_CLAUDE_VERIFIED : process.env.EAC_CORE_QQ_GUEST_CLAUDE_VERIFIED;
+      if (verified !== "1" || this.input.resumeCursor ||
           this.input.proposals || !this.input.cwd || readdirSync(this.input.cwd).length)
-        throw Error("访客隔离条件不满足");
+        throw Error("受限回合隔离条件不满足");
       args.push("--tools", "", "--strict-mcp-config", "--disable-slash-commands", "--setting-sources", "", "--no-session-persistence");
     }
     const proposals=this.input.proposals;
@@ -180,7 +181,7 @@ class ClaudeSession implements AgentSession {
     }
     const control = controlRequest(frame);
     if (control) {
-      if (this.input.qqGuest) { this.fail("访客回合拒绝工具与控制请求"); return; }
+      if (this.input.privateCheck || this.input.qqGuest) { this.fail("受限回合拒绝工具与控制请求"); return; }
       if (this.settled || this.approvals.has(control.requestId)) return;
       this.approvals.set(control.requestId, control);
       this.queue.push(this.emit(this.sessionId, this.turnId, control.kind === "question"

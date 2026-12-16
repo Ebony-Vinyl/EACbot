@@ -17,8 +17,8 @@ export function executeCommand(ctx: MissionContext, command: MissionCommand): Co
   const cleanup = command.type === "run.interrupt" ||
     (command.type === "run.reconcile" && (command.action === "cancel" || command.action === "abandon"));
   if (command.type !== "mission.create" && command.type !== "mission.cancel" && !cleanup &&
-      ctx.store.runsFor(command.missionId)[0]?.acceptedCommandId.startsWith("qq-guest:"))
-    throw new CommandError("invalid_request", "访客回合不接受续接或控制");
+      (ctx.store.getMission(command.missionId)?.privateCheck || ctx.store.runsFor(command.missionId)[0]?.acceptedCommandId.startsWith("qq-guest:")))
+    throw new CommandError("invalid_request", "受限回合不接受续接或控制");
   if (!cleanup && environment && (environment.kind !== "local" || environment.id !== "local"))
     throw new CommandError("invalid_request", "请先切换到远端 core，本机不能执行 SSH 任务");
   const hash = requestHash(command.type, command);
@@ -115,6 +115,10 @@ function createMission(ctx: MissionContext, command: Extract<MissionCommand, { t
     },
     command.commandId,
   );
+  if (command.commandId.startsWith("private-check:")) {
+    if (!command.botId || command.agent !== "claudeCode") throw new CommandError("invalid_request","私人检查只支持受限会话");
+    ctx.db.prepare("INSERT INTO private_checks(mission) VALUES(?)").run(mission.id);
+  }
   bindBot(ctx.db, command, mission.id);
   if (command.workspaceId) {
     const job = ctx.db.prepare("SELECT id,phase FROM worker_dispatches WHERE workspace=?").get(command.workspaceId);
