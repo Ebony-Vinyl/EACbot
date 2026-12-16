@@ -1,3 +1,4 @@
+import type { connectBotThreads } from "../bots/threads.ts";
 import { registerBots } from "../bots/routes.ts";
 import type { BotHomes } from "../bots/home.ts";
 import { registerDelivery } from "../source-control/routes.ts";
@@ -23,6 +24,7 @@ export const SERVER_VERSION = "0.2.0-core.1";
 
 export interface ServerComposition {
   readonly snapshots?: Snapshots;
+  readonly botThreads?: ReturnType<typeof connectBotThreads>;
   readonly bots?: BotHomes;
   readonly workspaces?: Workspaces;
   readonly herdr?: HerdrSessions;
@@ -84,7 +86,11 @@ export function composeServer(composition: ServerComposition): ComposedServer {
   };
   registerRoutes(deps);
   if (composition.snapshots) registerSnapshots(router, composition.snapshots);
-  if (composition.bots) registerBots(router, composition.bots);
+  if (composition.bots) {
+    registerBots(router, composition.bots);
+    const threads = composition.botThreads;
+    if (threads) router.get("/api/v1/bots/:id/threads", "owner", (ctx) => ({ status: 200, body: { threads: threads(ctx.params.id!) } }));
+  }
   if (composition.workspaces) registerWorkspaceRoutes(router, composition.workspaces);
   if (composition.workspaces) registerReview(router, composition.workspaces, composition.snapshots);
   if (composition.workspaces) registerDelivery(router, composition.workspaces);

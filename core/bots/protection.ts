@@ -17,6 +17,9 @@ function contains(parent: string, child: string) {
 export function checkWorkspace(path: string, managed = false) {
   const actual = realpathSync(path);
   for (const data of roots) {
+    const bots = join(data, "bot-homes");
+    if (managed && /^[a-f0-9-]{36}$/.test(relative(bots, actual)) && realpathSync(bots) === bots && path === actual)
+      continue;
     const trees = join(data, "worktrees");
     const empty = join(data, "empty-workspaces");
     if (

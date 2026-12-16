@@ -1,3 +1,4 @@
+import { bindBot } from "../bots/threads.ts";
 import { workspacePolicy } from "./run-policy.ts";
 import { enqueueEffect } from "./outbox.ts";
 import type { AgentCapabilities, AgentKind } from "../../packages/contracts/agents.ts";
@@ -106,6 +107,7 @@ function createMission(ctx: MissionContext, command: Extract<MissionCommand, { t
     },
     command.commandId,
   );
+  bindBot(ctx.db, command, mission.id);
   return commandResult(ctx, { commandId: command.commandId, type: command.type, missionId: mission.id });
 }
 

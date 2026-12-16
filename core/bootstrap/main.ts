@@ -1,3 +1,4 @@
+import { connectBotThreads } from "../bots/threads.ts";
 import { protectData } from "../bots/protection.ts";
 import { BotHomes } from "../bots/home.ts";
 import { cleanupReviews } from "../review/cleanup.ts";
@@ -68,6 +69,7 @@ const identity = new IdentityService();
 const bots = new BotHomes(dataDir, (kind, id) => runtime.contextValue.resolveInstance?.(kind, id));
 const server = await startServer({
   bots,
+  botThreads: connectBotThreads(runtime.contextValue.db, bots),
   snapshots: runtime.snapshots,
   workspaces: new Workspaces(runtime.contextValue.db, join(dataDir, "worktrees")),
   runtime,
