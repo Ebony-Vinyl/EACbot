@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import { LegacyImport } from "./LegacyImport";
 import { Groups } from "./Groups";
 import { Automations } from "./Automations";
@@ -12,7 +13,7 @@ import {
 import type { Mission } from "../../../packages/contracts/mission";
 import { missionLabel } from "./status";
 
-type Bot = { id: string; name: string; agent: string; instanceId: string };
+type Bot = { noTools?: boolean; id: string; name: string; agent: string; instanceId: string };
 type Props = { missions: readonly Mission[]; open: (id: string) => void };
 const labels = {
   waiting: "等你",
@@ -204,6 +205,7 @@ function Profile({ missions, open, bot }: Props & { bot: Bot }) {
       <h3>
         {bot.name} · {bot.agent}
       </h3>
+      {bot.noTools && <p>{t("workspaceTabs.noToolsContext")}</p>}
       {error && <p role="alert">{error}</p>}
       <Automations bot={bot.id} open={open} />
       <Workers bot={bot.id} missions={missions} open={open} />

@@ -10265,6 +10265,7 @@
   "workspaceUi.copy18": "Loading history",
   "workspaceUi.copy19": "Reload from the server",
   "workspaceTabs.conversation": "Conversations and split panes",
+  "workspaceTabs.noToolsContext": "Tool-free mode starts a new native session each turn. Native context does not carry over. Core retains the public history.",
   "workspaceTabs.missions": "Tasks",
   "workspaceTabs.nativeTerminal": "Native terminal",
   "workspaceTabs.views": "Workbench views",

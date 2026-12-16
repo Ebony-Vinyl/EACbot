@@ -10265,6 +10265,7 @@
   "workspaceUi.copy18": "正在加载历史",
   "workspaceUi.copy19": "从服务器重新加载",
   "workspaceTabs.conversation": "会话与分屏",
+  "workspaceTabs.noToolsContext": "无工具模式每轮都会新建原生会话，不继承上一轮的原生上下文。公开历史由 core 保留。",
   "workspaceTabs.missions": "任务",
   "workspaceTabs.nativeTerminal": "原生终端",
   "workspaceTabs.views": "工作台视图",
