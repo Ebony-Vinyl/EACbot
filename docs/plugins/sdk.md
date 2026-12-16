@@ -180,3 +180,9 @@ payloadRef 对应受授权存储，不通过广播发秘密。事件来源验证
 testkit 必须提供假的宿主、模型、事件、存储、时钟、审批、设备和音频焦点。插件开发者无需真实账号即可测试：生命周期逆序清理、取消、幂等、权限撤销、版本不兼容、缺依赖、队列超限、进程崩溃、数据迁移失败及 UI 越权。
 
 具体测试 ID 与发布证据见[平台验收](../verification/plugin-platform.md)和[集成验收](../verification/plugin-integrations.md)。
+
+## 宿主内置功能插件
+
+音乐、健康和家居通过 `packages/plugin-sdk/builtin.ts` 在宿主进程内按需启动。关闭时先拒绝新调用，再释放宿主资源。开关保存在数据目录的 `builtin-features.json`。已有的音乐库、健康记录、家居配置及按助手设置的访问策略保留原位。开启页面不会创建插件授权。健康和家居需要本机主人直接发起的回合，来源无法确认时拒绝。Live2D 是渲染端插件，首次读取 `eac-live2d-enabled`，后续使用 `eac.plugins.live2d.enabled`。
+
+独立的 EAC Health、Muse、EAC Home Assistant 使用各自的安装目录和授权，与内置功能不共享数据。切换内置功能不会安装、激活或授权这些独立插件。
