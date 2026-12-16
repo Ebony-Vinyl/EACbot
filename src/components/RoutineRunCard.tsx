@@ -1,3 +1,4 @@
+import { summaryFor } from "../../packages/client-runtime/threads";
 import { ArrowRight, Loader2, Zap } from "lucide-react";
 
 import { cn } from "@/lib/cn";
@@ -146,8 +147,9 @@ export function AutomationCaption({ message, line, botId }: { message: Message; 
   const { state, dispatch } = useStore();
   const showThreads = useShowThreads();
   const canOpen = state.bots.some((bot) => bot.threadId === line.executionThreadId || hasRoutineExecutionTask(bot.tasks, line.executionThreadId));
+  const owner = state.bots.find(bot => bot.id === botId);
   const asking = line.needsYou === true && (message.card ? liveCardKind(message.card) !== null : line.copyOf !== undefined ||
-    !state.bots.find((bot) => bot.id === botId)?.messages.some((later) => later.role === "user" && later.at > message.at));
+    !(owner && ((summaryFor(owner)?.lastUserAt ?? 0) > message.at || owner.messages.some(later => later.role === "user" && later.at > message.at))));
   const tone = line.partial ? "text-warning" : line.failed ? "text-danger" : asking ? "text-warning" : "text-accent";
   return (
     <div data-automation-caption={line.runId} className="-mb-2 flex min-w-0 items-center gap-1.5 pl-0.5 text-[11px] text-ink-tertiary">

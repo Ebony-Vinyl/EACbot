@@ -7,7 +7,7 @@ import { shortPath } from "@/lib/short-path";
 import { SIDEBAR_INLINE, useMediaQuery } from "@/lib/use-media-query";
 import { useStore, visibleMessages, type Bot, type Message } from "@/state/store";
 import { AttachedFileChip } from "../AttachmentPreview";
-import { recentChangedFiles, sharedFileReferences } from "../ComputerFilesPane";
+import { recentChangedFiles, sharedFileReferences, useFileHistory } from "../ComputerFilesPane";
 import { useDesktopCapabilities } from "../DesktopCapabilities";
 import { useManagedSkills } from "../bot-settings/SkillsSection";
 import type { SimplePageId } from "./page-registry";
@@ -51,6 +51,7 @@ export function libraryItems(bot: Bot, messages: readonly Message[] = visibleMes
 const fileName = (path: string) => path.slice(Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\")) + 1);
 
 export function LibraryTab({ bot, onOpen }: { bot: Bot; onOpen: (page: SimplePageId) => void }) {
+  useFileHistory(bot);
   const { dispatch } = useStore();
   const { capabilities } = useDesktopCapabilities();
   const openPage = usePageOpener();

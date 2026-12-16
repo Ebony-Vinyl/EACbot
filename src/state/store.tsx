@@ -196,6 +196,7 @@ export interface Group extends Pick<WireGroup, "memberContext" | "queue"> {
   heldMessages?: Record<string, import("../../shared/wire").RoomHeldMessage[]>;
   tasks?: GroupTask[];
   messages: Message[];
+  sidebarSummary?: import("../../shared/sidebar-summary").SidebarSummary<Message>;
   hasMore?: boolean;
 }
 
@@ -341,6 +342,7 @@ export interface Bot extends DefaultBotFields, Pick<WireBot, "mascotFaceColor" |
   visibility?: BotVisibility;
   installedPackage?: InstalledPackageMetadata;
   messages: Message[];
+  sidebarSummary?: import("../../shared/sidebar-summary").SidebarSummary<Message>;
   hasMore?: boolean;
   awaitingThreadSnapshot?: boolean;
   /** The server announces a switch before its snapshot lands; until then this, not threadId, is on screen. */
