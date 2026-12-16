@@ -184,7 +184,7 @@ function registerMissions(deps: RouteDeps, router: Router): void {
     return { status: 200, body: result };
   });
 
-  router.post("/api/v1/missions/:missionId/resume", DEVICE, async (context) => {
+  router.post("/api/v1/missions/:missionId/resume", "owner", async (context) => {
     const result = await runCommand(context, deps, "mission.resume");
     return { status: 200, body: result };
   });
@@ -204,7 +204,7 @@ function registerMissions(deps: RouteDeps, router: Router): void {
     return { status: responseStatus(result), body: result };
   });
 
-  router.post("/api/v1/missions/:missionId/reconcile", DEVICE, async (context) => {
+  router.post("/api/v1/missions/:missionId/reconcile", "owner", async (context) => {
     const result = await runCommand(context, deps, "run.reconcile");
     return { status: 200, body: result };
   });
@@ -434,11 +434,11 @@ const COMMAND_FIELDS: Readonly<Record<CommandType, readonly string[]>> = {
   "mission.create": ["commandId", "title", "prompt", "agent", "model", "environment", "parentMissionId", "workspaceId", "agentInstanceId"],
   "run.steer": ["commandId", "expectedRevision", "input"],
   "run.interrupt": ["commandId", "expectedRevision", "reason"],
-  "mission.resume": ["commandId", "expectedRevision"],
+  "mission.resume": ["commandId", "expectedRevision", "message", "restart", "confirmed"],
   "run.submit_input": ["commandId", "expectedRevision", "input", "requestId", "runId"],
   "approval.resolve": ["commandId", "expectedRevision", "decision", "answer", "requestId", "runId", "expectedApprovalRevision"],
   "mission.cancel": ["commandId", "expectedRevision", "reason", "cascade"],
-  "run.reconcile": ["commandId", "expectedRevision", "runId", "action", "reason"],
+  "run.reconcile": ["commandId", "expectedRevision", "runId", "action", "reason", "confirmed"],
 };
 
 /** Builds the command the authority expects. The mission id and the approval
@@ -481,7 +481,8 @@ async function missionCommand(context: RequestContext, type: CommandType): Promi
       return { type, ...base, missionId: requireMissionId(missionId), expectedRevision: expectedRevision as number, ...(reason !== undefined ? { reason } : {}) };
     }
     case "mission.resume":
-      return { type, ...base, missionId: requireMissionId(missionId), expectedRevision: expectedRevision as number };
+      if (body.confirmed !== true) throw new ApiError("invalid_request","需要主人明确确认",400);
+      return { type, ...base, ...optionalStringField(body,"message"), restart:body.restart === true, missionId: requireMissionId(missionId), expectedRevision: expectedRevision as number };
     case "approval.resolve": {
       const decision = requireOneOf(body, "decision", ["allow", "deny", "answer"]);
       const answer = optionalString(body, "answer", { maxLength: 20_000 });
@@ -513,6 +514,7 @@ async function missionCommand(context: RequestContext, type: CommandType): Promi
       };
     }
     case "run.reconcile": {
+      if ((body.action === "resume" || body.action === "abandon") && body.confirmed !== true) throw new ApiError("invalid_request","需要明确确认",400);
       const reason = optionalString(body, "reason", { maxLength: 1_000 });
       return {
         type,

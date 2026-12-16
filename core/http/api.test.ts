@@ -714,3 +714,16 @@ it("accepts registered target identifiers only from owners and never accepts a r
   expect((await create(owner.token, target)).status).toBe(201);
   expect(f.missions.attempts).toMatchObject([target]);
 });
+
+it("requires explicit owner confirmation to continue or restart", async () => {
+  const f = await fixture();
+  const submit = (scope:"owner"|"device", extra:object) => f.request("/api/v1/missions/m1/resume", {
+    method:"POST",token:f.session(scope).token,headers:{"content-type":"application/json"},
+    body:JSON.stringify({commandId:"resume",expectedRevision:2,...extra}),
+  });
+  expect((await submit("device",{confirmed:true})).status).toBe(403);
+  expect((await submit("owner",{restart:true})).status).toBe(400);
+  expect(f.missions.attempts).toHaveLength(0);
+  expect((await submit("owner",{confirmed:true,message:"check"})).status).toBe(200);
+  expect(f.missions.attempts[0]).toMatchObject({message:"check",restart:false});
+});
