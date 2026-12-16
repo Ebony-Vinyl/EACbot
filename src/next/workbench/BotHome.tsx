@@ -28,6 +28,7 @@ export function BotHome(props: Props) {
   const [instances, setInstances] = useState<{ kind: string; id: string }[]>(
     [],
   );
+  const [preset, setPreset] = useState(false);
   const [agent, choose] = useState("");
   const [bots, setBots] = useState<Bot[]>([]);
   const [id, select] = useState("");
@@ -71,6 +72,11 @@ export function BotHome(props: Props) {
       <Groups bots={bots.filter(b=>b.agent!=="hermes"&&b.agent!=="openCode")} open={props.open} />
       <details open={!bots.length}>
         <summary>新建 Bot</summary>
+        <label><input type="checkbox" checked={preset} onChange={e=>{
+          setPreset(e.target.checked);
+          choose(e.target.checked?"":instances[0]?.kind??"");
+        }}/>Hermes 预置 Bot</label>
+        {preset&&<p>这是本地助手，不使用 Hermes 引擎。请选择实际运行的引擎和实例。旧任务仍在任务标签中。</p>}
         <form
           onSubmit={async (e) => {
             e.preventDefault();
@@ -80,7 +86,7 @@ export function BotHome(props: Props) {
             try {
               const result = await apiClient().request<{ bot: Bot }>("/bots", {
                 method: "POST",
-                body: { ...Object.fromEntries(new FormData(form)), skills: [] },
+                body: { ...Object.fromEntries(new FormData(form)), skills: [], ...(preset?{preset:"hermes"}:{}) },
               });
               setBots((old) => [
                 result.bot,
@@ -97,6 +103,8 @@ export function BotHome(props: Props) {
         >
           <input
             required
+            key={String(preset)}
+            defaultValue={preset?"Hermes":""}
             name="name"
             placeholder="Bot 名称"
             aria-label="Bot 名称"
@@ -108,18 +116,20 @@ export function BotHome(props: Props) {
             value={agent}
             onChange={(e) => choose(e.target.value)}
           >
-            {[...new Set(instances.map((i) => i.kind))].map((a) => (
+            {preset&&<option value="">选择引擎</option>}
+            {[...new Set(instances.filter(i=>!preset||i.kind==="claudeCode"||i.kind==="codex").map((i) => i.kind))].map((a) => (
               <option key={a}>{a}</option>
             ))}
           </select>
           <select required key={agent} name="instanceId" aria-label="实例">
+            {preset&&<option value="">选择本机实例</option>}
             {instances
               .filter((i) => i.kind === agent)
               .map((i) => (
                 <option key={i.id}>{i.id}</option>
               ))}
           </select>
-          {!agent && <p>暂无可用实例，请先配置本机 Agent</p>}
+          {!instances.some(i=>!preset||["claudeCode","codex"].includes(i.kind)) && <p>暂无可用实例，请先配置本机 Agent</p>}
           <button disabled={busy || !agent}>创建</button>
         </form>
       </details>
@@ -199,7 +209,7 @@ function Profile({ missions, open, bot }: Props & { bot: Bot }) {
       <Workers bot={bot.id} missions={missions} open={open} />
       {threads.map((m) => (
         <button type="button" key={m.id} onClick={() => open(m.id)}>
-          {m === main ? "主会话" : m.title} · {missionLabel(m.status)}
+          {m === main ? "主会话 · "+m.agent : m.title} · {missionLabel(m.status)}
         </button>
       ))}
       <form
@@ -227,7 +237,7 @@ function Profile({ missions, open, bot }: Props & { bot: Bot }) {
                   agentInstanceId: bot.instanceId,
                   commandId,
                   prompt,
-                  title: prompt.slice(0, 80),
+                  title: bot.name.slice(0,80)+" · "+bot.agent+" · "+prompt.slice(0,80),
                   environment: {
                     id: "local",
                     kind: "local",
