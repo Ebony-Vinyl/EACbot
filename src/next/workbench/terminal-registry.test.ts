@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { TerminalControl } from "../foundation/api.ts";
+import type { TerminalControl } from "../../../packages/client-runtime/api.ts";
 import { initialLease } from "./control-lease.ts";
 import { leaseAfterStream } from "./terminal-registry.ts";
 

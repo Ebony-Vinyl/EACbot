@@ -1,5 +1,5 @@
 import type { HerdrCommandReceipt, HerdrConversation, HerdrSession } from "../../../packages/contracts/herdr";
-import { apiClient, newCommandId } from "../foundation/api";
+import { apiClient, newCommandId } from "../../../packages/client-runtime/api";
 
 export const herdrApi = {
   list: () => apiClient().request<{ sessions: HerdrSession[]; totalCount?: number; truncated?: boolean }>("/herdr/sessions"),

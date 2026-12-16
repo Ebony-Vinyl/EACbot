@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from "vitest";
 
-import { connectLiveEvents, parseNotification } from "./live.ts";
-import { isNotification } from "./notifications.ts";
-import { ApiError, createApiClient, parseStoredSession, saveSession, authSnapshot, clearSession } from "./http.ts";
+import { connectLiveEvents, parseNotification } from "../../../packages/client-runtime/live.ts";
+import { isNotification } from "../../../packages/client-runtime/notifications.ts";
+import { ApiError, createApiClient, parseStoredSession, saveSession, authSnapshot, clearSession } from "../../../packages/client-runtime/http.ts";
 
 /** A stand-in for the browser's `EventSource`: the test decides when the
  * connection opens, errors and delivers a message, so a reconnect is observed

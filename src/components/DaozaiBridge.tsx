@@ -3,7 +3,7 @@ import { useStore } from "@/state/store";
 import { useInboxView } from "@/state/inbox";
 import { useMusic } from "@/lib/music/store";
 import { subscribeTurnLive, turnLiveVersion } from "@/state/turn-status";
-import { retainMissionStore, useMissionStore } from "@/next/foundation/mission-store";
+import { retainMissionStore, useMissionStore } from "../../packages/client-runtime/mission-store";
 import { retainHerdrStore, useHerdrStore } from "@/next/workbench/herdr-store";
 import { loadTaskProjection } from "@/lib/daozai/tasks";
 import { loadUsageProjection } from "@/lib/daozai/usage";

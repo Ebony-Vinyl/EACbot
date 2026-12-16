@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { ChatMarkdown, LocalMarkdownImageContext } from "@/components/ChatMarkdown";
 import { MarkdownImagePreview } from "@/components/AttachmentPreview";
-import { apiClient } from "../foundation/api";
+import { apiClient } from "../../../packages/client-runtime/api";
 
 export function HerdrMessageMarkdown({ text, sessionId, messageId }: { text: string; sessionId: string; messageId: string }) {
   return <LocalMarkdownImageContext.Provider value={({ name, sourceOffset }) => <HerdrImage name={name} sessionId={sessionId} messageId={messageId} offset={sourceOffset} />}><ChatMarkdown text={text} /></LocalMarkdownImageContext.Provider>;

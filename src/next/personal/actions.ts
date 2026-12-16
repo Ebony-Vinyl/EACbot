@@ -10,7 +10,7 @@
 import {
   cancelMission, createMission, interruptMission, newCommandId, resolveApproval, resumeMission, steerMission,
   submitMissionInput,
-} from "../foundation/api.ts";
+} from "../../../packages/client-runtime/api.ts";
 import type { CommandResult } from "../../../packages/contracts/commands.ts";
 import type { ApprovalInput, CancelOptions, CreateMissionInput, MissionActions, MissionCommandInput, ReconcileInput } from "./port.ts";
 
@@ -67,7 +67,7 @@ export const missionActions: MissionActions = {
 /** `run.reconcile` has no dedicated helper in foundation yet, so this posts
  * the same command the route accepts through the shared client. */
 function reconcileViaApi(missionId: string, input: ReconcileInput): Promise<CommandResult> {
-  return import("../foundation/http.ts").then(({ apiClient }) =>
+  return import("../../../packages/client-runtime/http.ts").then(({ apiClient }) =>
     apiClient().request<CommandResult>(`/missions/${encodeURIComponent(missionId)}/reconcile`, {
       method: "POST",
       body: {

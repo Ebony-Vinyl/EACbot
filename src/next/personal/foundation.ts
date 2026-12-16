@@ -1,19 +1,11 @@
-/**
- * The only file in this feature that knows how `src/next/foundation` answers.
- *
- * Foundation owns the bearer session, the request envelope and the live
- * notification stream. Everything here is an adapter onto the four states a
- * screen renders — loading, ready, unauthorized, error — so a change in how a
- * request is authorised never reaches a view.
- */
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { AgentDescriptor, ModelCatalogEntry } from "../../../packages/contracts/agents.ts";
 import type { Mission, MissionTreeNode } from "../../../packages/contracts/mission.ts";
 import type { MissionLogEntry } from "../../../packages/contracts/events.ts";
-import { apiClient, isApiError } from "../foundation/http.ts";
-import type { Notification } from "../foundation/notifications.ts";
-import { useLiveEvents } from "../foundation/use-live-events.ts";
+import { apiClient, isApiError } from "../../../packages/client-runtime/http.ts";
+import type { Notification } from "../../../packages/client-runtime/notifications.ts";
+import { useLiveEvents } from "../../../packages/client-runtime/use-live-events.ts";
 import type { EnvironmentRecord, EnvironmentTestResult, Loadable, LiveNotification, NewEnvironment } from "./port.ts";
 
 /** A failed request, with the facts a person can act on: whether the session

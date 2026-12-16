@@ -12,7 +12,7 @@ const fixture = vi.hoisted(() => ({ dispatch: vi.fn(), retainMission: vi.fn(() =
 vi.mock("@/state/store", () => ({ useStore: () => ({ state: fixture.state, dispatch: fixture.dispatch }) }));
 vi.mock("@/state/inbox", () => ({ useInboxView: () => null, openInbox: vi.fn() }));
 vi.mock("@/lib/music/store", () => ({ useMusic: () => fixture.music, musicStore: { getSnapshot: vi.fn(), control: vi.fn() } }));
-vi.mock("@/next/foundation/mission-store", () => ({ useMissionStore: () => fixture.missions, retainMissionStore: fixture.retainMission }));
+vi.mock("../../packages/client-runtime/mission-store", () => ({ useMissionStore: () => fixture.missions, retainMissionStore: fixture.retainMission }));
 vi.mock("@/next/workbench/herdr-store", () => ({ useHerdrStore: () => fixture.herdr, retainHerdrStore: fixture.retainHerdr }));
 vi.mock("@/lib/daozai/snapshot", () => ({ buildDaozaiSnapshot: ({ scope }: { scope: unknown }) => ({ connection: scope, counts: { rootWorkCount: 1 } }), snapshotContentKey: (snapshot: { counts: unknown }) => JSON.stringify(snapshot.counts) }));
 vi.mock("@/lib/daozai/tasks", () => ({ loadTaskProjection: vi.fn(async () => ({ state: "empty", items: [] })) }));

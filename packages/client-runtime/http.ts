@@ -6,7 +6,6 @@
  * `core/identity/scopes.ts` (`PermissionScope`), which are not part of
  * `packages/contracts`. */
 
-import type { SessionState } from "../../lib/session.ts";
 import { useSyncExternalStore } from "react";
 
 export const API_BASE = "/api/v1";
@@ -76,14 +75,9 @@ const ANONYMOUS: AuthSnapshot = { status: "anonymous", token: null, session: nul
 const sessionListeners = new Set<() => void>();
 let snapshot: AuthSnapshot | undefined;
 
-export function adoptAppSession(state: SessionState): void {
-  if ((state.kind !== "loopback" && state.kind !== "session") || state.coreAccess === undefined) return;
-  const local = state.kind === "loopback";
-  snapshot = state.coreAccess && (local ? state.trust !== "service" : state.scopes.includes("admin") && !state.team && !state.cloudGuest)
-    ? { status: "paired", sameOrigin: true, token: null, error: null, session: {
-      id: local ? "loopback" : state.id, label: local ? "Desktop" : state.label, scope: "owner",
-      expiresAt: local ? null : new Date(state.expiresAt).toISOString(),
-    } }
+export function setAppSession(session: AuthSession | null): void {
+  snapshot = session
+    ? { status: "paired", sameOrigin: true, token: null, error: null, session }
     : { ...ANONYMOUS, sameOrigin: true, error: "任务服务仅限本机主人或个人自托管管理员使用。" };
   notify();
 }

@@ -21,7 +21,7 @@ import { allowedOperations, composerBlocker, summarizeChildren } from "./mission
 import { commandId, missionActions } from "./actions.ts";
 import type { MissionActions } from "./port.ts";
 import { ErrorState, LoadableView, LoadingState, UnauthorizedState } from "./ui.tsx";
-import { missionDraft, setMissionDraft, useMissionDraft } from "../foundation/mission-store";
+import { missionDraft, setMissionDraft, useMissionDraft } from "../../../packages/client-runtime/mission-store";
 
 export interface HermesViewProps {
   readonly missionId: string | null;

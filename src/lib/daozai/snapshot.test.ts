@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AppState, Bot } from "@/state/store";
-import { createMissionStore } from "@/next/foundation/mission-store";
+import { createMissionStore } from "../../../packages/client-runtime/mission-store";
 import { createHerdrStore } from "@/next/workbench/herdr-store";
 import { buildDaozaiSnapshot, snapshotContentKey } from "./snapshot";
 import { safeDaozaiText } from "./work";

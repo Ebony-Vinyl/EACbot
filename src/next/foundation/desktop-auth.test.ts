@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from "vitest";
 import { readSessionState } from "../../lib/session";
-import { adoptAppSession, apiClient, authSnapshot, clearSession, saveSession } from "./http";
+import { adoptAppSession } from "./app-session";
+import { apiClient, authSnapshot, clearSession, saveSession } from "../../../packages/client-runtime/http";
 
 afterEach(() => { clearSession(); vi.unstubAllGlobals(); });
 

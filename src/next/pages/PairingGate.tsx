@@ -10,7 +10,7 @@ import { Link2, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Field, Input } from "@/components/ui/field";
-import { useAuth } from "../foundation/api.ts";
+import { useAuth } from "../../../packages/client-runtime/api.ts";
 
 export function PairingGate() {
   const auth = useAuth();

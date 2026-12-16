@@ -29,7 +29,7 @@ vi.mock("./start-terminal.ts", () => ({
   TERMINAL_TOOLS: ["hermes", "claude", "codex", "opencode", "pi", "omp"],
 }));
 
-vi.mock("../foundation/api.ts", () => ({
+vi.mock("../../../packages/client-runtime/api.ts", () => ({
   apiClient: () => ({
     request: async (path: string) => {
       if (path !== "/environments") throw new Error(`unexpected read: ${path}`);

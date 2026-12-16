@@ -2,7 +2,7 @@ import type { AppState } from "@/state/store";
 import type { InboxView } from "../../../shared/inbox";
 import type { MusicPlayback } from "../../../shared/music";
 import { DAOZAI_LIMITS, boundedList, daozaiSnapshotSchema, type DaozaiSnapshot, type DaozaiWorkItem } from "../../../shared/daozai";
-import type { MissionStoreSnapshot } from "@/next/foundation/mission-store";
+import type { MissionStoreSnapshot } from "../../../packages/client-runtime/mission-store";
 import type { HerdrStoreSnapshot } from "@/next/workbench/herdr-store";
 import { projectBotWork, safeDaozaiText, workDomain } from "./work";
 import { projectInboxPending } from "./bot-adapter";

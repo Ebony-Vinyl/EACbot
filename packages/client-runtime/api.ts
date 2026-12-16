@@ -8,21 +8,20 @@
  * Where the protocol has no type for something the UI needs, the function
  * returns a typed `contract_missing` error instead of guessing a field. */
 
-import type { AgentDescriptor } from "../../../packages/contracts/agents.ts";
+import type { AgentDescriptor } from "../contracts/agents.ts";
 import type {
   CommandResult,
   CreateMissionCommand,
   MissionCommand,
   ResolveApprovalCommand,
-} from "../../../packages/contracts/commands.ts";
-import type { EventPage, MissionLogEntry } from "../../../packages/contracts/events.ts";
-import type { Mission, MissionTreeNode } from "../../../packages/contracts/mission.ts";
-import type { TerminalRef } from "../../../packages/contracts/terminal.ts";
+} from "../contracts/commands.ts";
+import type { EventPage, MissionLogEntry } from "../contracts/events.ts";
+import type { Mission, MissionTreeNode } from "../contracts/mission.ts";
+import type { TerminalRef } from "../contracts/terminal.ts";
 import { apiClient, type ApiClient } from "./http.ts";
 import { connectTerminal, type TerminalConnection, type TerminalConnectionOptions, type TerminalTicket } from "./live.ts";
 
 export { useAuth, useApi, apiClient, claimPairing, ApiError, isApiError, type AuthState } from "./http.ts";
-export { useTheme, setThemeChoice, readThemeChoice, type ThemeChoice } from "./theme.ts";
 export { useLiveEvents } from "./use-live-events.ts";
 export { connectTerminal, connectLiveEvents, INITIAL_TERMINAL_CREDIT } from "./live.ts";
 export type { TerminalControl, TerminalReadyControl, TerminalHandlers } from "./live.ts";

@@ -15,7 +15,7 @@ vi.mock("@/next/workbench/HerdrPage", () => ({ HerdrPage: () => h("div", { "data
 
 const auth = vi.hoisted(() => ({ paired: false }));
 
-vi.mock("@/next/foundation/api.ts", () => ({ useAuth: () => ({ status: auth.paired ? "paired" : "anonymous" }) }));
+vi.mock("../../../packages/client-runtime/api.ts", () => ({ useAuth: () => ({ status: auth.paired ? "paired" : "anonymous" }) }));
 vi.mock("@/next/pages/PairingGate.tsx", () => ({
   PairingGate: () => h("div", { "data-testid": "pairing-gate-stub" }),
 }));

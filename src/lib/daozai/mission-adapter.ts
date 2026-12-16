@@ -1,5 +1,5 @@
-import type { MissionStoreSnapshot } from "@/next/foundation/mission-store";
-import { missionStore } from "@/next/foundation/mission-store";
+import type { MissionStoreSnapshot } from "../../../packages/client-runtime/mission-store";
+import { missionStore } from "../../../packages/client-runtime/mission-store";
 import { missionActions } from "@/next/personal/actions";
 import type { DaozaiActionRequest, DaozaiNeedsYouItem, DaozaiWorkItem } from "../../../shared/daozai";
 import { daozaiNeedsYouItemSchema, daozaiWorkItemSchema } from "../../../shared/daozai";

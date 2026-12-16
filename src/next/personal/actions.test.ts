@@ -11,10 +11,10 @@ const wire = vi.hoisted(() => ({
   newCommandId: vi.fn(() => "generated-1"),
 }));
 
-vi.mock("../foundation/api.ts", () => wire);
+vi.mock("../../../packages/client-runtime/api.ts", () => wire);
 
 const request = vi.hoisted(() => vi.fn());
-vi.mock("../foundation/http.ts", () => ({ apiClient: () => ({ request }) }));
+vi.mock("../../../packages/client-runtime/http.ts", () => ({ apiClient: () => ({ request }) }));
 
 const { missionActions } = await import("./actions.ts");
 
