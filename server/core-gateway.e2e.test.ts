@@ -2,7 +2,8 @@ import { expect, it } from "vitest";
 import { launchVerificationServer } from "../scripts/control-omb.ts";
 import { fixtureApi } from "../scripts/testing/preview-fixture.ts";
 import { allowed, ownsCore, proxyCore } from "../packages/core-gateway/proxy.ts";
-import { createServer, IncomingMessage } from "node:http";
+import { join } from "node:path";
+import { request, createServer, IncomingMessage } from "node:http";
 import { Socket } from "node:net";
 
 it("excludes shared principals and service calls even with an admin flag", () => {
@@ -20,6 +21,11 @@ it("excludes shared principals and service calls even with an admin flag", () =>
 it("serves personal owners and admins through the legacy listener without promoting clients", async () => {
   const fixture = await launchVerificationServer({});
   try {
+    const { JsonTerminalRefStore } = await import("../core/terminal/bootstrap.ts");
+    new JsonTerminalRefStore(join(fixture.info.dataDir, "task-core", "terminals.json")).save([{
+      id: "gateway-test", environmentId: "offline-fixture", nativeId: "fixture", createdMs: 1,
+      tool: "hermes", missionId: "m", runId: "r", createdAt: "2026-01-01T00:00:00.000Z",
+    }]);
     const url = fixture.info.url;
     const api = fixtureApi(url, { headers: { origin: url } });
     async function pair(scope: string) {
@@ -40,6 +46,21 @@ it("serves personal owners and admins through the legacy listener without promot
     const response = await fetch(agents, { headers: admin });
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual(owner);
+    const terminal = await api("POST", "/api/v1/terminals/gateway-test/ticket", {});
+    const upgrade = (headers: Record<string, string>) => new Promise<number>((resolve, reject) => {
+      const req = request(url + terminal.path + "?ticket=" + encodeURIComponent(terminal.ticket), {
+        signal: AbortSignal.timeout(5000),
+        headers: { ...headers, origin: url, connection: "Upgrade", upgrade: "websocket",
+          "sec-websocket-version": "13", "sec-websocket-key": "dGhlIHNhbXBsZSBub25jZQ==" },
+      });
+      req.once("error", reject);
+      req.once("response", res => { res.resume(); resolve(res.statusCode!); });
+      req.once("upgrade", (res, socket) => { socket.destroy(); resolve(res.statusCode!); });
+      req.end();
+    });
+    expect(await upgrade(client)).toBe(403);
+    expect(await upgrade({})).toBe(101);
+    expect(await upgrade({})).toBe(401);
     const ticket = await api("POST", "/api/v1/events/ticket", {});
     expect(ticket.ticket).toBeTruthy();
     const streamUrl = url + "/api/v1/events?ticket=" + encodeURIComponent(ticket.ticket);
