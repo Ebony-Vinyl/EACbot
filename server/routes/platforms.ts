@@ -156,6 +156,18 @@ export function createPlatformRoutes(deps: PlatformRouteDeps): RouteHandler {
         }
       }
 
+      const policyPath = accountIdFromPath(path, "/sender-policy");
+      if (method === "POST" && policyPath) {
+        try {
+          const { registeredSendersOnly } = await body();
+          if (typeof registeredSendersOnly !== "boolean") return json(res, 400, { error: "registeredSendersOnly must be a boolean.", code: "invalid" });
+          return json(res, 200, { account: deps.accounts.setRegisteredSendersOnly(policyPath, registeredSendersOnly) });
+        } catch (error) {
+          const answer = refused(error);
+          return json(res, answer.status, answer.body);
+        }
+      }
+
       const identitiesPath = accountIdFromPath(path, "/identities");
       if (method === "POST" && identitiesPath) {
         try {

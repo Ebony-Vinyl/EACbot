@@ -19,10 +19,14 @@ export const platformAccountSchema = z.object({
   displayName: z.string().trim().min(1).max(120),
   credentialRef: credentialRef.nullable(),
   status: z.enum(PLATFORM_STATUSES),
+  /** QQ accepts unregistered senders only when the account owner explicitly opts out. */
+  registeredSendersOnly: z.boolean().optional(),
   capabilities: z.array(z.string().trim().min(1).max(120)).max(64),
   createdAt: instant,
   updatedAt: instant,
-}).strict();
+}).strict().transform((account) => account.platform === "qq"
+  ? { ...account, registeredSendersOnly: account.registeredSendersOnly ?? true }
+  : account);
 
 export type PlatformAccount = z.infer<typeof platformAccountSchema>;
 

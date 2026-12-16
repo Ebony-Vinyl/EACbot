@@ -56,7 +56,7 @@ async function fakeOneBot(options: { retcode?: number; silent?: boolean } = {}) 
 }
 
 /** A host side: records inbound deliveries, serves the queued replies the outbox still holds, and acks them away. */
-async function fakeHost(options: { inboundStatus?: number; replies?: unknown[] } = {}) {
+async function fakeHost(options: { inboundStatus?: number; inboundBody?: unknown; replies?: unknown[] } = {}) {
   const received: unknown[] = [];
   const acked: string[][] = [];
   // Mirrors PlatformOutboxStore.ack: an acked reply is gone, so the next read does not hand it over again.
@@ -72,6 +72,7 @@ async function fakeHost(options: { inboundStatus?: number; replies?: unknown[] }
       req.on("end", () => {
         received.push(JSON.parse(body));
         const status = options.inboundStatus ?? 202;
+        if (options.inboundBody) return reply(status, options.inboundBody);
         if (status !== 202) return reply(status, { error: "this conversation is already being answered", code: "thread_busy" });
         reply(202, { accepted: true, threadId: "t1" });
       });
@@ -159,6 +160,22 @@ describe("QQ OneBot bridge", () => {
       eventId: "qq-9001", platform: "qq", accountId: ACCOUNT,
       conversation: { id: "555", kind: "group" }, sender: { id: "777", name: "小明" }, text: "你好",
     });
+  });
+
+  it("counts an unregistered sender as skipped and removes the message from the retry queue", async () => {
+    const onebot = await fakeOneBot();
+    const host = await fakeHost({ inboundStatus: 200, inboundBody: { route: { action: "ignored", reason: "unregistered-sender" } } });
+    const { call, workDir } = await bridge({ allow: [{ kind: "group", id: "555" }] }, onebot, host);
+    (await onebot.connected()).send(JSON.stringify({
+      post_type: "message", message_type: "group", message_id: 9003, group_id: 555, user_id: 777,
+      time: 1_700_000_000, sender: { card: "unknown" }, message: "skipped",
+    }));
+    await expect.poll(() => host.received.length).toBe(1);
+    await expect.poll(async () => {
+      const result = await call("qq-bridge-status");
+      return result.status === "succeeded" ? result.value : null;
+    }).toMatchObject({ inbound: { skipped: 1, delivered: 0, refused: 0 } });
+    expect(JSON.parse(readFileSync(join(workDir, "qq-bridge-state.json"), "utf8")).inbound).toEqual([]);
   });
 
   it("keeps the event queued while the host is busy, then delivers it once", { timeout: 30_000 }, async () => {
