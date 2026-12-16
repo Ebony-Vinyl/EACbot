@@ -1,3 +1,4 @@
+import { registerItems } from "./items.ts";
 import { AGENT_KINDS } from "../../packages/contracts/agents.ts";
 import { readJsonBody } from "../http/body.ts";
 import { ApiError } from "../http/errors.ts";
@@ -6,6 +7,7 @@ import { requireObject, requireOneOf, requireString, rejectUnknownFields } from 
 import type { BotHomes } from "./home.ts";
 
 export function registerBots(router: Router, bots: BotHomes) {
+  registerItems(router,bots);
   const root = "/api/v1/bots";
   router.get(root, "owner", () => ({ status: 200, body: { bots: bots.list() } }));
   for (const suffix of ["", "/:id"]) {
