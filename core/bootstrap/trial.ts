@@ -11,6 +11,7 @@ import { DatabaseSync } from "node:sqlite";
 import type { lockDirectory } from "./directory-guard.ts";
 import { deviceVisible } from "../identity/device-visible.ts";
 
+const MIN_READER_VERSION = "0.2.1-core.4";
 let handles: Map<string, DatabaseSync> | undefined;
 let finish: (() => void) | undefined;
 export function trialDatabase(path: string) {
@@ -98,7 +99,9 @@ export async function startup(
       flush: true,
     });
   handles = new Map();
+  let checking = false;
   finish = () => {
+    checking = true;
     if (
       deviceVisible(
         { privateCheck: true },
@@ -110,6 +113,7 @@ export async function startup(
     )
       throw Error("设备隔离检查失败");
     for (const [i, path] of files.entries()) {
+      checking = true;
       const db = handles?.get(path);
       if (!db || db.prepare("PRAGMA quick_check").get()?.quick_check !== "ok")
         throw Error("数据库自检失败");
@@ -119,11 +123,12 @@ export async function startup(
         db.prepare("SELECT 1 FROM " + table + " LIMIT 1").get();
         db.exec("DELETE FROM " + table + " WHERE 0");
       }
+      checking = false;
       db.exec(
         "CREATE TABLE IF NOT EXISTS core_format(id INTEGER PRIMARY KEY CHECK(id=1),min_reader_version TEXT NOT NULL,writer TEXT NOT NULL)",
       );
       db.prepare("INSERT OR REPLACE INTO core_format VALUES(1,?,?)").run(
-        version,
+        MIN_READER_VERSION,
         version,
       );
     }
@@ -136,7 +141,7 @@ export async function startup(
   try {
     await run();
   } catch (error) {
-    if (!handles || handles.size === 0 && !id) throw error;
+    if (!handles || (!checking && !id)) throw error;
     if (!id) {
       writeFileSync(
         safe,

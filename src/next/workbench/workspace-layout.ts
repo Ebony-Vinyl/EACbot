@@ -62,7 +62,18 @@ export function useWorkspaceLayout(store: StorageLike | null) {
           );
         saved.current.set(id, value);
       }
-      if (key) store?.setItem(last, key);
+      if (key && store) {
+        store.setItem(last, key);
+        const history = prefix + "recent";
+        const previous: unknown = JSON.parse(store.getItem(history) ?? "null") ??
+          Object.keys(store).filter(name=>name.startsWith(prefix+"[")).map(name=>name.slice(prefix.length));
+        const ids = [key,...(Array.isArray(previous) ? previous.filter((id): id is string => typeof id === "string" && id.startsWith("[") && id !== key) : [])];
+        for (const id of ids.slice(64)) {
+          store.removeItem?.(prefix + id);
+
+        }
+        store.setItem(history,JSON.stringify(ids.slice(0,64)));
+      }
       store?.setItem(preference, key ? "1" : "0");
     } catch {
       return;

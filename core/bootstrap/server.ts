@@ -34,7 +34,7 @@ import { islandAttention } from "../missions/attention.ts";
 import { machines } from "../http/machines.ts";
 import { EnvironmentStorePort } from "./environments.ts";
 
-export const SERVER_VERSION = "0.2.1-core.3";
+export const SERVER_VERSION = "0.2.1-core.4";
 
 export interface ServerComposition {
   readonly snapshots?: Snapshots;

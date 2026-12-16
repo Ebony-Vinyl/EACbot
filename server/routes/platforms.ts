@@ -97,15 +97,15 @@ export function createPlatformRoutes(deps: PlatformRouteDeps): RouteHandler {
       const q=deps.inbound?.receipts;
       if(path==="/api/platforms/qq/receipts"){
         if(!coreAllowed(auth,false,req))return json(res,403,{error:"仅限本机主人"});
-        if(method==="GET")return json(res,200,q?await q.attention():{items:[],upgrade:false});
+        if(method==="GET")return json(res,200,q?{...await q.attention(),warnings:q.active?deps.inbound?.qqPreflight().warnings:[]}:{items:[],upgrade:false});
         if(method==="POST"&&q?.decide(await body()))return json(res,200,{ok:true});
         return json(res,409,{error:"回执状态已变化"});
       }
       const claim=accountIdFromPath(path,"/outbox/claim");
       if(q&&claim&&method==="POST"){
         const input=await body();
-        if(input.protocol!==1||!coreAllowed(auth,false,req))return json(res,403,{error:"QQ 插件需要升级"});
-        if(input.action==="ack"){
+        if(!coreAllowed(auth,false,req))return json(res,403,{error:"仅限主人"}); if(input.protocol!==2){q.outdated(claim);return json(res,426,{error:"QQ 插件需要升级"});}
+        if(input.action==="ack"||input.action==="revoke"||input.action==="reject"){
           const ok=q.ack(claim,input);
           return json(res,ok?200:409,{ok});
         }
@@ -299,7 +299,7 @@ export function createPlatformRoutes(deps: PlatformRouteDeps): RouteHandler {
       if (deps.outbox && method === "GET" && outboxPath) {
         try {
           if(q && deps.accounts.listAccounts().some(a=>a.platform==="qq"&&a.accountId===outboxPath)){
-            if(url.searchParams.get("claim")==="1")return json(res,200,{claim:1,messages:q.active?[]:deps.outbox.list(outboxPath,url.searchParams.get("since")??undefined)});
+            if(url.searchParams.get("claim")==="2")return json(res,200,{claim:2,messages:q.active?[]:deps.outbox.list(outboxPath,url.searchParams.get("since")??undefined)});
             if(q.active){q.outdated(outboxPath);return json(res,426,{error:"QQ 插件需要升级"});}
           }
           return json(res, 200, { messages: deps.outbox.list(outboxPath, url.searchParams.get("since") ?? undefined) });

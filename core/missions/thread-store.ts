@@ -29,7 +29,7 @@ export function migrateThreads(db: Database) {
 }
 
 export function threadItems(db: Database, threadId: string, since = 0, limit = 500): MissionLogEntry[] {
-  const rows = db.prepare(`SELECT e.* FROM turn_items i JOIN mission_events e ON e.seq = i.event_seq
-    WHERE i.thread_id = ? AND i.event_seq > ? ORDER BY i.event_seq LIMIT ?`).all(threadId, since, limit);
+  const rows = db.prepare(`SELECT e.* FROM threads i JOIN mission_events e ON e.mission_id = i.mission_id
+    WHERE i.id = ? AND e.seq > ? ORDER BY e.seq LIMIT ?`).all(threadId, since, limit);
   return (rows as Row[]).map(entryFromRow);
 }

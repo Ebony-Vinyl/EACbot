@@ -1,3 +1,4 @@
+import {retain} from "./retention.ts";
 import {startup} from "./trial.ts";
 import { lockDirectory } from "./directory-guard.ts";
 import { SERVER_VERSION } from "./server.ts";
@@ -111,6 +112,7 @@ async function boot(){
     listen: { host: process.env.EAC_CORE_HOST ?? "127.0.0.1", port: Number(process.env.EAC_CORE_PORT ?? 8789) },
     onError: (error, context) => process.stderr.write(`${context}: ${describe(error)}\n`),
   });
+  try { retain(dataDir,runtime.contextValue.db,bots.db); } catch { console.warn("本次未完成历史记录清理"); }
   process.stdout.write(`EACbot core listening at ${server.url}\n`);
   if (desktop) {
     const announce = () => {

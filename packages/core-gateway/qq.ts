@@ -26,6 +26,7 @@ const hash = (...items: unknown[]) =>
 const day = 86400000;
 const labels: Record<string, string> = {
   unknown: "发送结果未知",
+  refused: "QQ 拒绝发送",
   expired: "已过期",
   revoked: "已撤销，未发送",
   waiting: "QQ 未回复",
@@ -328,9 +329,9 @@ export function qqBridge(connect: () => Promise<Connection>, root: string) {
       typeof input.lease === "string" &&
       !!db
         .prepare(
-          "UPDATE deliveries SET state='done',closed=?,lease=NULL WHERE account=? AND id=? AND state='leased' AND lease=?",
+          "UPDATE deliveries SET state=?,closed=?,lease=NULL WHERE account=? AND id=? AND state='leased' AND lease=?",
         )
-        .run(Date.now(), account, input.id, input.lease).changes
+        .run(input.action==="reject"?"refused":input.action==="revoke"?"revoked":"done", input.action==="reject"?null:Date.now(), account, input.id, input.lease).changes
     );
   }
   function decide(input: Record<string, unknown>) {
@@ -339,7 +340,7 @@ export function qqBridge(connect: () => Promise<Connection>, root: string) {
       return false;
     if (
       input.action === "retry" &&
-      ["unknown", "expired"].includes(input.state)
+      ["unknown", "expired", "refused"].includes(input.state)
     )
       return !!db
         .prepare(
@@ -360,7 +361,7 @@ export function qqBridge(connect: () => Promise<Connection>, root: string) {
     sweep();
     await reconcile().catch(() => {});
     const rows = all(
-      "state IN ('unknown','expired','revoked','missing') OR (state='waiting' AND created<=?) ORDER BY created LIMIT 30",
+      "state IN ('unknown','expired','refused','revoked','missing') OR (state='waiting' AND created<=?) ORDER BY created LIMIT 30",
       Date.now() - 1800000,
     );
     const items = await Promise.all(
@@ -369,12 +370,12 @@ export function qqBridge(connect: () => Promise<Connection>, root: string) {
         bot: row.bot,
         state: row.state,
         label: labels[row.state],
-        text: ["unknown", "expired"].includes(row.state)
+        text: ["unknown", "expired", "refused"].includes(row.state)
           ? await text(row).catch(() => undefined)
           : undefined,
       })),
     );
-    return { items, upgrade: !!db.prepare("SELECT 1 FROM outdated").get() };
+    return { items, full:Number(db.prepare("SELECT count(*) AS n FROM deliveries").get()?.n)>=50000, upgrade: !!db.prepare("SELECT 1 FROM outdated").get() };
   }
   return Object.assign(deliver, {
     active,

@@ -9,7 +9,7 @@ type Item = {
   bot: string;
   text?: string;
 };
-type Status = { items: Item[]; upgrade: boolean };
+type Status = { items: Item[]; upgrade: boolean; full?:boolean; warnings?:{accountId:string;message:string}[] };
 export function QqReceipts({ onCount }: { onCount?: (n: number) => void }) {
   const [status, setStatus] = useState<Status>();
   const [revision, refresh] = useState(0);
@@ -22,7 +22,7 @@ export function QqReceipts({ onCount }: { onCount?: (n: number) => void }) {
         const next = await api<Status>(path, { background: true });
         if (live) {
           setStatus(next);
-          onCount?.(next.items.length + Number(next.upgrade));
+          onCount?.(next.items.length + Number(next.upgrade)+Number(!!next.full)+(next.warnings?.length??0));
         }
       } catch {
         if (live) {
@@ -54,6 +54,8 @@ export function QqReceipts({ onCount }: { onCount?: (n: number) => void }) {
   if (!status) return null;
   return (
     <>
+      {status.full && <p role="alert">QQ 回执已满，请核对并处理积压记录。已关闭的记录保留 30 天后自动清理。</p>}
+      {status.warnings?.map(w=><p key={w.accountId}>{w.accountId} · {w.message}</p>)}
       {status.upgrade && <p role="alert">QQ 插件需要升级</p>}
       {error && <p role="alert">{error}</p>}
       {status.items.map((item) => (
