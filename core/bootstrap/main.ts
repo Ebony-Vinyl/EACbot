@@ -1,3 +1,4 @@
+import { cleanupReviews } from "../review/cleanup.ts";
 import { Workspaces } from "../workspaces/service.ts";
 import { HerdrSessions } from "../herdr/sessions.ts";
 import { spawn } from "node:child_process";
@@ -26,6 +27,7 @@ import type { AgentCatalogPort, EnvironmentPort } from "../http/ports.ts";
 import type { ChildLike, SpawnFn } from "../agents/transport/types.ts";
 
 const dataDir = process.env.EAC_CORE_DATA_DIR ?? join(process.cwd(), ".eacbot-core");
+void cleanupReviews().catch(() => console.warn("无法清理过期差异临时目录"));
 mkdirSync(dataDir, { recursive: true, mode: 0o700 });
 
 /** The adapter contract names signals as strings; Node's child only accepts
