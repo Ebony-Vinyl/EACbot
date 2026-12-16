@@ -127,7 +127,7 @@ export function builtinFeatures(
     if (ctx.path !== "/api/builtin-features") return PASS;
     if (!featureOwner(ctx.auth))
       return ctx.json(ctx.res, 403, { error: "仅限主人" });
-    if (!valid) return ctx.json(ctx.res, 503, { error: "内置插件配置不可用" });
+    if (!valid) return ctx.json(ctx.res, 503, { code: "builtin_config_unavailable", error: "内置插件配置不可用" });
     if (ctx.method === "POST") {
       const result = z
         .object({ id: z.enum(hostFeatures), enabled: z.boolean() })
