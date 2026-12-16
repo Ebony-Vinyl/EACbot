@@ -1,3 +1,5 @@
+import { lockDirectory } from "./directory-guard.ts";
+import { SERVER_VERSION } from "./server.ts";
 import { connectBotThreads } from "../bots/threads.ts";
 import { protectData } from "../bots/protection.ts";
 import { BotHomes } from "../bots/home.ts";
@@ -34,6 +36,24 @@ if (pairingScope !== "owner" && pairingScope !== "device") throw new Error("EAC_
 const dataDir = process.env.EAC_CORE_DATA_DIR ?? join(process.cwd(), ".eacbot-core");
 void cleanupReviews().catch(() => console.warn("无法清理过期差异临时目录"));
 mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+const desktop = process.send !== undefined && process.env.EAC_CORE_DESKTOP_ORIGIN !== undefined;
+const guard = await lockDirectory(dataDir).catch(error => {
+  if (error instanceof Error && error.message === "任务服务仍被另一个进程占用") {
+    process.send?.({type:"eac-core-busy"});
+    console.error(error.message);
+    process.exit(73);
+  }
+  throw error;
+});
+if (!desktop && process.argv[2] === "--snapshot-core") {
+  console.log(await guard.snapshot(SERVER_VERSION));
+  process.exit(0);
+}
+if (!desktop && process.argv[2] === "--restore-core") {
+  if (process.argv[4] !== "--discard-newer-data") throw Error("恢复后会丢弃快照之后的数据，确认请追加 --discard-newer-data");
+  await guard.restore(process.argv[3] ?? "");
+  process.exit(0);
+}
 protectData(dataDir);
 
 /** The adapter contract names signals as strings; Node's child only accepts
@@ -47,7 +67,6 @@ const spawnAgent: SpawnFn = (command, args, options) =>
     windowsHide: true,
   }) as unknown as ChildLike;
 
-const desktop = process.send !== undefined && process.env.EAC_CORE_DESKTOP_ORIGIN !== undefined;
 const useFake = process.env.EAC_CORE_FAKE_AGENTS === "1" || (!desktop && !existsSync(join(dataDir, "core.json")));
 const local = !useFake ? await discoverLocalComputer(process.env) : undefined;
 const agents = useFake ? fakeAgents() : null;
@@ -107,7 +126,10 @@ for (const skipped of production?.skipped ?? []) {
   process.stderr.write(`agent ${skipped.instanceId} skipped: ${skipped.reason}\n`);
 }
 
+let closing=false;
 const shutdown = async (): Promise<void> => {
+  if(closing)return;
+  closing=true;
   await server.shutdown();
   bots.db.close();
   herdr?.close();

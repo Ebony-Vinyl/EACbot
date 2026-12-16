@@ -36,6 +36,7 @@ function desktopConnection(port: Port) {
   const ready = waitForConnection();
   const timer = setTimeout(() => ready.reject(new Error("Desktop core unavailable")), 25000);
   function receive({ data }: { data: Reply }) {
+    if (data?.type === "eac-core-busy" && data.id === id) return ready.reject(new Error("任务服务仍被另一个进程占用"));
     if (data?.type !== "eac-core-ready" || data.id !== id) return;
     try { ready.resolve(connection(data)); } catch (error) { ready.reject(error); }
   }
@@ -66,9 +67,10 @@ export function coreHost(dataDir: string, desktop: boolean, port = (process as N
       env: { ...process.env, EAC_CORE_DATA_DIR: join(dataDir, "task-core"), EAC_CORE_HOST: "127.0.0.1",
         EAC_CORE_PORT: "0", EAC_CORE_DESKTOP_ORIGIN: "http://127.0.0.1", EAC_SSH_IDENTITY_REGISTRY: join(dataDir, "ssh", "identity-files.json") },
     });
-    const fail = () => ready.reject(new Error("Core unavailable"));
+    const fail = (code?: unknown) => ready.reject(new Error(code === 73 ? "任务服务仍被另一个进程占用" : "Core unavailable"));
     const timer = setTimeout(fail, 25000);
     const accept = (reply: Reply) => {
+      if (reply?.type === "eac-core-busy") return fail(73);
       if (reply?.type !== "eac-core-ready") return;
       try { ready.resolve(connection(reply)); } catch (error) { ready.reject(error); }
     };
@@ -100,5 +102,16 @@ export function coreHost(dataDir: string, desktop: boolean, port = (process as N
     }, clear);
     return attempt;
   }
-  return { connect, stop() { stopped = true; child?.kill(); } };
+  let draining: Promise<void> | undefined;
+  function stop(): Promise<void> {
+    stopped = true;
+    const proc = child;
+    if (!proc || proc.exitCode != null || proc.signalCode != null) return Promise.resolve();
+    return draining ??= new Promise<void>(resolve => {
+      const timer = setTimeout(() => proc.kill("SIGKILL"), 5000);
+      proc.once("exit", () => { clearTimeout(timer); resolve(); });
+      proc.kill("SIGTERM");
+    });
+  }
+  return {connect,stop};
 }

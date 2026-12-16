@@ -188,3 +188,21 @@ EAC_CORE_DATA_DIR=/path/to/core-data EAC_CORE_HOST=127.0.0.1 EAC_CORE_PORT=8789 
 默认启动生成没有任务授权的 device 配对码。仅当明确设置 `EAC_CORE_PAIR_SCOPE=owner` 时，独立 core 才在标准输出打印主人配对码，仅限回环领取，10 分钟内一次有效。不要将标准输出重定向到共享日志。只接受 owner 和 device 两种配置值。桌面主人通过私有 IPC 连接。
 
 在工作台的“设备授权”中选择配对新手机或已配对设备。范围可以是不共享、全部任务、项目或 Bot。审批需单独勾选。“我的手机”预设会同时选中全部任务和审批，保存或生成配对码后生效。读取包括任务历史和回合期间工作区其他人产生的变化。撤销授权会关闭对应事件流，无法收回已经读取的内容。会话只存在内存，重启后手机和 SSH 均需重新配对。
+
+## 单进程与离线双库恢复
+
+从源码或预览构建升级，先手动停掉命令行启动的 core。使用本地磁盘。桌面、网关和独立进程不能同时使用同一数据目录。看到占用提示，请退出正在使用该目录的进程，切勿删除锁文件。
+
+先退出桌面和所有服务。以下源码命令只在指定的 core 目录上操作，脚本退出后才重新启动服务。用真实的绝对路径替换示例。快照仅覆盖 missions.db 和 eac.db，配置、工作区和文件另行备份。
+
+```sh
+EAC_CORE_DATA_DIR=/absolute/core-dir node --experimental-strip-types core/bootstrap/main.ts --snapshot-core
+```
+
+记录输出编号。core-snapshots 下保留最近五代。恢复前单独保留当前目录副本。**恢复后会丢弃快照之后的数据库变更**，包括新任务和私人检查。确认版本与快照对应后才执行以下命令。
+
+```sh
+EAC_CORE_DATA_DIR=/absolute/core-dir node --experimental-strip-types core/bootstrap/main.ts --restore-core SNAPSHOT_ID --discard-newer-data
+```
+
+旧文件留在 quarantine 目录。若出现 restore.pending，停止所有操作，保留整个目录和日志，核对清单中的代次、摘要及隔离目录，在独立目录恢复完整同代副本。不要直接删除日志或混用不同代数据库。
