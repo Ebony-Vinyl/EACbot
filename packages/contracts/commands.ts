@@ -41,6 +41,8 @@ export interface InterruptRunCommand extends CommandEnvelope {
 
 export interface ResumeMissionCommand extends CommandEnvelope {
   readonly type: "mission.resume";
+  readonly message?: string;
+  readonly restart?: boolean;
   readonly missionId: string;
   readonly expectedRevision: number;
 }

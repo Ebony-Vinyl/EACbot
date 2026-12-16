@@ -1,3 +1,4 @@
+import type { Mission } from "../../packages/contracts/mission.ts";
 import type { AgentCapabilities, AgentKind } from "../../packages/contracts/agents.ts";
 import type { CommandResult } from "../../packages/contracts/commands.ts";
 import type { AdapterEvent } from "../../packages/contracts/events.ts";
@@ -20,6 +21,7 @@ export interface MissionContext {
   readonly records: RecordStore;
   readonly registry: CommandRegistry;
   readonly now: () => string;
+  readonly resumeSupported?: (mission: Mission) => boolean;
   readonly resolveInstance?: (kind: AgentKind, requested?: string) => string | undefined;
   capabilitiesFor(agent: AgentKind): AgentCapabilities;
 }

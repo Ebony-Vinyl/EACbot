@@ -192,7 +192,8 @@ describe("recovery after a crash", () => {
     expect(read.tree?.mission.id).toBe(root);
     expect(read.tree?.children.map((node) => node.mission.id)).toEqual([child]);
     expect(read.runs.map((run) => run.missionId).sort()).toEqual([root, child].sort());
-    expect(read.events).toHaveLength(eventCount);
+    expect(read.events).toHaveLength(eventCount + 1);
+    expect(read.events.at(-1)?.type).toBe("run.interrupted");
     expect(read.events.some((entry) => entry.type === "run.output")).toBe(true);
     second.close();
     rmSync(dir, { recursive: true, force: true });
@@ -218,7 +219,7 @@ describe("recovery after a crash", () => {
     const second = new MissionRuntime({ databasePath: path, adapters: (kind) => adapters.get(kind), now: clock.now });
     const report = second.recover();
     expect(report.openMissions.map((mission) => mission.id).sort()).toEqual([running, interrupted].sort());
-    expect(report.interruptedRuns.map((run) => run.missionId)).toEqual([interrupted]);
+    expect(report.interruptedRuns.map((run) => run.missionId).sort()).toEqual([interrupted,running].sort());
     second.close();
     rmSync(dir, { recursive: true, force: true });
   });
@@ -290,8 +291,8 @@ it("keeps the original instance for controls and resume after the default change
     expect(mission.agentInstanceId).toBe("first");
     runtime.close();
     runtime = openRuntime("second");
-    await runtime.execute({ type: "run.interrupt", commandId: "stop", missionId, expectedRevision: mission.revision });
-    expect(original.interrupts).toEqual([mission.activeRunId]);
+    expect(runtime.store.requireMission(missionId).status).toBe("interrupted");
+    expect(original.interrupts).toEqual([]);
     expect(replacement.interrupts).toEqual([]);
     const result = await runtime.execute({
       type: "mission.resume", commandId: "again", missionId, expectedRevision: runtime.store.requireMission(missionId).revision,
@@ -302,4 +303,24 @@ it("keeps the original instance for controls and resume after the default change
     runtime.close();
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+it("withholds continue without a cursor or with pending control and restarts in a fresh session",async () => {
+  const f = fixture();
+  const {missionId,adapter} = await started(f);
+  const runtime = f.runtime;
+  const mission = () => runtime.store.requireMission(missionId);
+  const runId = mission().activeRunId!;
+  const previous = adapter.sessionOf(runId);
+  await runtime.execute({type:"run.interrupt",commandId:"pause",missionId,expectedRevision:mission().revision});
+  runtime.store.updateRun(runId,{controlPending:"interrupt"});
+  expect(runtime.withRecovery(mission()).recovery?.blocked).toContain("控制");
+  await expect(runtime.execute({type:"mission.resume",commandId:"blocked",missionId,expectedRevision:mission().revision})).rejects.toMatchObject({code:"invalid_request"});
+  runtime.store.clearControlPending(runId);
+  runtime.store.updateRun(runId,{nativeSessionId:undefined});
+  expect(runtime.withRecovery(mission()).recovery?.blocked).toContain("游标");
+  const created = await runtime.execute({type:"mission.resume",commandId:"fresh",missionId,expectedRevision:mission().revision,restart:true});
+  expect(adapter.sessionOf(created.runId!)).toBeDefined();
+  expect(adapter.sessionOf(created.runId!)).not.toBe(previous);
+  expect(mission().status).toBe("running");
 });

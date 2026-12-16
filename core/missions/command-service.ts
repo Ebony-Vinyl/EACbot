@@ -69,8 +69,12 @@ function reconcileRun(ctx: MissionContext, command: Extract<MissionCommand, { ty
     throw new CommandError("already_settled", "the run is already settled");
   }
 
-  if (command.action === "start" && run.nativeStartedAt !== undefined) {
+  if (command.action === "start" && (run.nativeStartedAt !== undefined || run.resumeOfRunId !== undefined)) {
     throw new CommandError("invalid_request", "the run already started once");
+  }
+  if (command.action === "resume" && (run.status !== "interrupted" || mission.status !== "interrupted" ||
+      ctx.store.latestRun(mission.id)?.id !== run.id || run.controlPending || !ctx.resumeSupported?.(mission))) {
+    throw new CommandError("invalid_request", "safe resume unavailable");
   }
   if (command.action === "resume" && run.nativeSessionId === undefined) {
     throw new CommandError("invalid_request", "the run kept no native session to resume");
@@ -134,17 +138,20 @@ function interruptRun(ctx: MissionContext, command: Extract<MissionCommand, { ty
 function resumeMission(ctx: MissionContext, command: Extract<MissionCommand, { type: "mission.resume" }>): CommandResult {
   const mission = requireRevision(ctx, command.missionId, command.expectedRevision);
   if (mission.status !== "interrupted") throw new CommandError("illegal_transition", "only an interrupted mission resumes");
-  requireCapability(ctx, mission.agent, "resume");
+  if (!command.restart) requireCapability(ctx, mission.agent, "resume");
 
   const previous = ctx.store.latestRun(mission.id);
   if (!previous) throw new CommandError("invalid_request", "the mission has no run to resume");
-  if (previous.nativeSessionId === undefined) {
+  if (!command.restart && (previous.status !== "interrupted" || previous.controlPending || !ctx.resumeSupported?.(mission) || command.message?.trim() === mission.prompt.trim())) {
+    throw new CommandError("invalid_request", "safe resume requires a new message and a confirmed session");
+  }
+  if (!command.restart && !previous.nativeSessionId) {
     throw new CommandError("invalid_request", "the interrupted run kept no native session");
   }
 
   ctx.store.applyAuthorityStatus(mission.id, "resuming", ctx.now());
   const run = ctx.store.acceptRun({ missionId: mission.id, commandId: command.commandId, now: ctx.now() });
-  ctx.store.updateRun(run.id, {
+  if (!command.restart && previous.nativeSessionId) ctx.store.updateRun(run.id, {
     resumeOfRunId: previous.id,
     nativeSessionId: previous.nativeSessionId,
   });

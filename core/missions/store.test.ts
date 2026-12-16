@@ -137,7 +137,7 @@ describe("the durable mission store", () => {
     const adapters = new FakeAdapterRegistry();
     const restarted = new MissionRuntime({ databasePath: path, adapters: (kind) => adapters.get(kind), now: clock.now });
     const after = restarted.store.requireMission(missionId);
-    expect(after).toEqual(before);
+    expect(after).toEqual({...before,status:"interrupted",revision:before.revision+1,updatedAt:clock.peek()});
     expect(restarted.log.events(missionId).some((entry) => entry.type === "run.output")).toBe(true);
     expect(existsSync(path)).toBe(true);
     restarted.close();
