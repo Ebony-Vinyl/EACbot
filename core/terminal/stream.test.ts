@@ -74,7 +74,7 @@ class FakeHerdr {
 
   readonly factory: HcClientFactory = ({ plan }) => {
     const fake = this.#core();
-    return new HcClient({ plan, spawner: fake.spawner });
+    return new HcClient({ transport: { kind: "local" }, plan, spawner: fake.spawner });
   };
 
   get core(): FakeHc {

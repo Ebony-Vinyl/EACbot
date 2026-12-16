@@ -87,7 +87,7 @@ function fakeClient(): { factory: HcClientFactory; cores: FakeHc[] } {
       }
     });
     cores.push(fake);
-    return new HcClient({ plan, spawner: fake.spawner });
+    return new HcClient({ transport: { kind: "local" }, plan, spawner: fake.spawner });
   };
   return { factory, cores };
 }
