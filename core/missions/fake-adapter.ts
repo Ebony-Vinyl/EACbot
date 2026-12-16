@@ -17,6 +17,7 @@ export interface FakeRunScript {
  * emits `run.started`; `finish` drives the rest, so a test decides when a run
  * advances and can interrupt or steer one that is still live. */
 export class FakeAdapter implements AgentAdapter {
+  readonly readOnlyResume = true;
   readonly kind: AgentKind;
   private readonly sinkByRun = new Map<string, AdapterSink>();
   private readonly missionByRun = new Map<string, string>();
@@ -152,7 +153,7 @@ export class FakeAdapter implements AgentAdapter {
     this.sessionByRun.set(request.runId, nativeSessionId);
     this.scriptByRun.set(request.runId, this.nextScript ?? {});
     this.nextScript = undefined;
-    this.seqByRun.set(request.runId, 0);
+    this.seqByRun.set(request.runId, request.afterSequence ?? 0);
     this.emitFor(request.runId, { type: "run.started", nativeSessionId });
     return { runId: request.runId, nativeSessionId };
   }

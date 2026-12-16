@@ -51,6 +51,7 @@ export interface AgentImage {
 }
 
 export interface SessionCreateInput {
+  readonly readOnlyResume?: boolean;
   /** The caller's conversation id; every event carries it back. */
   sessionId: string;
   /** The turn's text. A session starts by running one turn; steering is the only later input. */
@@ -183,6 +184,7 @@ export interface AgentSession {
 }
 
 export interface AgentAdapter {
+  readonly readOnlyResume?: boolean;
   readonly agentId: AgentId;
   readonly transport: TransportKind;
   readonly capabilities: AgentCapabilities;
