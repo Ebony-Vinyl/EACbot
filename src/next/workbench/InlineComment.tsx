@@ -1,3 +1,4 @@
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { useMemo, useState, useRef } from "react";
 import type { Mission } from "../../../packages/contracts/mission";
 import { apiClient, steerMission } from "../../../packages/client-runtime/api";
@@ -41,18 +42,14 @@ export function InlineComment({
   const recovery = mission.recovery;
   const running = mission.status === "running" && !!mission.activeRunId;
   const canResume = !running && !!recovery && !recovery.blocked;
-  async function submit() {
+  const [confirmation, confirm] = useState<{ line: number } | { revision: number; normal: boolean }>();
+  async function submit(confirmed = false) {
     if (pending.current || !enabled || !line || !draft.trim() || (!running && !canResume) || message.length > 500)
       return;
-    if (
-      canResume &&
-      !window.confirm(
-        recovery?.normal
-          ? "这次续接会恢复正常权限，Agent 可以修改文件，修改前仍按审批设置询问。确认发送批注？"
-          : "本次仅恢复只读检查，Agent 只能检查和汇报。确认发送批注？",
-      )
-    )
+    if (canResume && !confirmed) {
+      confirm({ revision: mission.revision, normal: !!recovery?.normal });
       return;
+    }
     pending.current = true;
     setBusy(true);
     report("");
@@ -87,6 +84,41 @@ export function InlineComment({
   if (!lines.length) return <p>没有可批注的文本行</p>;
   return (
     <div className="wb-comments">
+      {confirmation && (
+        <ConfirmDialog
+          open
+          title={"line" in confirmation ? "切换批注行" : "发送批注"}
+          body={
+            "line" in confirmation
+              ? "放弃当前行未发送的批注？"
+              : confirmation.normal
+                ? "这次续接会恢复正常权限，Agent 可以修改文件，修改前仍按审批设置询问。确认发送批注？"
+                : "本次仅恢复只读检查，Agent 只能检查和汇报。确认发送批注？"
+          }
+          tone={"line" in confirmation ? "danger" : "neutral"}
+          confirmLabel={"line" in confirmation ? "放弃批注" : "确认发送"}
+          cancelLabel="取消"
+          onCancel={() => confirm(undefined)}
+          onConfirm={() => {
+            confirm(undefined);
+            if ("line" in confirmation) {
+              select(confirmation.line);
+              edit("");
+              report("");
+              return;
+            }
+            if (
+              !canResume ||
+              confirmation.revision !== mission.revision ||
+              confirmation.normal !== !!recovery?.normal
+            ) {
+              report("任务状态已变化，请重新确认。");
+              return;
+            }
+            void submit(true);
+          }}
+        />
+      )}
       <p>选择行号添加批注。仅发送位置和批注内容。</p>
       {lines.slice(0, limit).map((row, i) => (
         <div key={i}>
@@ -96,7 +128,10 @@ export function InlineComment({
             disabled={busy}
             aria-pressed={active === i}
             onClick={() => {
-              if (active !== i && draft.trim() && !window.confirm("放弃当前行未发送的批注？")) return;
+              if (active !== i && draft.trim()) {
+                confirm({ line: i });
+                return;
+              }
               select(i);
               if (active !== i) edit("");
               report("");
