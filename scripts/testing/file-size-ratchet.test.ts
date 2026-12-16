@@ -12,11 +12,11 @@ import { lineCount, serverLines, sourceFiles } from "../source-files.mjs";
 
 const HARD_CAP = 2000;
 const LISTED_FROM = 1000;
-const SERVER_LINES = 249246;
+const SERVER_LINES = 249223;
 
 const LINES: Record<string, number> = {
   "server/index.ts": 15751,
-  "src/state/store.tsx": 3222,
+  "src/state/store.tsx": 3221,
   "electron/main.mjs": 3127,
   "server/store.ts": 2307,
   "server/drivers/claude.ts": 2095,

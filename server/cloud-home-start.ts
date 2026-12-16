@@ -53,7 +53,7 @@ export function edgeHold(raw: string | undefined): string {
   return match && Number(match[1]) <= 120 ? `${Number(match[1])}s` : "0s";
 }
 
-/** How a home on its owner's server is reached (docs/cloud-pro.md, "On your own server"); never set on Fly. */
+/** How a home on its owner's server is reached (docs/team-cloud.md, "On your own server"); never set on Fly. */
 export const OWN_SERVER_EDGE_KEYS = ["EAC_CLOUD_EDGE_TLS", "EAC_CLOUD_TRUSTED_PROXIES", "EAC_CLOUD_CLIENT_IP_HEADER", "EAC_CLOUD_TUNNEL_TOKEN"] as const;
 const EDGE_CONFIG_DIR = "/app/cloud";
 export const EDGE_ROUTES_FILE = "edge-routes.caddy";
@@ -366,7 +366,7 @@ export function startCloudHome(processEnv: NodeJS.ProcessEnv = process.env) {
   const home = processEnv.HOME || "/data";
   const env = root ? { ...processEnv, ...readCloudSecretsFile(home) } : processEnv;
   const config = cloudHomeConfiguration(env);
-  if (!config) throw new Error("This image runs a My Cloud machine for EACbot Cloud; set its boot contract (docs/cloud-pro.md).");
+  if (!config) throw new Error("This image runs a My Cloud machine for EACbot Cloud; set its boot contract (docs/team-cloud.md).");
   // Logged here once: the server child never sees what they are about.
   for (const warning of config.warnings) console.warn(`cloud home: ${warning}`);
   const { server, edge, edgeFiles, tunnelToken, secrets, dropped } = cloudHomeChildEnvironments(config, env, home);
