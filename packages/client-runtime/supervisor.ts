@@ -48,8 +48,12 @@ function wake() {
   connection?.wake();
 }
 
-function foreground() {
-  if (document.visibilityState === "visible") wake();
+let foreground: ((wake:()=>void)=>()=>void) | undefined;
+let detach: (()=>void) | undefined;
+export function installForeground(subscribe:(wake:()=>void)=>()=>void) {
+  detach?.();
+  foreground=subscribe;
+  detach=subscribers.size ? subscribe(wake) : undefined;
 }
 
 export function subscribeLiveEvents(handlers: Subscriber) {
@@ -58,7 +62,7 @@ export function subscribeLiveEvents(handlers: Subscriber) {
   if (subscribers.size === 1) {
     unsubscribe = subscribeAuth(restart);
     globalThis.addEventListener?.("online", wake);
-    globalThis.document?.addEventListener("visibilitychange", foreground);
+    detach=foreground?.(wake);
     restart();
   } else {
     listener.onSession?.(authSnapshot().status === "paired");
@@ -75,7 +79,8 @@ export function subscribeLiveEvents(handlers: Subscriber) {
     unsubscribe?.();
     unsubscribe = undefined;
     globalThis.removeEventListener?.("online", wake);
-    globalThis.document?.removeEventListener("visibilitychange", foreground);
+    detach?.();
+    detach=undefined;
     connection?.close();
     connection = undefined;
     status = "closed";

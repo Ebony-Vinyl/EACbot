@@ -1,3 +1,4 @@
+import { installForeground } from "../packages/client-runtime/supervisor";
 import { adoptAppSession } from "./next/foundation/app-session";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -44,6 +45,11 @@ async function chooseRoot(): Promise<React.ReactNode> {
     return <PairPage initialCode={takePairingCodeFromLocation()} initialEmail={takeInvitedEmailFromLocation()} />;
   }
   const session = await readSessionState();
+  installForeground(wake => {
+    const visible = () => { if (document.visibilityState === "visible") wake(); };
+    document.addEventListener("visibilitychange", visible);
+    return () => document.removeEventListener("visibilitychange", visible);
+  });
   adoptAppSession(session);
   if (session.kind === "unauthenticated") {
     await pageLanguage;
