@@ -103,6 +103,10 @@ export class BotHomes {
       throw new ApiError("invalid_soul", "可信人格记录无效", 409);
     return row.soul;
   }
+  workingDirectory(id: string) {
+    this.get(id);
+    return directory(join(directory(this.root), id));
+  }
   prompt(id: string) {
     return soulSystemPrompt(this.trusted(id));
   }

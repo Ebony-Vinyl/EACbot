@@ -143,6 +143,11 @@ export const SCHEMA_STATEMENTS: readonly string[] = [
     id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL REFERENCES workspaces(id),
     mission_id TEXT UNIQUE REFERENCES missions(id), agent_instance_id TEXT, title TEXT NOT NULL, created_at TEXT NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS bot_threads (
+    mission_id TEXT PRIMARY KEY REFERENCES threads(mission_id) ON DELETE CASCADE,
+    bot_id TEXT NOT NULL, kind TEXT NOT NULL CHECK(kind IN ('main','other'))
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS bot_main ON bot_threads(bot_id) WHERE kind='main'`,
   `CREATE TABLE IF NOT EXISTS turn_items (
     thread_id TEXT NOT NULL REFERENCES threads(id), event_seq INTEGER NOT NULL REFERENCES mission_events(seq),
     run_id TEXT, kind TEXT NOT NULL, PRIMARY KEY(thread_id, event_seq)
