@@ -1,18 +1,10 @@
-import { z } from "zod";
+import {decision} from "../../packages/contracts/legacy-access.ts";
 import { featureOwner } from "../host/builtin-features.ts";
 import { instanceConfigs, type AppConfig } from "../config.ts";
-import { policyFor, capability } from "../drivers/legacy-caps.ts";
+import { policyFor } from "../drivers/legacy-caps.ts";
 import { mmxSource } from "../drivers/mmx-source.ts";
 import type { RouteHandler } from "./table.ts";
 
-const decision = z
-  .object({
-    id: z.string(),
-    source: z.string(),
-    origin: z.string(),
-    action: z.union([capability, z.literal("confirm"), z.literal("reload")]),
-  })
-  .strict();
 export function legacyAccess(
   cfg: AppConfig,
   paused: (id: string) => boolean,
@@ -41,14 +33,17 @@ export function legacyAccess(
       if (input) {
         if (input.source !== source || input.origin !== origin || busy())
           return json(res, 409, { error: "实例状态变化，请刷新" });
-        if (input.action === "confirm") {
+        if(input.revoke){
+          if(input.action==="confirm"||input.action==="reload"||!policy.data.grants.includes(input.action))return json(res,409,{error:"授权已变化"});
+          policy.data.grants=policy.data.grants.filter(k=>k!==input.action);
+        } else if (input.action === "confirm") {
           if (!pending || !mmx || new URL(mmx.url).protocol !== "https:")
             return json(res, 400, { error: "无法确认此地址" });
           policy.data.origin = origin;
         } else if (input.action !== "reload" && !policy.allowed(input.action)) {
           policy.data.grants.push(input.action);
         }
-        policy.update(input.action + " " + origin, "local-owner");
+        policy.update((input.revoke?"revoke ":"")+input.action + " " + origin, "local-owner");
         await refresh(id);
         return json(res, 200, { ok: true });
       }

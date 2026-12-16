@@ -10,7 +10,8 @@ import {
 } from "node:fs";
 import { z } from "zod";
 import { requireString, rejectUnknownFields } from "../http/validate.ts";
-import { scanCopy, sha, invalid } from "./legacy-source.ts";
+import { readService } from "./scan-client.ts";
+import { sha, invalid } from "./legacy-source.ts";
 import type { BotHomes } from "./home.ts";
 import { reads } from "./check-access.ts";
 
@@ -167,16 +168,16 @@ export async function bindService(
   const { name, kind } = item;
   const { dir, file } = location(bots, id, kind, name);
   const { value } = archive(bots, id);
+  function verifyCurrent(){
+    const current=location(bots,id,kind,name);
+    if(current.dir!==dir||current.file!==file||JSON.stringify(archive(bots,id).value)!==JSON.stringify(value))invalid("档案已变化，请重新确认");
+  }
   let raw = input.config;
   if (input.copy === true) {
     if (!item.copy || raw !== undefined)
       invalid("没有可核对的摘要，请重新填写");
-    scanCopy(requireString(input, "source"), bots.dataRoot, (config) => {
-      raw =
-        kind === "mcp"
-          ? (config.mcpServers as Record<string, unknown> | undefined)?.[name]
-          : config.composio;
-    });
+    raw = await readService(requireString(input, "source"),bots.dataRoot,kind,name);
+    verifyCurrent();
     const expected =
       kind === "mcp"
         ? value.mcp.find((s) => s.name === name)?.digest
@@ -193,6 +194,7 @@ export async function bindService(
   }
   if (kind === "mcp") {
     const config = spec.parse(raw);
+    verifyCurrent();
     save(dir, file, { mcpServers: { [name]: config } });
   } else {
     const c = project.parse(raw);
@@ -228,6 +230,7 @@ export async function bindService(
       invalid("原会话地址无效");
     const digest =
       value.connectorReads?.digest ?? sha(JSON.stringify([id, "manual"]));
+    verifyCurrent();
     save(dir, file, {
       bot: id,
       tool: name,

@@ -35,6 +35,7 @@ export interface Mission {
   readonly privateCheck?: boolean;
   readonly workerBotId?: string;
   readonly botId?: string;
+  readonly foldGroup?: string;
   readonly botThread?: "main" | "other";
   readonly threadId?: string;
   readonly workspaceId?: string;

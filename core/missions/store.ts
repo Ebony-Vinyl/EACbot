@@ -347,9 +347,14 @@ export class MissionStore {
   private missionWithExtras(row: Row): Mission {
     const id = text(row, "id");
     const thread = this.db.prepare("SELECT id, workspace_id, agent_instance_id, bot_id, kind, (SELECT bot FROM worker_dispatches WHERE worker=threads.mission_id) AS worker_bot FROM threads LEFT JOIN bot_threads USING(mission_id) WHERE mission_id = ?").get(id);
+    const first=thread?.bot_id ? String(this.db.prepare("SELECT accepted_command_id FROM runs WHERE mission_id=? ORDER BY attempt LIMIT 1").get(id)?.accepted_command_id??""):"";
+    const foldGroup=first.startsWith("qq-") ? "QQ · "+first.split(":")[1]?.slice(0,12)
+      : first.startsWith("automation-") ? "自动化 · "+first.slice(11,47)
+      : first.startsWith("room-") && this.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='room_lines'").get() ? "群聊 · "+String(row.title)+" · "+String(this.db.prepare("SELECT room FROM room_lines WHERE mission=?").get(id)?.room??id).slice(0,8) : undefined;
     return {
       ...(this.db.prepare("SELECT 1 FROM private_checks WHERE mission=?").get(id) ? {privateCheck:true} : {}),
       ...(typeof thread?.worker_bot === "string" ? { workerBotId: thread.worker_bot } : {}),
+      ...(foldGroup?{foldGroup}:{}),
       ...(typeof thread?.bot_id === "string" ? { botId: thread.bot_id, botThread: thread.kind === "main" ? "main" as const : "other" as const } : {}),
       ...(thread ? { threadId: String(thread.id), workspaceId: String(thread.workspace_id) } : {}),
       ...(typeof thread?.agent_instance_id === "string" ? { agentInstanceId: thread.agent_instance_id } : {}),

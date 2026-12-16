@@ -50,7 +50,7 @@ export function LegacyAccess({ onCount }: { onCount?: (n: number) => void }) {
     };
   }, [revision, onCount]);
   async function decide(
-    { id, origin, source }: Row,
+    { id, origin, source, grants }: Row,
     action: Cap | "confirm" | "reload",
   ) {
     setBusy(true);
@@ -58,7 +58,7 @@ export function LegacyAccess({ onCount }: { onCount?: (n: number) => void }) {
     try {
       await api(path, {
         method: "POST",
-        body: JSON.stringify({ id, origin, source, action }),
+        body: JSON.stringify({ id, origin, source, action, revoke:grants.some(k=>k===action) }),
       });
     } catch {
       setError(true);
@@ -119,11 +119,11 @@ export function LegacyAccess({ onCount }: { onCount?: (n: number) => void }) {
               <label key={k} className="block">
                 <input
                   type="checkbox"
-                  disabled={busy || row.grants.includes(k) || row.paused}
+                  disabled={busy || (!row.grants.includes(k) && row.paused)}
                   checked={row.grants.includes(k)}
                   onChange={() => void decide(row, k)}
                 />{" "}
-                额外允许{labels[k]}（记录到审计日志）
+                {row.grants.includes(k)?"取消勾选以撤销":"额外允许"}{labels[k]}（记录到审计日志）
               </label>
             ))}
         </section>

@@ -6,7 +6,6 @@ import { useEffect, useState } from "react";
 import { CreateMission } from "../personal/CreateMission";
 import { useEnvironments } from "../personal/foundation";
 import { selectMission, useDaozaiNavigation } from "@/lib/daozai/navigation";
-import { HermesView } from "../personal/HermesView";
 import { MissionCenter } from "../personal/MissionCenter";
 import { HerdrPage } from "./HerdrPage";
 import { Workbench } from "./Workbench";
@@ -31,6 +30,7 @@ export function WorkspaceTabs() {
   }
   useEffect(() => {
     if (navigation?.kind === "herdr") open("workspaceTabs.nativeTerminal");
+    else if (navigation?.kind === "mission" && navigation.missionId && !navigation.creating) { request(navigation.missionId); open("workspaceTabs.conversation"); }
     else if (navigation?.kind === "mission") open("workspaceTabs.missions");
     else open("workspaceTabs.conversation");
   }, [navigation]);
@@ -55,11 +55,6 @@ export function WorkspaceTabs() {
       {label === "sidebar.nav.computers" ? (tab === label ? <DesktopTab /> : null) : label === "workspaceTabs.conversation" ? <Workbench requestedMission={requested} onOpened={() => request(null)} /> : label === "workspaceTabs.nativeTerminal" ? <HerdrPage /> :
         navigation?.kind === "mission" && navigation.creating ?
           <CreateTask created={id => selectMission(id)} /> :
-        navigation?.kind === "mission" && navigation.missionId ?
-          <>
-            <button type="button" className="wb-button self-start" onClick={() => selectMission(null)}>← {t("workspaceTabs.missions")}</button>
-            <HermesView key={navigation.missionId} missionId={navigation.missionId} onSelectMission={id => selectMission(id)} />
-          </> :
         <MissionCenter selectedId={null}
           onSelect={task} onCreate={() => task(null)} />}
     </section>)}

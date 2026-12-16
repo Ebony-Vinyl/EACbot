@@ -17,7 +17,8 @@ import {
 } from "../http/validate.ts";
 import { inTransaction } from "../missions/db.ts";
 import type { BotHomes } from "./home.ts";
-import { scanCopy, invalid, sha, type Entry } from "./legacy-source.ts";
+import { scanOffline } from "./scan-client.ts";
+import { invalid, sha, type Entry } from "./legacy-source.ts";
 
 function folder(parent: string, name: string) {
   const p = join(parent, name);
@@ -36,8 +37,8 @@ export function registerLegacy(router: Router, bots: BotHomes) {
     bot TEXT PRIMARY KEY,first TEXT NOT NULL,latest TEXT NOT NULL);
     INSERT OR IGNORE INTO archive_versions SELECT id,payload,payload FROM legacy_archive WHERE kind='bot';`);
   const base = "/api/v1/legacy";
-  function prepare(source: string) {
-    const { entries, issues, active } = scanCopy(source, bots.dataRoot);
+  async function prepare(source: string) {
+    const { entries, issues, active } = await scanOffline(source, bots.dataRoot);
     const counts: Record<string, number> = {
       bot: 0,
       group: 0,
@@ -117,7 +118,7 @@ export function registerLegacy(router: Router, bots: BotHomes) {
     if (input.copy !== true) invalid("仅能导入已离线的副本");
     const source = requireString(input, "source", { maxLength: 4096 });
     try {
-      const { rows, report } = prepare(source);
+      const { rows, report } = await prepare(source);
       if (input.proof === undefined) return { status: 200, body: report };
       if (input.proof !== report.proof) invalid("来源或目标已变化，请重新预检");
       if (report.active.length && input.interrupt !== true)

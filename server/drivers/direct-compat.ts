@@ -108,9 +108,9 @@ export function directGuard(
 ) {
   const policy = policyFor(id, original, root)!;
   const url = (resolved.config as { url: string }).url;
-  const check = () => {
+  const check = (reuse=false) => {
     if (original.driver !== "minimax") return;
-    const next = mmxSource(original.config, original.environment);
+    const next = mmxSource(original.config, original.environment,reuse);
     if (next.url !== url || next.key !== resolved.environment?.MINIMAX_API_KEY)
       throw Error("实例配置已变化，请在设置中重新核对");
   };

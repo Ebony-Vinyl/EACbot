@@ -423,7 +423,7 @@ export class MissionRuntime {
         {
           missionId: mission.id,
           runId: run.id,
-          prompt: mission.privateCheck ? mission.prompt : botIdentity(this.db, mission.id) + mission.prompt,
+          prompt: mission.prompt, persona:mission.privateCheck?"":botIdentity(this.db,mission.id),
           ...(mission.model !== undefined ? { model: mission.model } : {}),
           environmentId: mission.environment.id,
           ...this.routing(mission),
@@ -458,7 +458,7 @@ export class MissionRuntime {
           runId: run.id,
           readOnlyResume,
           afterSequence: run.lastAdapterSeq,
-          prompt: (botContext(this.db, mission.id)?.identity ?? "") + (message?.trim() || (mission.prompt.trim() === RESUME_MESSAGE ? "只汇报当前进展，等待主人指示。" : RESUME_MESSAGE)),
+          persona:botContext(this.db, mission.id)?.identity ?? "", prompt: (message?.trim() || (mission.prompt.trim() === RESUME_MESSAGE ? "只汇报当前进展，等待主人指示。" : RESUME_MESSAGE)),
           ...(mission.model !== undefined ? { model: mission.model } : {}),
           environmentId: mission.environment.id,
           ...this.routing(mission),

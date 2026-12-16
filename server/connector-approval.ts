@@ -69,9 +69,11 @@ function describe(cfg: AppConfig, bot: Bot, rows: Audit[]) {
     },
   };
 }
+import {metadataCache} from "../packages/core-gateway/metadata-cache.ts";
+const cached=metadataCache(records);
 export function approvedProject(cfg: AppConfig, bot: Bot) {
   try {
-    return describe(cfg, bot, records()).view.approved;
+    return describe(cfg, bot, cached(path())).view.approved;
   } catch {
     return false;
   }

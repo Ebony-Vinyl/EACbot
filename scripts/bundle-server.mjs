@@ -174,4 +174,5 @@ writeFileSync(join(root, "dist-server", "package.json"), `${JSON.stringify({ typ
 // the server's keys, so nothing reads the copies.
 rmSync(join(root, "dist-server", "src", "locales"), { recursive: true, force: true });
 
+await build({ entryPoints: [join(root,"core/bots/scan-worker.ts")], bundle:true, platform:"node", target:"node24", format:"esm", outfile:join(root,"dist-server/scan-worker.js"), banner:NODE_REQUIRE });
 await build({ entryPoints: [join(root, "core/bootstrap/main.ts")], bundle: true, platform: "node", target: "node24", format: "esm", outfile: join(root, "dist-server/task-core.js"), banner: NODE_REQUIRE });
