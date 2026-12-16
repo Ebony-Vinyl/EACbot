@@ -1,3 +1,4 @@
+import {useFeatures} from "@/lib/builtin-features";
 import { openWorkbenchTab } from "@/lib/daozai/navigation";
 import { Bot, Music4, TerminalSquare } from "lucide-react";
 import { CloudComputerIcon } from "./CloudComputerIcon";
@@ -20,6 +21,7 @@ export function SidebarCommandPages({ icons, large }: {
   /** Simple's rows, sized as its bots' rows are. */
   large: boolean;
 }) {
+  const features=useFeatures();
   const { state, dispatch } = useStore();
   return (
     <nav data-sidebar-command-pages="" aria-label={t("workspaceTabs.views")} className={icons ? "flex flex-col items-center" : "px-2 pb-1"}>
@@ -72,7 +74,7 @@ export function SidebarCommandPages({ icons, large }: {
           </button>
         );
       })}
-      {(() => {
+      {features.music && (() => {
         const active = state.activeView === "music";
         const label = t(MUSIC_ROW.labelKey as never);
         const onClick = () => dispatch({ type: "showMusic" });

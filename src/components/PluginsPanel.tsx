@@ -1,3 +1,5 @@
+import { PluginShortcuts } from "./PluginShortcuts";
+import {BuiltinFeatures} from "./BuiltinFeatures";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, ChevronRight, Loader2, Puzzle, RefreshCw, Search, Server, TriangleAlert, Users, X } from "lucide-react";
 import { ExtensionsCatalog } from "./ExtensionsCatalog";
@@ -609,35 +611,8 @@ export function PluginsPanel() {
         </header>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-7 sm:px-7">
-          {/* The two EACbot-extension surfaces, one click from the top: installable plugins and platform dashboards. */}
-          <div className="mb-4 grid gap-2 @container sm:grid-cols-2">
-            <button
-              type="button"
-              data-apps-entry="extensions"
-              onClick={() => setExtensionsOpen(true)}
-              className="flex items-center gap-3 rounded-xl border border-hairline/40 bg-control/30 px-3.5 py-3 text-left transition-colors hover:bg-raised"
-            >
-              <Puzzle size={20} className="shrink-0 text-accent" />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-[14px] font-semibold text-ink">{t("extensions.title")}</span>
-                <span className="block truncate text-[12px] text-ink-secondary">{t("extensions.subtitle")}</span>
-              </span>
-              <ChevronRight size={16} aria-hidden="true" className="shrink-0 text-ink-secondary rtl:-scale-x-100" />
-            </button>
-            <button
-              type="button"
-              data-apps-entry="platforms"
-              onClick={() => setPlatformsOpen(true)}
-              className="flex items-center gap-3 rounded-xl border border-hairline/40 bg-control/30 px-3.5 py-3 text-left transition-colors hover:bg-raised"
-            >
-              <Users size={20} className="shrink-0 text-accent" />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-[14px] font-semibold text-ink">{t("platforms.title")}</span>
-                <span className="block truncate text-[12px] text-ink-secondary">{t("platforms.subtitle")}</span>
-              </span>
-              <ChevronRight size={16} aria-hidden="true" className="shrink-0 text-ink-secondary rtl:-scale-x-100" />
-            </button>
-          </div>
+          <BuiltinFeatures />
+          <PluginShortcuts extensions={() => setExtensionsOpen(true)} platforms={() => setPlatformsOpen(true)} />
           <DomesticPlatformsSection
             onOpen={(platform) => {
               dispatch({ type: "showPlatform", platform });
