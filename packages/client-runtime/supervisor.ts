@@ -19,13 +19,24 @@ function setStatus(next: LiveEventStatus) {
   publish(listener => listener.onStatus?.(next));
 }
 
-function restart() {
+function selected() {
+  return [...subscribers].find(listener => listener.checkpoint);
+}
+
+function restart(credentials = true) {
+  const initialCursor = credentials ? null : connection?.lastEventId();
   connection?.close();
   connection = undefined;
   const active = authSnapshot().status === "paired";
-  publish(listener => listener.onSession?.(active));
+  if (credentials) publish(listener => listener.onSession?.(active));
   if (!active || subscribers.size === 0) return;
+  const focus = selected();
   connection = connectLiveEvents({
+    initialCursor,
+    checkpoint: focus?.checkpoint,
+    onHistory: frame => publish(listener => {
+      if (listener.checkpoint?.().missionId === frame.missionId) listener.onHistory?.(frame);
+    }),
     onEvent: event => publish(listener => listener.onEvent(event)),
     onResync: reason => publish(listener => listener.onResync(reason)),
     onShutdown: reason => publish(listener => listener.onShutdown?.(reason)),
@@ -52,9 +63,15 @@ export function subscribeLiveEvents(handlers: Subscriber) {
   } else {
     listener.onSession?.(authSnapshot().status === "paired");
     listener.onStatus?.(status);
+    if (selected() === listener) restart(false);
   }
   return () => {
-    if (!subscribers.delete(listener) || subscribers.size) return;
+    const focus = selected();
+    if (!subscribers.delete(listener)) return;
+    if (subscribers.size) {
+      if (focus === listener) restart(false);
+      return;
+    }
     unsubscribe?.();
     unsubscribe = undefined;
     globalThis.removeEventListener?.("online", wake);

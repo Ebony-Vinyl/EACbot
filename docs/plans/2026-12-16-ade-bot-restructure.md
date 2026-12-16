@@ -247,6 +247,12 @@ macOS 和 Windows 的 Release 任务在上传前复制本机架构的桌面产�
 
 ### 阶段 1：一个入口、一份合同
 
+**状态（2026-12-16）**　1.1–1.4 已合入（#54–#57），1.5 已完成本地隔离验证。登录映射与同源网关已覆盖，桌面 UI 与自托管网页的真实单次登录、安卓和 Windows 实机仍待验收。
+
+一条共享 SSE 传递具名通知。服务端将选中任务 16 ms 内的连续更新合成一帧 `mission.history`，凭日志序号与事件 ID 续传。未指定任务的连接不带正文。并行订阅时首个任务接收正文推送，其他任务按通知增量拉取。全局 SSE 游标只用于通知重放。缺失或不匹配的日志断点、超过 128 条或编码后超过 1 MiB 时改读快照，每页最多 500 条，整份读完再替换。关闭订阅或切换凭据时丢弃本地断点。阶段 2 引入 Thread 前，使用 missionId 标识会话。
+
+复验运行 `EAC_TEST_OFFLINE_30S=1 pnpm exec vitest run --config core/vitest.config.ts core/http/api.test.ts core/http/streams.test.ts`。临时回环服务关闭 SSE 连接 30 秒，期间写入交错通知及合成文本，恢复后拼接得到“一二三”，再次续传为空。此项没有切断宿主机网络。真机复验时在隔离账户打开两段会话，断网 30 秒，另一端分别追加可辨认的文本。恢复后对照两份任务历史检查顺序、重复、串话和是否要求再次登录。
+
 **12–19 人日**。协议包和同源代理 4–6，身份统一 3–5，客户端重连与增量订阅 5–8。
 
 | PR | 内容 |
@@ -349,6 +355,8 @@ Hermes 不再单列一页，改为一个预置 Bot。
 3. 导入前后的 Bot 数、会话数、消息数、记忆文件逐一相符。
 
 ### 阶段 5：远程与移动
+
+待办：安卓或 Node 复用 client-runtime 前，把 supervisor 对 document 可见性和网络恢复事件的依赖改为由宿主注入。检查灵动岛退出时迟到的 getPrefs 响应。
 
 **20–33 人日**。SSH 和自有主机桌面 8–12，远程访问收敛 4–7，安卓、灵动岛与跨网真机验收 8–14。
 
@@ -475,7 +483,7 @@ Hermes 不再单列一页，改为一个预置 Bot。
 | 1.4 | T3 [`supervisor.ts`][t-supervisor]、[`registry.ts`][t-registry]、[`wakeups.ts`][t-wakeups] | 重连只有一个负责人；网络恢复、切回前台、凭据变化都作为“唤醒原因”交给它 | `src/next/foundation/{live,http,api,use-live-events,mission-store}.ts` |
 | 1.5 | T3 [`ThreadStream.ts`][t-resume]、[`ThreadLiveEventCoalescer.ts`][t-coalesce] | 落后不超过 128 条且不超过 1 MiB 就补发，否则发一份当前快照；连续更新先合并再发 | `core/events/hub.ts:91`、`core/http/sse.ts:16`、`core/http/events-route.ts:20` |
 
-1.5 不是从零做：`core` 已支持 `Last-Event-ID` 续传和“游标过旧”通知，缺的是让事件带上内容。
+1.5 的全局通知沿用 `Last-Event-ID`；`mission.history` 独立使用任务日志断点，避免用进程内通知序号代替持久化的会话进度。
 
 ### 阶段 2
 

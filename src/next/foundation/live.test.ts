@@ -250,7 +250,7 @@ describe("shared runtime", () => {
       expect(FakeSource.instances).toHaveLength(1);
       const first = FakeSource.instances[0]!;
       const event = { lastEventId: "9", data: JSON.stringify({ kind: "mission.updated", cursor: 9, at: new Date().toISOString() }) };
-      first.emit("message", event);
+      first.emit("mission.updated", event);
       first.emit("error");
       window.dispatchEvent(new Event("online"));
       document.dispatchEvent(new Event("visibilitychange"));

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { AgentDescriptor, ModelCatalogEntry } from "../../../packages/contracts/agents.ts";
 import type { Mission, MissionTreeNode } from "../../../packages/contracts/mission.ts";
-import type { MissionLogEntry } from "../../../packages/contracts/events.ts";
+import { watchMissionHistory, type HistorySnapshot } from "../../../packages/client-runtime/mission-history";
 import { apiClient, isApiError } from "../../../packages/client-runtime/http.ts";
 import type { Notification } from "../../../packages/client-runtime/notifications.ts";
 import { useLiveEvents } from "../../../packages/client-runtime/use-live-events.ts";
@@ -106,17 +106,27 @@ export function useMissionTree(missionId: string | null): Loadable<MissionTreeNo
   );
 }
 
-export interface HistoryPage {
-  readonly events: readonly MissionLogEntry[];
-  readonly nextSeq: number;
-}
+export type HistoryPage = HistorySnapshot;
 
-export function useMissionHistory(missionId: string | null, sinceSeq?: number): Loadable<HistoryPage> {
-  const query = sinceSeq !== undefined && sinceSeq > 0 ? `?since=${sinceSeq}` : "";
-  return useResource<HistoryPage>(
-    missionId === null ? null : () => request<HistoryPage>(`/missions/${encodeURIComponent(missionId)}/history${query}`),
-    [missionId, sinceSeq],
-  );
+export function useMissionHistory(missionId: string | null, sinceSeq = 0): Loadable<HistoryPage> {
+  const [state, setState] = useState<{ id: string; result: Loadable<HistoryPage> }>();
+  useEffect(() => {
+    setState(undefined);
+    if (!missionId) return;
+    const update = (result: Loadable<HistoryPage>) => setState({ id: missionId, result });
+    const refresh = () => subscription.refresh();
+    const subscription = watchMissionHistory(missionId, page => {
+      if (!page) return update({ status: "loading" });
+      const data = sinceSeq > 0 ? { events: page.events.filter(entry => entry.seq > sinceSeq), nextSeq: Math.max(sinceSeq, page.nextSeq) } : page;
+      update({ status: "ready", data, refresh });
+    }, error => {
+      update(requestErrorOf(error).status === 401
+        ? { status: "unauthorized" }
+        : { status: "error", message: actionFailureMessage(error), retry: refresh });
+    });
+    return subscription.close;
+  }, [missionId, sinceSeq]);
+  return state?.id === missionId ? state.result : { status: "loading" };
 }
 
 export function useAgents(): Loadable<readonly AgentDescriptor[]> {

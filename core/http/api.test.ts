@@ -1,3 +1,4 @@
+import type { MissionResumePage } from "../../packages/contracts/events.ts";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { createHttpFixture, type HttpFixture } from "./testing/fixture.ts";
@@ -600,3 +601,85 @@ function mission(id: string) {
     wakeGeneration: 0,
   };
 }
+
+describe("mission output resume", () => {
+  const output = (seq: number, text = String(seq)) => ({
+    seq, eventId: "event-" + seq, missionId: "m1", at: "2026-01-01T00:00:00.000Z",
+    source: "adapter" as const, type: "run.output", payload: { stream: "assistant", text },
+  });
+
+  it("bounds replay by count and UTF-8 bytes and rejects a mismatched checkpoint", async () => {
+    const f = await fixture();
+    const { token } = f.session();
+    f.missions.state.missions.set("m1", mission("m1"));
+    const entries = Array.from({ length: 129 }, (_, i) => output(i + 1));
+    f.missions.state.events.set("m1", entries);
+    const read = async (anchor = "event-1") => (await f.request("/api/v1/missions/m1/history?resume=1&since=1&anchor=" + anchor, { token })).json();
+    expect(await read()).toMatchObject({ mode: "delta", nextSeq: 129 });
+    expect(await read("other")).toMatchObject({ mode: "snapshot" });
+    entries.push(output(130));
+    expect(await read()).toMatchObject({ mode: "snapshot", nextSeq: 130 });
+    f.missions.state.events.set("m1", [output(1), output(3, "文".repeat(350000))]);
+    expect(await read()).toMatchObject({ mode: "snapshot", nextSeq: 3 });
+    f.missions.state.events.set("m1", Array.from({ length: 501 }, (_, i) => output(i + 1)));
+    expect(await read()).toMatchObject({ mode: "snapshot", nextSeq: 500, hasMore: true });
+  });
+
+  it("resumes the selected mission after losing the event connection", async () => {
+    const f = await fixture();
+    const { token } = f.session();
+    f.missions.state.missions.set("m1", mission("m1"));
+    const entries = [output(1, "一")];
+    f.missions.state.events.set("m1", entries);
+    const path = "/api/v1/missions/m1/history?resume=1";
+    const before = await (await f.request(path, { token })).json() as MissionResumePage;
+    f.composed.publish({ kind: "mission.updated", missionId: "m1" });
+    const initial = await f.readEvents("/api/v1/events?mission=m1&lastEventId=0", token, { until: body => body.includes("event: mission.history") });
+    expect(initial).toContain("id: 1");
+    expect(initial).toContain('"text":"一"');
+    entries.push(output(3, "二"), output(7, "三"));
+    for (const missionId of ["m2", "m1", "m1"]) f.composed.publish({ kind: "mission.updated", missionId });
+    if (process.env.EAC_TEST_OFFLINE_30S === "1") await new Promise(resolve => setTimeout(resolve, 30_000));
+    const resumed = await f.readEvents("/api/v1/events?mission=m1&since=1&anchor=event-1&lastEventId=1", token, { until: body => body.includes("event: mission.history") });
+    expect(resumed).not.toContain("id: 1");
+    expect(resumed).toContain("id: 4");
+    const after = await (await f.request(path + "&since=1&anchor=event-1", { token })).json() as MissionResumePage;
+    expect(after.mode).toBe("delta");
+    expect(resumed).toContain(JSON.stringify(after));
+    expect(resumed).not.toContain('"text":"一"');
+    expect([...before.events, ...after.events].map(entry => entry.payload.text).join("")).toBe("一二三");
+    expect(await (await f.request(path + "&since=7&anchor=event-7", { token })).json()).toMatchObject({ mode: "delta", events: [] });
+  }, 40_000);
+});
+
+it("coalesces a burst into one live frame without broadcasting the other mission's text", async () => {
+  const f = await fixture();
+  const { token } = f.session();
+  const entry = (missionId: string, seq: number, text: string) => ({
+    missionId, seq, eventId: "event-" + seq, at: "2026-01-01T00:00:00.000Z",
+    source: "adapter" as const, type: "run.output", payload: { stream: "assistant", text },
+  });
+  f.missions.state.missions.set("m1", mission("m1"));
+  f.missions.state.missions.set("m2", mission("m2"));
+  f.missions.state.events.set("m2", [entry("m2", 2, "unrelated")]);
+  const entries = [entry("m1", 1, "first")];
+  f.missions.state.events.set("m1", entries);
+  let sent = false;
+  const text = await f.readEvents("/api/v1/events?mission=m1", token, {
+    until(body) {
+      if (!sent && body.includes('"text":"first"')) {
+        sent = true;
+        f.composed.publish({ kind: "mission.updated", missionId: "m2" });
+        for (const seq of [3, 4, 5]) {
+          entries.push(entry("m1", seq, "part" + seq));
+          f.composed.publish({ kind: "mission.updated", missionId: "m1" });
+        }
+      }
+      return body.includes('"text":"part5"');
+    },
+  });
+  expect(text.match(/event: mission.history/g)).toHaveLength(2);
+  expect(text).not.toContain("unrelated");
+  expect(text).toContain('"mode":"delta"');
+  expect(text).toContain('"text":"part5"');
+});
