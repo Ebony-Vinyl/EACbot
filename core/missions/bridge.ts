@@ -179,10 +179,11 @@ export class CoreAgentBridge implements ProtocolAdapter {
     extra: Pick<SessionCreateInput, "resumeCursor">,
   ): Promise<AdapterHandle> {
     const model = toCoreModel(request.model);
+    const cwd = request.policy?.cwd ?? this.options.cwd;
     const session = await this.options.adapter.create({
       sessionId: request.runId,
       prompt: request.prompt,
-      ...(this.options.cwd !== undefined ? { cwd: this.options.cwd } : {}),
+      ...(cwd !== undefined ? { cwd } : {}),
       ...(this.options.env !== undefined ? { env: this.options.env } : {}),
       ...(this.options.system !== undefined ? { system: this.options.system } : {}),
       ...(model !== undefined ? { model } : {}),

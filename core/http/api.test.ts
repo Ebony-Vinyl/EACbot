@@ -683,3 +683,17 @@ it("coalesces a burst into one live frame without broadcasting the other mission
   expect(text).toContain('"mode":"delta"');
   expect(text).toContain('"text":"part5"');
 });
+
+it("accepts registered target identifiers only from owners and never accepts a raw working path", async () => {
+  const f = await fixture();
+  const create = (token: string, extra: Record<string, string>) => f.request("/api/v1/missions", {
+    method: "POST", token, headers: { "content-type": "application/json" },
+    body: JSON.stringify({ commandId: "select", title: "demo", prompt: "go", agent: "pi", environment: env(), ...extra }),
+  });
+  const target = { workspaceId: "w", agentInstanceId: "pi-b" };
+  const owner = f.session("owner");
+  expect((await create(f.session("device").token, target)).status).toBe(403);
+  expect((await create(owner.token, { cwd: "/tmp" })).status).toBe(400);
+  expect((await create(owner.token, target)).status).toBe(201);
+  expect(f.missions.attempts).toMatchObject([target]);
+});

@@ -13,6 +13,8 @@ import { MissionNotFoundError, RevisionConflictError, RunNotFoundError } from ".
 import { integer, json, missionFromRow, runFromRow, text, type Row } from "./rows.ts";
 
 export interface CreateMissionInput {
+  readonly workspaceId?: string;
+  readonly agentInstanceId?: string;
   readonly title: string;
   readonly prompt: string;
   readonly agent: AgentKind;
@@ -87,7 +89,7 @@ export class MissionStore {
           now,
           now,
         );
-      attachThread(this.db, id, input.environment.id, input.title, now);
+      attachThread(this.db, id, input.environment.id, input.title, now, input.workspaceId, input.agentInstanceId);
       if (input.parentMissionId !== undefined) {
         this.bumpMission(input.parentMissionId, now);
         this.waitOnChildren(input.parentMissionId, now);

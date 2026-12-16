@@ -272,3 +272,34 @@ describe("recovery after a crash", () => {
     expect(settled.nativeOutcome).toBe("succeeded");
   });
 });
+
+it("keeps the original instance for controls and resume after the default changes", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "instance-routing-"));
+  const original = new FakeAdapterRegistry().adapter("hermes");
+  const replacement = new FakeAdapterRegistry().adapter("hermes");
+  const openRuntime = (defaultId: string) => new MissionRuntime({
+    databasePath: join(dir, "missions.db"),
+    defaultInstance: () => defaultId,
+    adapters: () => replacement,
+    instanceAdapter: (_, id) => id === "first" ? original : replacement,
+  });
+  let runtime = openRuntime("first");
+  try {
+    const missionId = await createMission({ runtime });
+    const mission = runtime.store.requireMission(missionId);
+    expect(mission.agentInstanceId).toBe("first");
+    runtime.close();
+    runtime = openRuntime("second");
+    await runtime.execute({ type: "run.interrupt", commandId: "stop", missionId, expectedRevision: mission.revision });
+    expect(original.interrupts).toEqual([mission.activeRunId]);
+    expect(replacement.interrupts).toEqual([]);
+    const result = await runtime.execute({
+      type: "mission.resume", commandId: "again", missionId, expectedRevision: runtime.store.requireMission(missionId).revision,
+    });
+    expect(original.sessionOf(result.runId!)).toBeDefined();
+    expect(replacement.sessionOf(result.runId!)).toBeUndefined();
+  } finally {
+    runtime.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

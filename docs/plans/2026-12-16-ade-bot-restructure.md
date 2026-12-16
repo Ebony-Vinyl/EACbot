@@ -372,6 +372,8 @@ Hermes 不再单列一页，改为一个预置 Bot。
 
 ### 阶段 6：拆除与收尾
 
+归档任务事件时同步处理引用事件序号的 `turn_items`。阶段 2 各类副作用确定后，为已完成的 `effect_outbox` 记录制定保留策略，未确认记录继续保留供对账。
+
 **30–48 人日**。插件化和启用状态迁移 8–12，已确认的删除与旧服务逐项退出 12–20，入口接管、目录迁移、升级回退与发版 10–16。
 
 | PR | 内容 |
@@ -490,7 +492,7 @@ Hermes 不再单列一页，改为一个预置 Bot。
 | PR | 先看 | 借什么 | EACbot 落点 |
 | --- | --- | --- | --- |
 | 2.1 | T3 [`EventSink.ts`][t-sink]、[`EffectOutbox.ts`][t-outbox]、[`EffectWorker.ts`][t-worker]、[发件箱表结构][t-tables] | 事件与待执行的副作用同一事务落库，提交后由 worker 领取 | `core/missions/schema.ts`、`core/missions/command-service.ts:17`、`core/missions/store.ts:46` |
-| 2.2 | T3 [`ProviderAdapter.ts`][t-adapter]、[`instanceIdentity.ts`][t-instance] | 工作目录和权限一起放进运行策略；按实例编号找适配器 | `packages/agent-protocol/adapter.ts:7`、`core/missions/bridge.ts:73,200`、`core/bootstrap/production.ts:208-222` |
+| 2.2 | T3 [`ProviderAdapter.ts`][t-adapter]、[`instanceIdentity.ts`][t-instance] | 工作目录和权限一起放进运行策略；按实例编号找适配器 | `packages/contracts/adapter.ts:7`、`core/missions/bridge.ts:73,200`、`core/bootstrap/production.ts:208-222` |
 | 2.3 | 见下方单列 | | 新建 `core/workspaces/` |
 | 2.4 | T3 [`adapterContract.ts`][t-contract]、[`replayTranscript.ts`][t-replay]、[`CodexAdapter.ts`][t-codex]、[`ClaudeAdapter.ts`][t-claude]、[`ProviderRuntimeRecoveryService.ts`][t-recover] | 同一组场景测所有适配器；录制真实会话再回放；重启后先对账再接新任务 | `core/agents/adapters/{claude,codex}/`；行为对照 `server/drivers/{claude,codex}.ts`；解除 `core/herdr/sessions.ts:79,87,167` 的 Codex 限定 |
 | 2.5 | Orca [`workspace-layout-model.ts`][o-layout]；T3 [`terminal/Manager.ts`][t-term] | 对话和终端是同一个标签的两种视图（`viewMode`） | `core/terminal/service.ts:294`、`src/next/workbench/{HerdrConversation,TerminalSurface}.tsx` |

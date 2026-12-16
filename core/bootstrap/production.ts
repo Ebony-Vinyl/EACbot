@@ -8,12 +8,6 @@ import { modelRef } from "../../packages/contracts/model.ts";
  * options, so a test can compose the same object graph against a temporary
  * directory and scripted children. Starting the HTTP server is a separate step
  * (`startServer`), and this module never performs it.
- *
- * One protocol limitation is visible here: the mission wire type names an agent
- * by `AgentKind`, so a task command can only say "hermes", not which of two
- * configured hermes instances. When several instances share a kind, the first
- * enabled one in the file serves every task of that kind; the rest are reported
- * in `skipped` with that reason. `instanceFor` reports which one won.
  */
 
 import { mkdirSync } from "node:fs";
@@ -96,7 +90,7 @@ export function buildProductionComposition(options: ProductionCompositionOptions
   const config = loadCoreConfig(options.configPath ?? join(options.dataDir, "core.json"));
   const configuredKinds = new Set(config.config.agents.map((agent) => agent.agentId));
   const discovered = (options.discoveredAgents ?? []).filter((agent) => !configuredKinds.has(agent.agentId));
-  const built = buildInstances({ ...config.config, agents: [...config.config.agents, ...discovered] }, options, options.onError);
+  const built = buildInstances({ ...config.config, agents: [...config.config.agents, ...discovered] }, options);
   mkdirSync(options.dataDir, { recursive: true, mode: 0o700 });
 
   const catalog = new ProbedAgentCatalog({
@@ -125,7 +119,12 @@ export function buildProductionComposition(options: ProductionCompositionOptions
 
   const runtime = new MissionRuntime({
     databasePath: join(options.dataDir, "missions.db"),
-    adapters: (kind) => built.adapters.get(kind),
+    defaultInstance: kind => built.instanceFor.get(kind),
+    instanceAdapter: (kind, id) => {
+      const adapter = built.adapters.get(id);
+      return adapter?.kind === kind ? adapter : undefined;
+    },
+    adapters: kind => built.adapters.get(built.instanceFor.get(kind) ?? ""),
     ...(options.now !== undefined ? { now: options.now } : {}),
     ...(options.onError !== undefined ? { onError: options.onError } : {}),
   });
@@ -171,7 +170,7 @@ export function productionPorts(composition: ProductionComposition): {
 }
 
 interface BuiltInstances {
-  readonly adapters: Map<AgentKind, ProtocolAdapter>;
+  readonly adapters: Map<string, ProtocolAdapter>;
   readonly kinds: AgentKind[];
   readonly instanceFor: Map<AgentKind, string>;
   readonly probeTargets: Map<AgentKind, AgentInstanceConfig>;
@@ -179,12 +178,8 @@ interface BuiltInstances {
   readonly skipped: SkippedInstance[];
 }
 
-/** Turns each configured instance into an adapter. Only the first enabled
- * instance of a kind is registered, because a task command names a kind and not
- * an instance; a later enabled one is reported in `skipped`. A reference that
- * resolves to nothing is reported the same way, so no instance fails silently. */
-function buildInstances(config: CoreConfig, options: ProductionDependencies, onError?: (error: unknown, context: string) => void): BuiltInstances {
-  const adapters = new Map<AgentKind, ProtocolAdapter>();
+function buildInstances(config: CoreConfig, options: ProductionDependencies): BuiltInstances {
+  const adapters = new Map<string, ProtocolAdapter>();
   const instanceFor = new Map<AgentKind, string>();
   const probeTargets = new Map<AgentKind, AgentInstanceConfig>();
   const defaultModels = new Map<AgentKind, ModelRef>();
@@ -208,19 +203,14 @@ function buildInstances(config: CoreConfig, options: ProductionDependencies, onE
     }
     if (!agent.enabled) continue;
 
-    const serving = instanceFor.get(agent.agentId);
-    if (serving !== undefined) {
-      const reason = `another instance (${JSON.stringify(serving)}) already serves ${agent.agentId}; a task command names only an agent kind, so this instance is not registered`;
-      skipped.push({ instanceId: agent.id, agentId: agent.agentId, reason });
-      onError?.(new Error(`agent ${JSON.stringify(agent.id)}: ${reason}`), `compose agent ${JSON.stringify(agent.id)}`);
-      continue;
-    }
-    if (!kinds.includes(agent.agentId)) kinds.push(agent.agentId);
+    if (adapters.has(agent.id)) throw new Error("duplicate agent instance id");
     const model = agent.model === undefined ? undefined : modelRef(agent.agentId, agent.model);
+    adapters.set(agent.id, withDefaultModel(new CoreAgentBridge({ adapter: core, kind: agent.agentId }), model));
+    if (instanceFor.has(agent.agentId)) continue;
+    kinds.push(agent.agentId);
     if (model !== undefined) defaultModels.set(agent.agentId, model);
     probeTargets.set(agent.agentId, instance);
     instanceFor.set(agent.agentId, agent.id);
-    adapters.set(agent.agentId, withDefaultModel(new CoreAgentBridge({ adapter: core, kind: agent.agentId }), model));
   }
   return { adapters, kinds, instanceFor, probeTargets, defaultModels, skipped };
 }

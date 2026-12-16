@@ -1,3 +1,4 @@
+import { workspacePolicy } from "./run-policy.ts";
 import { dispatchEffect, unresolvedEffects, type UnresolvedEffect } from "./outbox.ts";
 import type { AgentAdapter, NativeResponseDelivery } from "../../packages/contracts/adapter.ts";
 import type { AgentKind } from "../../packages/contracts/agents.ts";
@@ -19,6 +20,8 @@ import { MissionStore } from "./store.ts";
 
 export interface MissionRuntimeOptions {
   readonly databasePath: string;
+  readonly defaultInstance?: (kind: AgentKind) => string | undefined;
+  readonly instanceAdapter?: (kind: AgentKind, id: string) => AgentAdapter | undefined;
   readonly adapters: (kind: AgentKind) => AgentAdapter | undefined;
   readonly now?: () => string;
   readonly onError?: (error: unknown, context: string) => void;
@@ -81,6 +84,13 @@ export class MissionRuntime {
       registry: this.registry,
       now: options.now ?? (() => new Date().toISOString()),
       capabilitiesFor,
+      resolveInstance: (kind, requested) => {
+        const id = requested ?? options.defaultInstance?.(kind);
+        if (id !== undefined && (!id || options.instanceAdapter?.(kind, id)?.kind !== kind)) {
+          throw new CommandError("capability_missing", "agent instance unavailable");
+        }
+        return id;
+      },
     };
   }
 
@@ -233,7 +243,7 @@ export class MissionRuntime {
     const mission = this.store.requireMission(accepted.missionId);
     let delivery: NativeResponseDelivery;
     try {
-      const adapter = this.options.adapters(mission.agent);
+      const adapter = this.adapterFor(mission);
       delivery = command.type === "approval.resolve"
         ? await adapter?.respondApproval?.(runId, requestId, { behavior: command.decision, ...(command.answer !== undefined ? { message: command.answer } : {}) }) ?? { status: "unavailable" }
         : await adapter?.submitInput?.(runId, requestId, command.input) ?? { status: "unavailable" };
@@ -357,7 +367,7 @@ export class MissionRuntime {
    * typed run and mission failure, never swallowed. */
   private async startNative(missionId: string, run: Run): Promise<void> {
     const mission = this.store.requireMission(missionId);
-    const adapter = this.requireAdapter(mission.agent);
+    const adapter = this.requireAdapter(mission);
     try {
       const handle = await adapter.start(
         {
@@ -366,6 +376,7 @@ export class MissionRuntime {
           prompt: mission.prompt,
           ...(mission.model !== undefined ? { model: mission.model } : {}),
           environmentId: mission.environment.id,
+          ...this.routing(mission),
           attempt: run.attempt,
         },
         this.sinkFor(mission.id),
@@ -381,7 +392,7 @@ export class MissionRuntime {
 
   private async resumeNative(missionId: string, run: Run): Promise<void> {
     const mission = this.store.requireMission(missionId);
-    const adapter = this.requireAdapter(mission.agent);
+    const adapter = this.requireAdapter(mission);
     try {
       const handle = await adapter.resume(
         {
@@ -390,6 +401,7 @@ export class MissionRuntime {
           prompt: mission.prompt,
           ...(mission.model !== undefined ? { model: mission.model } : {}),
           environmentId: mission.environment.id,
+          ...this.routing(mission),
           attempt: run.attempt,
           ...(run.nativeSessionId !== undefined ? { resumeFromSessionId: run.nativeSessionId } : {}),
           ...(run.resumeOfRunId !== undefined ? { resumeOfRunId: run.resumeOfRunId } : {}),
@@ -428,7 +440,7 @@ export class MissionRuntime {
   private async dispatchSteer(runId: string, input: string, commandId: string): Promise<void> {
     const run = this.store.requireRun(runId);
     const mission = this.store.requireMission(run.missionId);
-    const adapter = this.requireAdapter(mission.agent);
+    const adapter = this.requireAdapter(mission);
     try {
       const outcome = await adapter.steer(runId, input, commandId);
       if (!outcome.accepted) {
@@ -443,7 +455,7 @@ export class MissionRuntime {
   private async dispatchInterrupt(runId: string, reason?: string): Promise<void> {
     const run = this.store.requireRun(runId);
     const mission = this.store.requireMission(run.missionId);
-    const adapter = this.requireAdapter(mission.agent);
+    const adapter = this.requireAdapter(mission);
     try {
       await adapter.interrupt(runId, reason);
       this.store.clearControlPending(run.id);
@@ -459,7 +471,7 @@ export class MissionRuntime {
     const mission = this.store.getMission(run.missionId);
     if (!mission) return;
     try {
-      await this.requireAdapter(mission.agent).cancel(run.id, reason);
+      await this.requireAdapter(mission).cancel(run.id, reason);
       this.store.clearControlPending(run.id);
     } catch (error) {
       this.options.onError?.(error, `cancel ${runId}`);
@@ -475,8 +487,25 @@ export class MissionRuntime {
     this.log.appendAuthorityEvent(run.missionId, "run.control_pending", { runId: run.id, control, message: describe(error) }, now, run.id);
   }
 
-  private requireAdapter(kind: AgentKind): AgentAdapter {
-    const adapter = this.options.adapters(kind);
+  private routing(mission: Mission) {
+    const id = mission.workspaceId;
+    return {
+      ...(mission.agentInstanceId ? { agentInstanceId: mission.agentInstanceId } : {}),
+      ...(id && id !== "default:" + mission.environment.id
+        ? { policy: workspacePolicy(this.db, id, mission.environment, mission.agent) } : {}),
+    };
+  }
+
+  private adapterFor(mission: Mission) {
+    const id = mission.agentInstanceId;
+    if (id === undefined) return this.options.adapters(mission.agent);
+    const adapter = this.options.instanceAdapter?.(mission.agent, id);
+    return adapter?.kind === mission.agent ? adapter : undefined;
+  }
+
+  private requireAdapter(mission: Mission): AgentAdapter {
+    const kind = mission.agent;
+    const adapter = this.adapterFor(mission);
     if (!adapter) throw new CommandError("capability_missing", `no adapter registered for ${kind}`);
     return adapter;
   }

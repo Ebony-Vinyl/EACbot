@@ -420,7 +420,7 @@ function registerSessions(deps: RouteDeps, router: Router): void {
 type CommandType = MissionCommand["type"];
 
 const COMMAND_FIELDS: Readonly<Record<CommandType, readonly string[]>> = {
-  "mission.create": ["commandId", "title", "prompt", "agent", "model", "environment", "parentMissionId"],
+  "mission.create": ["commandId", "title", "prompt", "agent", "model", "environment", "parentMissionId", "workspaceId", "agentInstanceId"],
   "run.steer": ["commandId", "expectedRevision", "input"],
   "run.interrupt": ["commandId", "expectedRevision", "reason"],
   "mission.resume": ["commandId", "expectedRevision"],
@@ -445,6 +445,9 @@ async function missionCommand(context: RequestContext, type: CommandType): Promi
     case "mission.create": {
       const model = optionalModel(body);
       const parentMissionId = optionalString(body, "parentMissionId", { maxLength: 200 });
+      if ((body.workspaceId !== undefined || body.agentInstanceId !== undefined) && context.caller?.scope !== "owner") {
+        throw new ApiError("forbidden", "only the owner can select a workspace or agent instance", 403);
+      }
       return {
         type,
         commandId,
@@ -454,6 +457,8 @@ async function missionCommand(context: RequestContext, type: CommandType): Promi
         environment: environmentRef(body.environment),
         ...(model !== undefined ? { model } : {}),
         ...(parentMissionId !== undefined ? { parentMissionId } : {}),
+        ...optionalStringField(body, "workspaceId"),
+        ...optionalStringField(body, "agentInstanceId"),
       };
     }
     case "run.steer":

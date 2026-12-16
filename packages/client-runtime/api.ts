@@ -62,6 +62,8 @@ export interface TerminalListResponse {
 /** Fields a caller supplies for a new mission. `commandId` is generated here
  * unless the caller is retrying a request it already sent. */
 export interface NewMission {
+  readonly workspaceId?: string;
+  readonly agentInstanceId?: string;
   readonly title: string;
   readonly prompt: string;
   readonly agent: CreateMissionCommand["agent"];
@@ -143,6 +145,8 @@ export async function createMission(input: NewMission, options: MissionCommandOp
     title: input.title,
     prompt: input.prompt,
     agent: input.agent,
+    ...(input.workspaceId !== undefined ? { workspaceId: input.workspaceId } : {}),
+    ...(input.agentInstanceId !== undefined ? { agentInstanceId: input.agentInstanceId } : {}),
     environment: input.environment,
     ...(input.model !== undefined ? { model: input.model } : {}),
     ...(input.parentMissionId !== undefined ? { parentMissionId: input.parentMissionId } : {}),

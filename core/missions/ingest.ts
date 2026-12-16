@@ -20,6 +20,7 @@ export interface MissionContext {
   readonly records: RecordStore;
   readonly registry: CommandRegistry;
   readonly now: () => string;
+  readonly resolveInstance?: (kind: AgentKind, requested?: string) => string | undefined;
   capabilitiesFor(agent: AgentKind): AgentCapabilities;
 }
 

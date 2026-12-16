@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, realpathSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -252,8 +252,7 @@ describe("the production composition", () => {
     });
     expect(f.composition.instanceFor("pi")).toBe("pi-a");
     expect(f.composition.agents.list().map((descriptor) => descriptor.kind)).toEqual(["pi"]);
-    expect(f.composition.skipped.map((entry) => entry.instanceId)).toEqual(["pi-b"]);
-    expect(f.composition.skipped[0]!.reason).toMatch(/a task command names only an agent kind/u);
+    expect(f.composition.skipped).toEqual([]);
   });
 
   it("chooses the first enabled instance when an earlier one is disabled", () => {
@@ -532,5 +531,49 @@ describe("the probe cache", () => {
     const reading = await catalog.refresh("pi");
     expect(reading).toMatchObject({ state: "unknown", reason: "probe exploded" });
     expect(catalog.models("pi")).toBeUndefined();
+  });
+});
+
+describe("instance routing", () => {
+  const command = {
+    type: "mission.create", commandId: "select", title: "demo", prompt: "go", agent: "pi",
+    environment: { id: "local", label: "test", kind: "local", authMode: "subscription" },
+  } as const;
+
+  it("pins two simultaneous runs to different homes and passes only the registered working directory", async () => {
+    const f = fixture({
+      agents: [pi({ id: "pi-a", home: join(HOME, "a") }), pi({ id: "pi-b", home: join(HOME, "b") })],
+      configure: child => child.onLine(line => {
+        if (line.type === "new_session" || line.type === "prompt") {
+          child.send({ type: "response", id: line.id, command: line.type, success: true, data: { sessionFile: "/s.jsonl" } });
+          if (line.type === "prompt") child.send({ type: "agent_settled" });
+        }
+      }),
+    });
+    const runtime = f.composition.runtime;
+    const db = runtime.contextValue.db;
+    const cwd = realpathSync(f.dir);
+    db.prepare("INSERT INTO projects VALUES ('repo','local',?, 'now')").run(cwd);
+    db.prepare("INSERT INTO workspaces VALUES ('checkout','repo','main',?, 'now')").run(cwd);
+    const selected = { ...command, commandId: "explicit", workspaceId: "checkout", agentInstanceId: "pi-b" };
+    const [a, b] = await Promise.all([runtime.execute(command), runtime.execute(selected)]);
+    expect(runtime.store.requireMission(a.missionId).agentInstanceId).toBe("pi-a");
+    expect(runtime.store.requireMission(b.missionId)).toMatchObject({ agentInstanceId: "pi-b", workspaceId: "checkout" });
+    expect(f.spawn.calls.map(call => call.options.env.PI_HOME)).toEqual([join(HOME, "a"), join(HOME, "b")]);
+    expect(f.spawn.calls[1]!.options.cwd).toBe(cwd);
+    expect(await runtime.execute(selected)).toMatchObject({ replayed: true });
+    await expect(runtime.execute({ ...selected, agentInstanceId: "pi-a" })).rejects.toMatchObject({ code: "command_conflict" });
+    expect(f.spawn.calls).toHaveLength(2);
+  });
+
+  it("rejects absent, disabled, mismatched or unregistered targets before writing a mission", async () => {
+    const f = fixture({ agents: [pi(), pi({ id: "off", enabled: false, home: join(HOME, "off") })] });
+    const runtime = f.composition.runtime;
+    for (const target of [{ agentInstanceId: "off" }, { agentInstanceId: "missing" }, { agentInstanceId: "pi-main", agent: "codex" as const }]) {
+      await expect(runtime.execute({ ...command, ...target })).rejects.toMatchObject({ code: "capability_missing" });
+    }
+    await expect(runtime.execute({ ...command, workspaceId: "unknown" })).rejects.toMatchObject({ code: "invalid_request" });
+    expect(runtime.store.listMissions()).toEqual([]);
+    expect(f.spawn.calls).toHaveLength(0);
   });
 });
