@@ -585,8 +585,10 @@ export function actionPreconditionMatches(action: DaozaiActionRequest, snapshot:
     if (!decision || (decision.expiresAt && Date.parse(decision.expiresAt) <= Date.parse(connection.observedAt))) {
       return refusal("precondition_mismatch", "The authoritative pending request is absent or expired.");
     }
-    if (action.operation === "resolve" && (decision.kind === "question" ? action.decision === "allow-once" : decision.kind !== "approval" || action.decision === "answer")) {
-      return refusal("precondition_mismatch", "The decision does not match this pending request kind.");
+    if (action.operation === "resolve") {
+      const allowed = (decision.kind === "question" && (action.decision === "answer" || action.decision === "deny"))
+        || (decision.kind === "approval" && (action.decision === "allow-once" || action.decision === "deny"));
+      if (!allowed) return refusal("precondition_mismatch", "The decision does not match this pending request kind.");
     }
     const answer = action.operation === "submit-input" ? action.text : action.answer;
     if (answer && decision.answer && Array.from(answer).length > decision.answer.maxCharacters) {
