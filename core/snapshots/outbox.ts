@@ -1,7 +1,7 @@
 import { join, dirname } from "node:path";
-import type { Database } from "../missions/db.ts";
+import { inTransaction, type Database } from "../missions/db.ts";
 import { Shadow } from "./shadow.ts";
-import { preview, restore } from "./rollback.ts";
+import { preview, restore, recover, recoveryPreview } from "./rollback.ts";
 
 type Row = { run: string; workspace: string; root: string; state: string; overlap: number; undone: number };
 const ended = "('completed','failed','cancelled')";
@@ -16,6 +16,7 @@ export class Snapshots {
     db.exec(`CREATE TABLE IF NOT EXISTS snapshot_outbox(
       run TEXT PRIMARY KEY, workspace TEXT NOT NULL, root TEXT NOT NULL,
       state TEXT NOT NULL, overlap INTEGER DEFAULT 0, undone INTEGER DEFAULT 0);
+      CREATE TABLE IF NOT EXISTS snapshot_write_state(run TEXT PRIMARY KEY, pending INTEGER NOT NULL);
       CREATE INDEX IF NOT EXISTS snapshot_state ON snapshot_outbox(state);
       CREATE TRIGGER IF NOT EXISTS finish_snapshot AFTER UPDATE OF status ON runs
       WHEN NEW.status IN ${ended} BEGIN
@@ -23,6 +24,12 @@ export class Snapshots {
           WHERE run=NEW.id AND state IN ('running','starting');
       END;
       UPDATE snapshot_outbox SET state='missing' WHERE state IN ('pending','starting','running','capturing');`);
+  }
+
+  private interrupted(row: Row, shadow: Shadow) {
+    const write = this.db.prepare("SELECT pending FROM snapshot_write_state WHERE run=?").get(row.run);
+    if (write) return !!write.pending;
+    return !row.undone && shadow.has(row.run,"backup") && !shadow.has(row.run,"undo-backup");
   }
 
   close() { this.closed = true; }
@@ -67,7 +74,9 @@ export class Snapshots {
     const expired = this.db.prepare(`SELECT * FROM snapshot_outbox WHERE workspace=? AND state IN ('ready','missing') AND run NOT IN (SELECT id FROM runs WHERE status NOT IN ${ended})
       ORDER BY rowid DESC LIMIT -1 OFFSET 30`).all(row.workspace) as unknown as Row[];
     for (const item of expired) {
-      this.shadow(item).prune(item.run);
+      const shadow = this.shadow(item);
+      if (this.interrupted(item,shadow)) continue;
+      shadow.prune(item.run);
       this.db.prepare("UPDATE snapshot_outbox SET state='expired' WHERE run=?").run(item.run);
     }
   }
@@ -98,17 +107,32 @@ export class Snapshots {
       }));
       return { state: "missing", readonly: true, available };
     }
+    if (this.interrupted(row,shadow)) {
+      return {state:"ready", recovery:true, readonly:!!row.overlap || this.active(row), undo:!!row.undone,
+        ...recoveryPreview(shadow,run,!!row.undone)};
+    }
     return { state: row.state, readonly: !!row.overlap || this.active(row), undo: !!row.undone,
       ...preview(shadow, run, !!row.undone) };
   }
 
-  apply(run: string, paths: string[], confirmation: string, undo: boolean) {
+  apply(run: string, paths: string[], confirmation: string, undo: boolean, recovery = false) {
     const row = this.row(run);
     if (!row || row.state !== "ready" || row.overlap || this.active(row) || !!row.undone !== undo) throw Error("当前快照只读");
     const shadow = this.shadow(row);
+    if (this.interrupted(row,shadow) !== recovery) throw Error("请重新检查回退状态");
+    if (recovery) {
+      recover(shadow,run,undo,paths,confirmation);
+      this.db.prepare("INSERT OR REPLACE INTO snapshot_write_state VALUES (?,0)").run(run);
+      return {ok:true};
+    }
     if (undo && paths.length !== shadow.read(run, "backup").size) throw Error("撤销需要选择上次回退的全部路径");
-    restore(shadow, run, paths, confirmation, undo);
-    this.db.prepare("UPDATE snapshot_outbox SET undone=? WHERE run=?").run(undo ? 0 : 1, run);
+    restore(shadow, run, paths, confirmation, undo, () => {
+      this.db.prepare("INSERT OR REPLACE INTO snapshot_write_state VALUES (?,1)").run(run);
+    });
+    inTransaction(this.db, () => {
+      this.db.prepare("UPDATE snapshot_write_state SET pending=0 WHERE run=?").run(run);
+      this.db.prepare("UPDATE snapshot_outbox SET undone=? WHERE run=?").run(undo ? 0 : 1, run);
+    });
     return { ok: true };
   }
 }

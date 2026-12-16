@@ -162,3 +162,40 @@ it("keeps completed refs across restart and expires the oldest of 31 finished ru
   expect(reopened.view("last")).toMatchObject({ files: [{ name: "test", current: "final" }] });
   reopened.close();
 });
+
+it("recognizes an incomplete rollback on restart, skips untouched files and protects later edits", async () => {
+  const { root, write, read } = setup();
+  const db = f.runtime.contextValue.db;
+  const ws = await new Workspaces(db, join(f.dir,"managed")).register(root,"env-1",true);
+  const shadow = new Shadow(join(f.dir,"turn-snapshots"),ws.workspaceId,root);
+  for (const side of ["before","after"]) {
+    write("a",side); write("b",side);
+    await shadow.capture("r",side);
+  }
+  db.prepare("INSERT INTO snapshot_outbox(run,workspace,root,state) VALUES (?,?,?,'ready')").run("r",ws.workspaceId,root);
+  shadow.save("r","backup",shadow.read("r","after"));
+  write("a","before");
+  f.runtime.snapshots.close();
+  const restarted = new Snapshots(db,join(f.dir,"missions.db"));
+  const view = restarted.view("r");
+  expect(view).toMatchObject({recovery:true,files:[{name:"a",conflict:false}]});
+  if (!("confirmation" in view)) throw Error("missing confirmation");
+  write("a","external");
+  expect(() => restarted.apply("r",["a"],view.confirmation,false,true)).toThrow();
+  expect(read("a")).toBe("external");
+  write("a","before");
+  restarted.apply("r",["a"],view.confirmation,false,true);
+  expect([read("a"),read("b")]).toEqual(["after","after"]);
+  expect(restarted.view("r")).not.toHaveProperty("recovery");
+  const perform = (undo:boolean) => {
+    const next = restarted.view("r");
+    if (!("confirmation" in next)) throw Error("missing preview");
+    restarted.apply("r",["a","b"],next.confirmation,undo);
+  };
+  perform(false);
+  perform(true);
+  restarted.close();
+  const again = new Snapshots(db,join(f.dir,"missions.db"));
+  expect(again.view("r")).not.toHaveProperty("recovery");
+  again.close();
+});

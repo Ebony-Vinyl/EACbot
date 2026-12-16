@@ -84,7 +84,7 @@ export function preview(shadow: Shadow, run: string, undo = false) {
   return { files, confirmation: digest(JSON.stringify([run, undo, [...from], [...to]])).slice(0, 12) };
 }
 
-export function restore(shadow: Shadow, run: string, paths: string[], confirmation: string, undo = false) {
+export function restore(shadow: Shadow, run: string, paths: string[], confirmation: string, undo = false, backedUp?: () => void) {
   const view = preview(shadow, run, undo);
   if (!paths.length || new Set(paths).size !== paths.length || confirmation !== view.confirmation ||
       paths.some(name => !view.files.some(file => file.name === name && !file.conflict))) throw Error("确认摘要不匹配或文件冲突");
@@ -96,6 +96,7 @@ export function restore(shadow: Shadow, run: string, paths: string[], confirmati
     backup.set(name, from.get(name) ?? { mode: -2, bytes: "" });
   }
   shadow.save(run, undo ? "undo-backup" : "backup", backup);
+  backedUp?.();
   const done: string[] = [];
   for (const name of paths) {
     try {
@@ -108,5 +109,35 @@ export function restore(shadow: Shadow, run: string, paths: string[], confirmati
       }
       throw Error("写入或恢复失败：" + failed.join("、"));
     }
+  }
+}
+
+export function recoveryPreview(shadow: Shadow, run: string, undo: boolean) {
+  const backup = shadow.read(run, undo ? "undo-backup" : "backup");
+  const interrupted = shadow.read(run, undo ? "backup" : "before");
+  const files = [];
+  const ignored = shadow.ignoredPaths([...backup.keys()]);
+  for (const name of backup.keys()) {
+    const target = content(backup,name);
+    const source = content(interrupted,name);
+    let conflict = false;
+    try {
+      if (same(shadow.current(name),target)) continue;
+      check(shadow,name,source,ignored);
+    } catch { conflict = true; }
+    files.push({name, current:sample(source),target:sample(target),conflict});
+  }
+  return {files, confirmation:digest(JSON.stringify(["recover",run,undo,[...backup],files])).slice(0,12)};
+}
+
+export function recover(shadow:Shadow, run:string, undo:boolean, paths:string[], confirmation:string) {
+  const view = recoveryPreview(shadow,run,undo);
+  if (view.confirmation !== confirmation || paths.length !== view.files.length ||
+    view.files.some(file => file.conflict || !paths.includes(file.name))) throw Error("备份路径冲突或确认已失效");
+  const from = shadow.read(run,undo ? "backup" : "before");
+  const to = shadow.read(run,undo ? "undo-backup" : "backup");
+  for (const name of paths) {
+    try { replace(shadow,name,content(from,name),content(to,name)); }
+    catch { throw Error("恢复中断，请重新预览：" + name); }
   }
 }

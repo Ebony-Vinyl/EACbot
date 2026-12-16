@@ -13,7 +13,7 @@ export function registerSnapshots(router: Router, service: Snapshots) {
     const confirmation = requireString(body, "confirmation");
     if (!Array.isArray(paths) || !paths.every(p => typeof p === "string")) throw new ApiError("invalid_request", "请选择文件", 400);
     try {
-      return { status: 200, body: service.apply(ctx.params.run!, paths, confirmation, body.undo === true) };
+      return { status: 200, body: service.apply(ctx.params.run!, paths, confirmation, body.undo === true, body.recovery === true) };
     } catch (e) {
       throw new ApiError("snapshot_conflict", e instanceof Error && !("code" in e) ? e.message : "快照不可用", 409);
     }
