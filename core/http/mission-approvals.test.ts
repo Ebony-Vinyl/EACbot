@@ -58,7 +58,7 @@ async function fixture(options: { defaultDeny?: boolean; replayLimit?: number } 
   const missions = createFixture();
   const identity = new IdentityService();
   const pair = (scope: PermissionScope) => {
-    const code = identity.issuePairingCode();
+    const code = identity.issuePairingCode(scope);
     return identity.pair({ code: code.code, label: "isolated fixture", loopback: true, requestedScope: scope });
   };
   const device = pair("device");
@@ -143,11 +143,11 @@ describe("authoritative mission pending approvals", () => {
     expect((await state.request("/api/v1/missions/pending-approvals", { token: state.otherPerson.token })).body<{ approvals: unknown[] }>()).toMatchObject({ approvals: [] });
   });
 
-  it("refuses anonymous, readonly, untrusted-origin and unconfigured access", async () => {
+  it("filters readonly and refuses anonymous, untrusted-origin and unconfigured access", async () => {
     const state = await fixture();
     await state.approval("Private");
     expect((await state.request("/api/v1/missions/pending-approvals")).statusCode).toBe(401);
-    expect((await state.request("/api/v1/missions/pending-approvals", { token: state.readonly.token })).statusCode).toBe(403);
+    expect((await state.request("/api/v1/missions/pending-approvals", { token: state.readonly.token })).body()).toMatchObject({approvals:[],totalCount:0});
     expect((await state.request("/api/v1/missions/pending-approvals", { token: state.device.token, origin: "https://untrusted.example" })).statusCode).toBe(403);
     const denied = await fixture({ defaultDeny: true });
     await denied.approval("Private");

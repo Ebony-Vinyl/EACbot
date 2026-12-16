@@ -69,7 +69,7 @@ export async function createHttpFixture(options: FixtureOptions = {}): Promise<H
   const base = `http://127.0.0.1:${address.port}`;
 
   const pairAs = (scope: "readonly" | "device" | "owner"): IssuedSession => {
-    const code = identity.issuePairingCode();
+    const code = identity.issuePairingCode(scope);
     return identity.pair({ code: code.code, label: `test ${scope}`, loopback: true, requestedScope: scope });
   };
 

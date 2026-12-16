@@ -177,7 +177,7 @@ describe("MCP tools/call", () => {
         arguments: {
           commandId: "mcp-create",
           agent: "hermes",
-          environment: { id: "env", label: "pc", kind: "local", authMode: "local" },
+          environment: { id: "local", label: "pc", kind: "local", authMode: "local" },
           brief: { objective: "check the log", doneWhen: ["checked"], permissionLevel: "read-only", source: { kind: "hermes" } },
         },
         _meta: { token },

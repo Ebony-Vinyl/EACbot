@@ -1,7 +1,7 @@
 import { archiveReads } from "./check-access.ts";
 import { createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
-import { homedir, tmpdir } from "node:os";
+import { homedir } from "node:os";
 import { basename, isAbsolute, join, relative, sep, resolve } from "node:path";
 import {
   lstatSync,
@@ -64,7 +64,7 @@ function metadata(name: string, raw: unknown) {
     digest: raw === undefined ? null : sha(JSON.stringify(raw)),
   };
 }
-export function scanCopy(source: string, target: string, inspectConfig?: (config: Obj) => void) {
+export function scanCopy(source: string, target: string, scratch:string, inspectConfig?: (config: Obj) => void) {
   if (!isAbsolute(source) || lstatSync(source).isSymbolicLink())
     invalid("请选择旧数据目录的离线副本");
   const root = realpathSync(source);
@@ -124,7 +124,7 @@ export function scanCopy(source: string, target: string, inspectConfig?: (config
     if (!data) return;
     if (bytes(file + "-journal")?.length)
       invalid("请使用已正常关闭的数据库副本");
-    const dir = mkdtempSync(join(tmpdir(), "eac-import-"));
+    const dir = mkdtempSync(join(scratch, "db-"));
     try {
       const path = join(dir, file);
       writeFileSync(path, data, { mode: 0o600 });

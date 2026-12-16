@@ -151,29 +151,6 @@ test("the rail's channels: the list only for the rail's own page, a circle only 
   assert.deepEqual(r.sent.slice(2), ["page:workspaces:changed", "rail:workspaces:changed"], "the rail came beside the page (or went): the page reads it again");
 });
 
-test("buying another Cloud from a page: the plan must be on sale, the name is checked, and the page gets only what the sheet says", async () => {
-  const r = rail();
-  await assert.rejects(r.call("cloud-add:start", "max", "Client B", "rose"), /Choose a plan/);
-  await assert.rejects(r.call("cloud-add:start", "pro", " ", "rose"), /Choose a plan/);
-  assert.deepEqual(await r.call("cloud-add:start", "pro", "Client B", "url(x)"), { outcome: "opened" });
-  assert.deepEqual(r.w.added, [{ tier: "pro", interval: "month", name: "Client B", color: null }], "an unknown swatch is none");
-  await r.call("cloud-add:start", "pro", "Client C", "rose", "app_whats_new_team");
-  await r.call("cloud-add:start", "pro", "Client D", "rose", "https://evil.example.test");
-  assert.deepEqual(r.w.added.slice(1), [{ tier: "pro", interval: "month", name: "Client C", color: "rose", source: "app_whats_new_team" },
-    { tier: "pro", interval: "month", name: "Client D", color: "rose" }], "the app's own source goes with it; anything else is left out");
-  assert.equal(await r.call("cloud-add:copy-link"), true);
-  assert.deepEqual(r.sent, ["https://test.checkout.dodopayments.com/x"]);
-  r.w.state = session({ adding: { cloudId: "c-a", name: "Client A", color: "green", tier: "pro", startedAt: 1, link: true } });
-  await r.call("cloud-add:open");
-  assert.deepEqual(r.opened, ["cloud:c-a"]);
-  assert.equal(r.w.done, true);
-  const view = await r.call("cloud-add:state");
-  assert.equal(JSON.stringify(view).includes("acct-1"), false, "never the account");
-  assert.deepEqual({ ...view, offer: undefined }, { signedIn: true, hasCloud: true, supported: true, canAdd: true, offer: undefined, count: 2,
-    home: { name: "My Cloud", color: null }, adding: { name: "Client A", color: "green", tier: "pro", startedAt: 1, status: "ready", link: true } });
-  r.w.trusted = false;
-  for (const channel of ["cloud-add:state", "cloud-add:start", "cloud-add:open", "cloud-add:copy-link", "cloud-add:interest"]) assert.throws(() => r.call(channel), /only available/, channel);
-});
 
 test("New organization on ＋: only while this account runs a Team plan's organizations and the Admin hasn't turned adding them off; the name is checked, the page gets only the outcome", async () => {
   const r = rail(), plan = { planCloudId: "5d4c3b2a-1f0e-4d9c-8b7a-6f5e4d3c2b1a", canAdd: true, count: 2, max: 10 };
@@ -315,17 +292,14 @@ function preload(origin, { activation = false } = {}) {
   return { bridge, invoked };
 }
 
-test("a Cloud's page gets the rail and the add sheet's narrow bridges; a circle, ＋ and checkout open only from the person's click", async () => {
+test("a Cloud's page gets the rail and the add sheet's narrow bridges; a circle, ＋ and organization open only from the person's click", async () => {
   const page = preload(HOME);
   assert.deepEqual(Object.keys(page.bridge.workspaces), ["state", "menu", "line", "places", "open", "add", "look", "color", "recolor", "remove", "makeHome", "onChanged", "local", "onNewLocal"]);
-  assert.deepEqual(Object.keys(page.bridge.cloudAdd), ["state", "start", "reopen", "copyLink", "open", "interest", "sheet", "organization"]);
+  assert.deepEqual(Object.keys(page.bridge.cloudAdd), ["state", "open", "interest", "sheet", "organization"]);
   await page.bridge.workspaces.places();
   await page.bridge.cloudAdd.state();
   await assert.rejects(page.bridge.workspaces.open("a"), /Choose a place/);
   await assert.rejects(page.bridge.workspaces.add("link"), /Choose what to add/);
-  await assert.rejects(page.bridge.cloudAdd.start("pro", "Client B", "rose"), /Continue to checkout/);
-  await assert.rejects(page.bridge.cloudAdd.reopen(), /Reopen checkout/);
-  await assert.rejects(page.bridge.cloudAdd.copyLink(), /Copy link/);
   await assert.rejects(page.bridge.cloudAdd.open(), /Open/);
   await assert.rejects(page.bridge.cloudAdd.organization("Client B", "rose"), /Create organization/);
   await assert.rejects(page.bridge.workspaces.color("rose"), /Choose a color/, "a page changes its place's colour only from the person's click");
@@ -340,14 +314,11 @@ test("a Cloud's page gets the rail and the add sheet's narrow bridges; a circle,
   const clicked = preload(HOME, { activation: true });
   await clicked.bridge.workspaces.open({ toString: () => "a" });
   await clicked.bridge.workspaces.add("link");
-  await clicked.bridge.cloudAdd.start("pro", "Client B", null);
   await clicked.bridge.workspaces.color("rose");
   await clicked.bridge.workspaces.color(null);
   await clicked.bridge.cloudAdd.organization({ toString: () => "Client C" }, null);
-  assert.deepEqual(clicked.invoked, [["workspaces:open", "a"], ["workspaces:add", "link"], ["cloud-add:start", "pro", "Client B", null], ["workspaces:color", "rose"], ["workspaces:color", null],
+  assert.deepEqual(clicked.invoked, [["workspaces:open", "a"], ["workspaces:add", "link"], ["workspaces:color", "rose"], ["workspaces:color", null],
     ["cloud-add:organization", "Client C", null]]);
-  await clicked.bridge.cloudAdd.start("team", "Studio", "blue", { toString: () => "app_whats_new_team" });
-  assert.deepEqual(clicked.invoked.at(-1), ["cloud-add:start", "team", "Studio", "blue", "app_whats_new_team"], "a source travels as plain text");
   assert.equal(page.bridge.cloudAccount, undefined, "never the account bridge");
   const local = preload(LOCAL);
   await local.bridge.workspaces.open("a");

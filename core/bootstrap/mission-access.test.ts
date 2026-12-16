@@ -34,6 +34,7 @@ async function fixture(explicitMainPolicy = false) {
   const identity = new IdentityService({ clock: { now: () => timestamp } });
   const policy = workspaceOwnerMissionAccess(runtime, identity, () => timestamp);
   const started = await startServer({
+    pairingScope:"owner",
     runtime,
     identity,
     ...(explicitMainPolicy ? policy : {}),
@@ -64,7 +65,7 @@ async function fixture(explicitMainPolicy = false) {
   const create = async (token = owner.token, parentMissionId?: string) => {
     const response = await request("/missions", token, {
       commandId: `http-create-${++nextCommand}`, title: "Isolated mission", prompt: "Synthetic fixture work", agent: "hermes",
-      environment: { id: "fixture-environment", label: "Fixture", kind: "local", authMode: "subscription" },
+      environment: { id: "local", label: "Fixture", kind: "local", authMode: "subscription" },
       ...(parentMissionId === undefined ? {} : { parentMissionId }),
     });
     expect(response.status).toBe(201);
@@ -139,12 +140,16 @@ describe("production workspace mission authorization", () => {
     expect((await child.resolve(approvalId)).status).toBe(200);
   });
 
-  it.each(["device", "readonly"] as const)("refuses %s pending reads and responses even for a mission that device created", async (scope) => {
+  it.each(["device", "readonly"] as const)("filters pending reads and refuses responses for ungranted %s", async (scope) => {
     const state = await fixture();
     const caller = state.pair(scope);
-    const mission = await state.create(scope === "device" ? caller.token : state.owner.token);
+    expect((await state.request("/missions",caller.token,{
+      commandId:"denied-create",title:"Device",prompt:"No write",agent:"hermes",
+      environment:{id:"local",label:"Fixture",kind:"local",authMode:"subscription"},
+    })).status).toBe(403);
+    const mission = await state.create();
     const approvalId = await mission.approval("private-approval");
-    expect((await state.request("/missions/pending-approvals", caller.token)).status).toBe(403);
+    expect(await (await state.request("/missions/pending-approvals", caller.token)).json()).toMatchObject({approvals:[],totalCount:0});
     expect((await mission.resolve(approvalId, caller.token)).status).toBe(403);
     await mission.approval("private-question", true);
     expect((await mission.input(caller.token)).status).toBe(403);
@@ -175,12 +180,12 @@ describe("production workspace mission authorization", () => {
     const missing = await state.request("/missions/missing/approvals/missing/resolve", state.owner.token, {
       commandId: "missing-mission", expectedRevision: 1, decision: "allow",
     });
-    expect(missing.status).toBe(404);
-    expect(await missing.json()).toMatchObject({ error: { code: "not_found" } });
+    expect(missing.status).toBe(403);
+    expect(await missing.json()).toMatchObject({ error: { code: "forbidden" } });
     const missingInput = await state.request("/missions/missing/input", state.owner.token, {
       commandId: "missing-input-mission", expectedRevision: 1, input: "main",
     });
-    expect(missingInput.status).toBe(404);
+    expect(missingInput.status).toBe(403);
     const mission = await state.create();
     expect(await state.pending()).toEqual({ approvals: [], totalCount: 0 });
     expect((await mission.resolve("missing-approval")).status).toBe(404);

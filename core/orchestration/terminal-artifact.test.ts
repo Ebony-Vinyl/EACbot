@@ -225,7 +225,7 @@ describe("cancel cascade", () => {
       {
         commandId: "c2",
         agent: "hermes",
-        environment: { id: "env", label: "pc", kind: "local", authMode: "local" },
+        environment: { id: "local", label: "pc", kind: "local", authMode: "local" },
         parentMissionId: parent.missionId,
         brief: { objective: "child", doneWhen: ["x"], permissionLevel: "read-only", source: { kind: "mission" } },
       },
@@ -253,7 +253,7 @@ describe("cancel cascade", () => {
       {
         commandId: "c2",
         agent: "hermes",
-        environment: { id: "env", label: "pc", kind: "local", authMode: "local" },
+        environment: { id: "local", label: "pc", kind: "local", authMode: "local" },
         parentMissionId: parent.missionId,
         brief: { objective: "child", doneWhen: ["x"], permissionLevel: "read-only", source: { kind: "mission" } },
       },

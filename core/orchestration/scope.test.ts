@@ -155,7 +155,7 @@ describe("mission scope", () => {
       {
         commandId: "c2",
         agent: "hermes",
-        environment: { id: "env", label: "pc", kind: "local", authMode: "local" },
+        environment: { id: "local", label: "pc", kind: "local", authMode: "local" },
         brief: {
           objective: "another tree",
           doneWhen: ["done"],
@@ -177,7 +177,7 @@ describe("mission scope", () => {
       {
         commandId: "c2",
         agent: "hermes",
-        environment: { id: "env", label: "pc", kind: "local", authMode: "local" },
+        environment: { id: "local", label: "pc", kind: "local", authMode: "local" },
         parentMissionId: parent.missionId,
         brief: {
           objective: "the sub task",
@@ -203,7 +203,7 @@ describe("mission scope", () => {
       {
         commandId: "c2",
         agent: "hermes",
-        environment: { id: "env", label: "pc", kind: "local", authMode: "local" },
+        environment: { id: "local", label: "pc", kind: "local", authMode: "local" },
         parentMissionId: parent.missionId,
         brief: { objective: "child", doneWhen: ["x"], permissionLevel: "read-only", source: { kind: "mission" } },
       },
@@ -325,7 +325,7 @@ describe("secret material never crosses the tool layer", () => {
       "create_mission",
       {
         agent: "hermes",
-        environment: { id: "env", label: "pc", kind: "local", authMode: "local" },
+        environment: { id: "local", label: "pc", kind: "local", authMode: "local" },
         brief: {
           objective: "x",
           doneWhen: ["y"],

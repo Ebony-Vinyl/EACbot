@@ -14,12 +14,12 @@ afterEach(async () => {
   while (open.length > 0) await open.pop()!.close();
 });
 
-const environment = { id: "env-1", label: "box", kind: "ssh", authMode: "subscription" };
+const environment = { id: "local", label: "box", kind: "local", authMode: "subscription" };
 
 describe("concurrent commands", () => {
   it("applies one command id once when the same request arrives twice at once", async () => {
     const f = await fixture();
-    const session = f.session();
+    const session = f.session("owner");
     const payload = JSON.stringify({ commandId: "same", title: "t", prompt: "p", agent: "hermes", environment });
 
     const responses = await Promise.all(
@@ -41,7 +41,7 @@ describe("concurrent commands", () => {
 
   it("keeps distinct command ids distinct", async () => {
     const f = await fixture();
-    const session = f.session();
+    const session = f.session("owner");
     await Promise.all(
       ["a", "b", "c"].map((commandId) =>
         f.request("/api/v1/missions", {
@@ -59,7 +59,7 @@ describe("concurrent commands", () => {
 describe("event stream reconnect", () => {
   it("sends nothing before the first notification, then resumes exactly where the client was", async () => {
     const f = await fixture();
-    const session = f.session();
+    const session = f.session("owner");
 
     const first = f.readEvents("/api/v1/events", session.token, {
       until: (text) => text.includes('"missionId":"m2"'),
@@ -85,7 +85,7 @@ describe("event stream reconnect", () => {
 
   it("treats a cursor at the current position as up to date rather than a gap", async () => {
     const f = await fixture();
-    const session = f.session();
+    const session = f.session("owner");
     f.composed.publish({ kind: "mission.updated", missionId: "m1" });
 
     const reading = f.readEvents("/api/v1/events", session.token, {
@@ -102,7 +102,7 @@ describe("event stream reconnect", () => {
 
   it("refuses a revoked session on the stream path", async () => {
     const f = await fixture();
-    const session = f.session();
+    const session = f.session("owner");
     f.identity.revokeSession(session.session.id);
     const response = await fetch(`${f.base}/api/v1/events`, { headers: { authorization: `Bearer ${session.token}` } });
     expect(response.status).toBe(401);
@@ -110,8 +110,8 @@ describe("event stream reconnect", () => {
 
   it("refuses a ticket issued for a revoked session, because the ticket dies with it", async () => {
     const f = await fixture();
-    const session = f.session();
-    const issued = f.identity.issueTicket({ sessionId: session.session.id, scope: "device" }, "events");
+    const session = f.session("owner");
+    const issued = f.identity.issueTicket({ sessionId: session.session.id, scope: "owner" }, "events");
     f.identity.revokeSession(session.session.id);
     const response = await fetch(`${f.base}/api/v1/events?ticket=${issued.ticket}`);
     expect(response.status).toBe(401);
@@ -123,7 +123,7 @@ describe("event stream reconnect", () => {
 describe("session management", () => {
   it("lists sessions without a token and revokes one", async () => {
     const f = await fixture();
-    const session = f.session();
+    const session = f.session("owner");
     const listed = await f.request("/api/v1/sessions", { token: session.token });
     const body = (await listed.json()) as { sessions: { id: string; scope: string }[] };
     expect(body.sessions).toHaveLength(1);

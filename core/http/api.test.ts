@@ -78,9 +78,9 @@ describe("authentication", () => {
 
   it("refuses a revoked device immediately", async () => {
     const session = f.session();
-    expect((await f.request("/api/v1/agents", { token: session.token })).status).toBe(200);
+    expect((await f.request("/api/v1/missions", { token: session.token })).status).toBe(200);
     f.identity.revokeSession(session.session.id);
-    expect((await f.request("/api/v1/agents", { token: session.token })).status).toBe(401);
+    expect((await f.request("/api/v1/missions", { token: session.token })).status).toBe(401);
   });
 
   it("echoes a well-formed request id and replaces a hostile one", async () => {
@@ -104,7 +104,7 @@ describe("scopes", () => {
 
   it("lets readonly read and refuses it a mutation", async () => {
     const reader = f.session("readonly");
-    expect((await f.request("/api/v1/agents", { token: reader.token })).status).toBe(200);
+    expect((await f.request("/api/v1/missions", { token: reader.token })).status).toBe(200);
     const response = await f.request("/api/v1/missions/m1/steer", {
       method: "POST",
       token: reader.token,
@@ -252,7 +252,7 @@ describe("pairing", () => {
     expect(first.status).toBe(201);
     const issued = (await first.json()) as { token: string; session: { scope: string } };
     expect(issued.session.scope).toBe("device");
-    expect((await f.request("/api/v1/agents", { token: issued.token })).status).toBe(200);
+    expect((await f.request("/api/v1/missions", { token: issued.token })).status).toBe(200);
 
     const second = await f.request("/api/v1/pairing/claim", {
       method: "POST",
@@ -306,7 +306,7 @@ describe("body limits and content type", () => {
   });
 
   it("refuses a body over the limit before buffering it", async () => {
-    const session = f.session();
+    const session = f.session("owner");
     const response = await f.request("/api/v1/missions", {
       method: "POST",
       token: session.token,
@@ -321,7 +321,7 @@ describe("body limits and content type", () => {
   });
 
   it("refuses a form-encoded body", async () => {
-    const session = f.session();
+    const session = f.session("owner");
     const response = await f.request("/api/v1/missions", {
       method: "POST",
       token: session.token,
@@ -332,7 +332,7 @@ describe("body limits and content type", () => {
   });
 
   it("refuses invalid JSON and an unknown field", async () => {
-    const session = f.session();
+    const session = f.session("owner");
     const invalid = await f.request("/api/v1/missions", {
       method: "POST",
       token: session.token,
@@ -361,7 +361,7 @@ describe("missions delegate to the authority", () => {
   });
 
   it("creates a mission through execute and answers 201 once", async () => {
-    const session = f.session();
+    const session = f.session("owner");
     const payload = { commandId: "create-1", title: "t", prompt: "p", agent: "hermes", environment: env() };
 
     const first = await f.request("/api/v1/missions", {
@@ -386,7 +386,7 @@ describe("missions delegate to the authority", () => {
   });
 
   it("takes the mission id from the path, not from the body", async () => {
-    const session = f.session();
+    const session = f.session("owner");
     const response = await f.request("/api/v1/missions/from-path/interrupt", {
       method: "POST",
       token: session.token,
@@ -398,7 +398,7 @@ describe("missions delegate to the authority", () => {
   });
 
   it("maps a revision conflict to 409 with the current revision", async () => {
-    const session = f.session();
+    const session = f.session("owner");
     f.missions.failWith = new CommandError("revision_conflict", "mission moved on", 7);
     const response = await f.request("/api/v1/missions/m1/interrupt", {
       method: "POST",
@@ -413,7 +413,7 @@ describe("missions delegate to the authority", () => {
   });
 
   it("maps an unknown mission to 404 and hides an internal failure", async () => {
-    const session = f.session();
+    const session = f.session("owner");
     f.missions.failWith = new CommandError("not_found", "no mission m1");
     expect(
       (
@@ -441,7 +441,7 @@ describe("missions delegate to the authority", () => {
 
   it("resolves an approval with the path's approval id", async () => {
     Object.assign(f.missions, { canRespond: () => true });
-    const session = f.session();
+    const session = f.session("owner");
     const response = await f.request("/api/v1/missions/m1/approvals/a1/resolve", {
       method: "POST",
       token: session.token,
@@ -455,7 +455,7 @@ describe("missions delegate to the authority", () => {
   });
 
   it("refuses an agent the protocol does not name", async () => {
-    const session = f.session();
+    const session = f.session("owner");
     const response = await f.request("/api/v1/missions", {
       method: "POST",
       token: session.token,
@@ -466,7 +466,7 @@ describe("missions delegate to the authority", () => {
   });
 
   it("lists agents and reports a missing catalog as unreported", async () => {
-    const session = f.session();
+    const session = f.session("owner");
     const hermes = await f.request("/api/v1/agents/hermes/models", { token: session.token });
     const hermesBody = (await hermes.json()) as { reported: boolean; models: unknown[] };
     expect(hermesBody.reported).toBe(true);
@@ -481,7 +481,7 @@ describe("missions delegate to the authority", () => {
   });
 
   it("answers a mission tree and history from the store", async () => {
-    const session = f.session();
+    const session = f.session("owner");
     expect((await f.request("/api/v1/missions/m1/tree", { token: session.token })).status).toBe(404);
 
     f.missions.state.missions.set("m1", mission("m1"));
@@ -548,7 +548,7 @@ describe("security headers and CORS", () => {
 describe("starting an agent terminal", () => {
   it("starts the native TUI on a named computer and returns a separate terminal id", async () => {
     const f = await fixture();
-    const session = f.session();
+    const session = f.session("owner");
     const response = await f.request("/api/v1/terminals", {
       method: "POST",
       token: session.token,
@@ -569,7 +569,7 @@ describe("starting an agent terminal", () => {
     const start = vi.spyOn(f.terminals, "start");
     const openTerminal = (scope: "device" | "owner", extra = {}) => f.request("/api/v1/terminals", {
       method: "POST", token: f.session(scope).token, headers: { "content-type": "application/json" },
-      body: JSON.stringify({ environmentId: "env-1", tool: "codex", missionId: "m1", ...extra }),
+      body: JSON.stringify({ environmentId: "local", tool: "codex", missionId: "m1", ...extra }),
     });
     expect((await openTerminal("device")).status).toBe(403);
     expect((await openTerminal("owner", { environmentId: "other" })).status).toBe(400);
@@ -581,7 +581,7 @@ describe("starting an agent terminal", () => {
 
   it("refuses an unknown tool before a terminal exists", async () => {
     const f = await fixture();
-    const session = f.session();
+    const session = f.session("owner");
     const response = await f.request("/api/v1/terminals", {
       method: "POST",
       token: session.token,
@@ -593,7 +593,7 @@ describe("starting an agent terminal", () => {
 });
 
 function env(): Record<string, unknown> {
-  return { id: "env-1", label: "box", kind: "ssh", authMode: "subscription" };
+  return { id: "local", label: "box", kind: "local", authMode: "subscription" };
 }
 
 function mission(id: string) {
@@ -605,7 +605,7 @@ function mission(id: string) {
     title: "t",
     prompt: "p",
     agent: "hermes" as const,
-    environment: { id: "env-1", label: "box", kind: "ssh" as const, authMode: "subscription" as const },
+    environment: { id: "local", label: "box", kind: "local" as const, authMode: "subscription" as const },
     status: "running" as const,
     revision: 2,
     createdAt: "2026-01-01T00:00:00.000Z",
@@ -627,7 +627,7 @@ describe("mission output resume", () => {
 
   it("bounds replay by count and UTF-8 bytes and rejects a mismatched checkpoint", async () => {
     const f = await fixture();
-    const { token } = f.session();
+    const { token } = f.session("owner");
     f.missions.state.missions.set("m1", mission("m1"));
     const entries = Array.from({ length: 129 }, (_, i) => output(i + 1));
     f.missions.state.events.set("m1", entries);
@@ -644,7 +644,7 @@ describe("mission output resume", () => {
 
   it("resumes the selected mission after losing the event connection", async () => {
     const f = await fixture();
-    const { token } = f.session();
+    const { token } = f.session("owner");
     f.missions.state.missions.set("m1", mission("m1"));
     const entries = [output(1, "一")];
     f.missions.state.events.set("m1", entries);
@@ -671,7 +671,7 @@ describe("mission output resume", () => {
 
 it("coalesces a burst into one live frame without broadcasting the other mission's text", async () => {
   const f = await fixture();
-  const { token } = f.session();
+  const { token } = f.session("owner");
   const entry = (missionId: string, seq: number, text: string) => ({
     missionId, seq, eventId: "event-" + seq, at: "2026-01-01T00:00:00.000Z",
     source: "adapter" as const, type: "run.output", payload: { stream: "assistant", text },

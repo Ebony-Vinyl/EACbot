@@ -31,9 +31,9 @@ export class TestClock {
 }
 
 export const environment = (overrides: Partial<EnvironmentRef> = {}): EnvironmentRef => ({
-  id: "env-1",
+  id: "local",
   label: "test computer",
-  kind: "ssh",
+  kind: "local",
   host: "127.0.0.1",
   user: "tester",
   authMode: "subscription",

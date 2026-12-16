@@ -48,7 +48,7 @@ describe("composition against the real mission runtime", () => {
     await new Promise<void>((resolve) => composed.layer.server.listen(0, "127.0.0.1", () => resolve()));
     const address = composed.layer.server.address() as { port: number };
     const base = `http://127.0.0.1:${address.port}`;
-    const code = identity.issuePairingCode();
+    const code = identity.issuePairingCode("owner");
     const paired = identity.pair({ code: code.code, label: "cli", loopback: true, requestedScope: "owner" });
 
     const created = await fetch(`${base}/api/v1/missions`, {
@@ -59,7 +59,7 @@ describe("composition against the real mission runtime", () => {
         title: "demo",
         prompt: "go",
         agent: "hermes",
-        environment: { id: "env-1", label: "box", kind: "ssh", authMode: "subscription" },
+        environment: { id: "local", label: "box", kind: "local", authMode: "subscription" },
       }),
     });
     expect(created.status).toBe(201);
@@ -113,6 +113,7 @@ describe("startServer", () => {
     };
     try {
       started = await startServer({
+        pairingScope: "owner",
         runtime,
         agents: new AgentCatalog({ kinds: ["hermes"], describe: () => undefined }),
         environments: new InMemoryEnvironmentStore({ now: () => new Date().toISOString() }),

@@ -78,12 +78,12 @@ describe("create_mission", () => {
       commandId: "c1",
       agent: "codex",
       model: { agent: "codex", model: "gpt-5", effort: "high" },
-      environment: { id: "env-2", label: "laptop", kind: "local", authMode: "local" },
+      environment: { id: "local", label: "laptop", kind: "local", authMode: "local" },
     });
     const mission = f.missions.runtime.store.requireMission(missionId);
     expect(mission.agent).toBe("codex");
     expect(mission.model).toEqual({ agent: "codex", model: "gpt-5", effort: "high" });
-    expect(mission.environment.id).toBe("env-2");
+    expect(mission.environment.id).toBe("local");
   });
 
   it("refuses a model that names a different agent", async () => {
@@ -93,7 +93,7 @@ describe("create_mission", () => {
       {
         agent: "hermes",
         model: { agent: "codex", model: "gpt-5" },
-        environment: { id: "env", label: "pc", kind: "local", authMode: "local" },
+        environment: { id: "local", label: "pc", kind: "local", authMode: "local" },
         brief: { objective: "x", doneWhen: ["y"], permissionLevel: "read-only", source: { kind: "owner" } },
       },
       f.claims(),
@@ -108,7 +108,7 @@ describe("create_mission", () => {
       "create_mission",
       {
         agent: "hermes",
-        environment: { id: "env", label: "pc", kind: "local", authMode: "apiKey" },
+        environment: { id: "local", label: "pc", kind: "local", authMode: "apiKey" },
         brief: { objective: "x", doneWhen: ["y"], permissionLevel: "read-only", source: { kind: "owner" } },
       },
       f.claims(),

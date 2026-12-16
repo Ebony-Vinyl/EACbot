@@ -1,3 +1,4 @@
+import {recoverScratch} from "../bots/scratch.ts";
 import {retain} from "./retention.ts";
 import {startup} from "./trial.ts";
 import { lockDirectory } from "./directory-guard.ts";
@@ -47,6 +48,7 @@ const guard = await lockDirectory(dataDir).catch(error => {
   }
   throw error;
 });
+recoverScratch(dataDir);
 if (process.argv[2] === "--snapshot-core") {
   console.log(await guard.snapshot(SERVER_VERSION));
   process.exit(0);
