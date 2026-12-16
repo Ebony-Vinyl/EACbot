@@ -53,6 +53,7 @@ export interface AgentImage {
 export interface SessionCreateInput {
   readonly botSession?: boolean;
   readonly proposals?: {url:string;token:string};
+  readonly qqGuest?: boolean;
   readonly worker?: boolean;
   readonly readOnlyResume?: boolean;
   /** The caller's conversation id; every event carries it back. */

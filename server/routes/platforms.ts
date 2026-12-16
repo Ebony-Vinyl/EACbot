@@ -94,6 +94,8 @@ export function createPlatformRoutes(deps: PlatformRouteDeps): RouteHandler {
 
     if (platformPath) {
       try {
+        if (method === "GET" && path === "/api/platforms/qq/preflight" && deps.inbound)
+          return json(res, 200, deps.inbound.qqPreflight());
         if (method === "GET" && path === "/api/platforms/accounts") {
           const accounts = deps.accounts.listAccounts();
           if (url.searchParams.get("members") !== "1") return json(res, 200, { accounts });

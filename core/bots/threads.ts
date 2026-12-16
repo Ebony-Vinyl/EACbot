@@ -33,13 +33,19 @@ export function bindBot(db: Database, command: Extract<MissionCommand,{type:"mis
     throw new CommandError("invalid_request","此 Bot 已有主会话");
 }
 
+export function botIdentity(db: Database, mission: string) {
+  const id = db.prepare("SELECT bot_id FROM bot_threads WHERE mission_id=?").get(mission)?.bot_id;
+  if (typeof id !== "string") return "";
+  const bots = profiles(db);
+  return "Bot " + JSON.stringify(bots.get(id).name) + bots.prompt(id) + "\n\n";
+}
+
 export function botContext(db: Database, mission: string) {
   const id = db.prepare("SELECT bot_id FROM bot_threads WHERE mission_id=?").get(mission)?.bot_id;
   if (typeof id !== "string") return;
   const bots = profiles(db);
-  const bot = bots.get(id);
   return {
     policy: { workspaceId: "bot:" + id, cwd: bots.workingDirectory(id), permissions: "native-default" as const },
-    identity: "Bot " + JSON.stringify(bot.name) + bots.prompt(id) + "\n\n",
+    identity: botIdentity(db, mission),
   };
 }

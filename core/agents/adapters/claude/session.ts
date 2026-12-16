@@ -1,5 +1,5 @@
 import { usageLimit } from "../../failure.ts";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import type {
   AgentAdapter, AgentCapabilities, AgentEvent, AgentImage, AgentSession, ApprovalDecision, ApprovalOutcome,
   ProviderModel, NativeTuiDescriptor, ResumeInput, ResumeOutcome, SessionCreateInput, SteerOutcome,
@@ -88,6 +88,12 @@ class ClaudeSession implements AgentSession {
       ...(this.input.system ? { systemPrompt: this.input.system } : {}),
     });
     if (this.input.readOnlyResume) args.push("--strict-mcp-config", "--tools", "Read,Glob,Grep");
+    if (this.input.qqGuest) {
+      if (process.env.EAC_CORE_QQ_GUEST_CLAUDE_VERIFIED !== "1" || this.input.resumeCursor ||
+          this.input.proposals || !this.input.cwd || readdirSync(this.input.cwd).length)
+        throw Error("访客隔离条件不满足");
+      args.push("--tools", "", "--strict-mcp-config", "--disable-slash-commands", "--setting-sources", "", "--no-session-persistence");
+    }
     const proposals=this.input.proposals;
     if(this.input.botSession && !proposals && !this.input.readOnlyResume) args.push("--strict-mcp-config");
     if(proposals)args.push("--strict-mcp-config","--mcp-config",JSON.stringify({mcpServers:{eac_proposals:{type:"http",url:proposals.url,headers:{Authorization:"Bearer ${EAC_PROPOSAL_TOKEN}"}}}}));
@@ -173,6 +179,7 @@ class ClaudeSession implements AgentSession {
     }
     const control = controlRequest(frame);
     if (control) {
+      if (this.input.qqGuest) { this.fail("访客回合拒绝工具与控制请求"); return; }
       if (this.settled || this.approvals.has(control.requestId)) return;
       this.approvals.set(control.requestId, control);
       this.queue.push(this.emit(this.sessionId, this.turnId, control.kind === "question"

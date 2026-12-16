@@ -31,6 +31,7 @@ const threadsSchema = z.object({
 type ThreadsFile = z.infer<typeof threadsSchema>;
 
 export interface PlatformInboundDeps {
+  coreQq?: ReturnType<typeof import("./qq-core.ts").qqBridge> | undefined;
   accounts: PlatformAccountStore;
   outbox: PlatformOutboxStore;
   dataDir: string;
@@ -155,6 +156,16 @@ export function createPlatformInboundHost(deps: PlatformInboundDeps) {
   };
 
   return {
+    qqPreflight() {
+      const accounts = deps.accounts.listAccounts().filter(a => a.platform === "qq");
+      const pending = loadThreads().threads.filter(t => t.platform === "qq" && deps.threadBusy(t.botId,t.threadId)).length
+        + (deps.coreQq?.pending() ?? 0);
+      const queued = accounts.reduce((count,a) => count + deps.outbox.list(a.accountId).length, 0);
+      const warnings = accounts.filter(a => a.registeredSendersOnly === false).map(a => ({
+        accountId: a.accountId, message: "以前允许陌生人，新版本不再允许；需要的人请登记为成员",
+      }));
+      return { pending, queued, warnings, ready: pending === 0 && queued === 0 };
+    },
     /** A conversation's EACbot thread, for the platform dashboard to link to. */
     threadOf(accountId: string, conversationId: string, kind: PlatformTurnContext["conversation"]["kind"] = "direct"): string | null {
       const found = loadThreads().threads.find((row) => row.key === conversationKey(accountId, conversationId, kind));
@@ -186,6 +197,7 @@ export function createPlatformInboundHost(deps: PlatformInboundDeps) {
         return { status: 200, body: { route } };
       }
 
+      if (event.platform === "qq" && deps.coreQq) return deps.coreQq(deps,route,raw,speakDecision);
       const threadId = threadFor(route.botId, event.platform, event.accountId, event.conversation.id, event.conversation.kind);
       if (!threadId) {
         return { status: 409, body: { route, error: "this bot cannot open another conversation", code: "thread_limit" } };

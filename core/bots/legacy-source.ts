@@ -160,6 +160,9 @@ export function scanCopy(source: string, target: string) {
     threads.set(id, owner);
     add("thread", id, owner, { title: typeof title === "string" ? title : id });
   }
+  const accounts = obj(json("platforms", "accounts.json")).accounts;
+  if (Array.isArray(accounts) && accounts.some(a => obj(a).platform === "qq" && obj(a).registeredSendersOnly === false))
+    issues.push("以前允许陌生人，新版本不再允许；需要的人请登记为成员");
   const config = obj(json("config.json"));
   if (!pathFor(["runtime.db"]))
     issues.push("缺少 runtime.db，无法核实副本以外的在途任务");
