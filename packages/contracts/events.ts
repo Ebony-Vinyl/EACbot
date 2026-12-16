@@ -217,3 +217,15 @@ export interface EventPage {
   readonly nextSeq: number;
   readonly hasMore: boolean;
 }
+
+/** A mission-local log checkpoint. A snapshot replaces the previous log. */
+export interface MissionResumePage extends EventPage {
+  readonly mode: "snapshot" | "delta";
+}
+
+export interface MissionFrame {
+  readonly missionId: string;
+  readonly since: number;
+  readonly anchor: string | null;
+  readonly page: MissionResumePage;
+}

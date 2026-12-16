@@ -1,3 +1,4 @@
+import { resumeMission } from "./mission-resume.ts";
 import type { AgentKind } from "../../packages/contracts/agents.ts";
 import { AGENT_KINDS } from "../../packages/contracts/agents.ts";
 import type { CommandResult, MissionCommand } from "../../packages/contracts/commands.ts";
@@ -162,6 +163,9 @@ function registerMissions(deps: RouteDeps, router: Router): void {
     const missionId = context.params.missionId as string;
     if (!deps.missions.getMission(missionId)) throw notFound("no such mission");
     const sinceSeq = queryInteger(context, "since");
+    if (context.query.has("resume")) {
+      return { status: 200, body: resumeMission(deps.missions, missionId, sinceSeq ?? 0, context.query.get("anchor")) };
+    }
     const limit = queryInteger(context, "limit");
     const events = deps.missions.events(missionId, {
       ...(sinceSeq !== undefined ? { sinceSeq } : {}),
