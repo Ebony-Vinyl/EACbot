@@ -11,7 +11,7 @@ export function registerBots(router: Router, bots: BotHomes) {
   registerItems(router,bots);
   registerLegacy(router,bots);
   const root = "/api/v1/bots";
-  router.get(root, "owner", () => ({ status: 200, body: { bots: bots.list() } }));
+  router.get(root, "owner", () => ({ status: 200, body: { bots: bots.list().map(bot => ({...bot,noTools:bots.activation(bot.id)?.mode==="none"})) } }));
   for (const suffix of ["", "/:id"]) {
     router.post(root + suffix, "owner", async (ctx) => {
       const input = requireObject(await readJsonBody(ctx.req));

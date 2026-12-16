@@ -1,3 +1,4 @@
+import { openWorkbenchTab } from "@/lib/daozai/navigation";
 import { Bot, Music4, TerminalSquare } from "lucide-react";
 import { CloudComputerIcon } from "./CloudComputerIcon";
 import { cn } from "@/lib/cn";
@@ -21,12 +22,15 @@ export function SidebarCommandPages({ icons, large }: {
 }) {
   const { state, dispatch } = useStore();
   return (
-    <nav data-sidebar-command-pages="" aria-label={t("sidebar.nav.hermes")} className={icons ? "flex flex-col items-center" : "px-2 pb-1"}>
+    <nav data-sidebar-command-pages="" aria-label={t("workspaceTabs.views")} className={icons ? "flex flex-col items-center" : "px-2 pb-1"}>
       {NEW_PAGES.map((page) => {
         const Icon = PAGE_ICONS[page];
         const active = state.activeView === page;
-        const label = page === "workbench" ? t("workspaceUi.copy20") : t(`sidebar.nav.${page}`);
-        const onClick = () => dispatch({ type: "showNewPage", page });
+        const label = page === "hermes" ? t("workspaceTabs.missions") : page === "workbench" ? t("workspaceUi.copy20") : t(`sidebar.nav.${page}`);
+        const onClick = () => {
+          if (page !== "computers") openWorkbenchTab(page === "hermes");
+          dispatch({ type: "showNewPage", page: page === "hermes" ? "workbench" : page });
+        };
         if (icons) {
           return (
             <button
