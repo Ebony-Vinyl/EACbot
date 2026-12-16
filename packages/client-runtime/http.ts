@@ -8,7 +8,9 @@
 
 import { useSyncExternalStore } from "react";
 
-export const API_BASE = "/api/v1";
+const machine = typeof location === "undefined" ? null : new URLSearchParams(location.search).get("sshMachine");
+export const remoteMachine = machine && /^[a-f0-9-]{36}$/.test(machine) ? machine : null;
+export const API_BASE = remoteMachine ? "/api/v1/remote/" + remoteMachine : "/api/v1";
 
 /** Every route failure, including a 404 and an oversized body, uses this
  * shape. `details.requestId` is present on responses from the core server. */
@@ -262,7 +264,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
 
     if (!response.ok) {
       const envelope = await readEnvelope(response);
-      if (session.sameOrigin && session === snapshot && options.baseUrl === undefined && (response.status === 401 || envelope?.error.code === "core_owner_required")) {
+      if (!remoteMachine && session.sameOrigin && session === snapshot && options.baseUrl === undefined && (response.status === 401 || envelope?.error.code === "core_owner_required")) {
         snapshot = { ...ANONYMOUS, sameOrigin: true, error: "任务服务访问受限，请重新登录或检查权限。" };
         notify();
       }

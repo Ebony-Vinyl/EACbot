@@ -9,8 +9,9 @@ import {
 } from "./layout-storage";
 import type { Mission } from "../../../packages/contracts/mission";
 
+import { remoteMachine } from "../../../packages/client-runtime/http";
 const preference = "eacbot.workbench.newLayout";
-const prefix = "eacbot.workbench.workspace.";
+const prefix = "eacbot.workbench.workspace." + (remoteMachine ? remoteMachine + "." : "");
 const last = prefix + "last";
 type Views = Record<string, "conversation" | "terminal" | "split">;
 type Entry = { layout: LayoutState; views: Views };
@@ -25,7 +26,7 @@ function read(store: StorageLike | null, key: string) {
   }
 }
 function restore(store: StorageLike | null, key: string): Entry {
-  if (!key) return { layout: loadLayout(store), views: {} };
+  if (!key) return { layout: loadLayout(remoteMachine ? null : store), views: {} };
   try {
     const data = JSON.parse(read(store, prefix + key) ?? "null");
     const layout = parseLayout(data?.layout ?? null);
@@ -53,7 +54,7 @@ export function useWorkspaceLayout(store: StorageLike | null) {
     try {
       for (const [id, value] of entries) {
         if (saved.current.get(id) === value) continue;
-        if (!id) saveLayout(store, value.layout);
+        if (!id) saveLayout(remoteMachine ? null : store, value.layout);
         else
           store?.setItem(
             prefix + id,

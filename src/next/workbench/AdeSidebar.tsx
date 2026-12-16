@@ -1,3 +1,4 @@
+import { remoteMachine } from "../../../packages/client-runtime/http";
 import { Workers } from "./Workers";
 import { BotHome } from "./BotHome";
 import { ReviewContext } from "./WorkspaceDetails";
@@ -97,7 +98,7 @@ export function AdeSidebar({
     return mission ? result.pulls.filter(p => p.requested).map(p => ({ ...p, mission, repo: result.repo })) : [];
   });
   const requested = [...new Map(candidates.map(p => [p.repo + "#" + p.number, p])).values()];
-  const attention = app
+  const attention = app && !remoteMachine
     ? crossBotAttentionThreads(app.state.bots, app.state.pendingQueued, undefined, app.state.groups).filter(
         (entry) => entry.task.activity === "waiting-on-you",
       )
@@ -117,13 +118,13 @@ export function AdeSidebar({
         <button type="button" aria-pressed={!bot} onClick={() => setBot(false)}>
           开发
         </button>
-        <button type="button" aria-pressed={bot} onClick={() => setBot(true)}>
+        <button hidden={!!remoteMachine} type="button" aria-pressed={bot} onClick={() => setBot(true)}>
           Bot
         </button>
       </div>
       <details open>
         <summary>需要我 · {botCount + tasks.length + attention.length + requested.length}</summary>
-        <Workers onCount={setBotCount} missions={missions} open={onOpenMission} />
+        {!remoteMachine && <Workers onCount={setBotCount} missions={missions} open={onOpenMission} />}
         {tasks.map(item)}
         {requested.map(p => <button key={p.repo + "#" + p.number} type="button" onClick={() => onOpenMission(p.mission.id)}>
           <CircleHelp size={15} />待我审查 · {p.repo} #{p.number} {p.title}
