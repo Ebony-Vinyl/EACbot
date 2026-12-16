@@ -33,6 +33,7 @@ export interface MissionPanelProps {
   readonly onInterrupt: () => void;
   readonly onResume: () => void;
   readonly onCancel: () => void;
+  readonly onReviewSent?: () => void;
   readonly onResync: () => void;
   readonly onSelect: (missionId: string) => void;
 }
@@ -68,7 +69,7 @@ export function MissionPanel(props: MissionPanelProps) {
       </dl>
 
       {mission.workspaceId && mission.workspaceId !== "default:" + mission.environment.id && <>
-        <ReviewPanel key={"review-" + mission.id} workspace={mission.workspaceId} runs={mission.runIds} />
+        <ReviewPanel key={"review-" + mission.id} workspace={mission.workspaceId} runs={mission.runIds} destination={{mission,enabled:props.canMutate && !props.busy,refresh:props.onReviewSent ?? props.onResync}} />
         <TurnSnapshots key={mission.id} runs={mission.runIds} />
       </>}
       {mission.recovery && <RecoveryActions key={mission.revision} mission={mission} refresh={props.onResync} />}

@@ -439,3 +439,19 @@
   max-height: 30vh;
   overflow: auto;
 }
+
+.wb-comment-line {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  text-align: start;
+  padding: 4px;
+  color: var(--color-ink);
+}
+.wb-comment-line code { white-space: pre-wrap; overflow-wrap: anywhere; }
+.wb-comment-line:is(:hover, [aria-pressed="true"]) {
+  background: color-mix(in srgb, var(--color-accent) 14%, transparent);
+}
+.wb-comment-line:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
