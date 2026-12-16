@@ -434,7 +434,7 @@ const COMMAND_FIELDS: Readonly<Record<CommandType, readonly string[]>> = {
   "mission.create": ["commandId", "title", "prompt", "agent", "model", "environment", "parentMissionId", "workspaceId", "agentInstanceId"],
   "run.steer": ["commandId", "expectedRevision", "input"],
   "run.interrupt": ["commandId", "expectedRevision", "reason"],
-  "mission.resume": ["commandId", "expectedRevision", "message", "restart", "confirmed"],
+  "mission.resume": ["commandId", "expectedRevision", "message", "restart", "confirmed", "normalPermissions"],
   "run.submit_input": ["commandId", "expectedRevision", "input", "requestId", "runId"],
   "approval.resolve": ["commandId", "expectedRevision", "decision", "answer", "requestId", "runId", "expectedApprovalRevision"],
   "mission.cancel": ["commandId", "expectedRevision", "reason", "cascade"],
@@ -482,7 +482,8 @@ async function missionCommand(context: RequestContext, type: CommandType): Promi
     }
     case "mission.resume":
       if (body.confirmed !== true) throw new ApiError("invalid_request","需要主人明确确认",400);
-      return { type, ...base, ...optionalStringField(body,"message"), restart:body.restart === true, missionId: requireMissionId(missionId), expectedRevision: expectedRevision as number };
+      if (body.normalPermissions === true && (typeof body.message !== "string" || !body.message.trim())) throw new ApiError("invalid_request","请输入新消息",400);
+      return { type, ...base, normalPermissions:body.normalPermissions === true, ...optionalStringField(body,"message"), restart:body.restart === true, missionId: requireMissionId(missionId), expectedRevision: expectedRevision as number };
     case "approval.resolve": {
       const decision = requireOneOf(body, "decision", ["allow", "deny", "answer"]);
       const answer = optionalString(body, "answer", { maxLength: 20_000 });

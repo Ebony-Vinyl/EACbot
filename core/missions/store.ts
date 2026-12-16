@@ -207,6 +207,13 @@ export class MissionStore {
       .run(generation, now, id);
   }
 
+  reopenForFollowUp(mission: Mission, now: string) {
+    if (!this.db.isTransaction || !isTerminalMissionStatus(mission.status) || mission.parentMissionId) {
+      throw new Error("invalid follow-up");
+    }
+    this.writeMission(mission, { status:"resuming", settledAt:null, activeRunId:null, error:null, cancelReason:null, updatedAt:now });
+  }
+
   acceptRun(input: AcceptRunInput): Run {
     return this.transaction(() => {
       const mission = this.requireMission(input.missionId);
