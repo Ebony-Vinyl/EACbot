@@ -1,3 +1,4 @@
+import type { MissionFrame } from "../contracts/events";
 /** The workbench's live-event and terminal transports.
  *
  * `GET /api/v1/events` is a `text/event-stream`: every event carries its
@@ -12,7 +13,7 @@
  * (core/http/routes.ts, core/http/terminal-stream.ts). */
 
 import type { Notification, NotificationKind } from "./notifications.ts";
-import { isNotification } from "./notifications.ts";
+import { isNotification, NOTIFICATION_KINDS } from "./notifications.ts";
 import { ApiError, apiClient, authSnapshot, type ApiClient } from "./http.ts";
 
 export const EVENTS_PATH = "/events";
@@ -22,6 +23,8 @@ export const INITIAL_TERMINAL_CREDIT = 256 * 1024;
 export type LiveEventStatus = "connecting" | "open" | "retrying" | "closed";
 
 export interface LiveEventsHandlers {
+  readonly checkpoint?: () => { missionId: string; since: number; anchor?: string };
+  readonly onHistory?: (frame: MissionFrame) => void;
   /** One notification from the server. */
   readonly onEvent: (notification: Notification) => void;
   /** The server said the cursor was too old to replay: discard the view and
@@ -39,6 +42,7 @@ export interface LiveEventsOptions extends LiveEventsHandlers {
   /** Injected for tests; defaults to `setTimeout`. */
   readonly schedule?: (run: () => void, ms: number) => number;
   readonly cancel?: (handle: number) => void;
+  readonly initialCursor?: string | null;
   readonly retryMs?: number;
   readonly maxRetryMs?: number;
 }
@@ -74,13 +78,19 @@ export function connectLiveEvents(options: LiveEventsOptions): LiveEventsHandle 
   let closed = false;
   let attempt = 0;
   let timer: number | null = null;
-  let lastEventId: string | null = null;
+  let lastEventId = options.initialCursor ?? null;
 
   const status = (next: LiveEventStatus): void => options.onStatus?.(next);
 
   const streamUrl = (ticket: string): string => {
     const url = new URL(`${client.baseUrl}${EVENTS_PATH}`, originOf(client.baseUrl));
     url.searchParams.set("ticket", ticket);
+    const point = options.checkpoint?.();
+    if (point) {
+      url.searchParams.set("mission", point.missionId);
+      url.searchParams.set("since", String(point.since));
+      if (point.anchor) url.searchParams.set("anchor", point.anchor);
+    }
     if (lastEventId !== null) url.searchParams.set("lastEventId", lastEventId);
     return url.toString();
   };
@@ -120,19 +130,37 @@ export function connectLiveEvents(options: LiveEventsOptions): LiveEventsHandle 
         if (source === created) source = null;
         scheduleRetry();
       });
-      created.addEventListener("message", (event: MessageEvent) => {
+      created.addEventListener("mission.history", event => {
+        if (closed || source !== created || !options.onHistory) return;
+        let frame: MissionFrame;
+        try {
+          frame = JSON.parse(event.data);
+        } catch {
+          options.onResync("invalid_history");
+          return;
+        }
+        if (!Array.isArray(frame?.page?.events) || !Number.isSafeInteger(frame.page.nextSeq)
+          || !frame.page.events.every(entry => entry?.missionId === frame.missionId)) {
+          options.onResync("invalid_history");
+          return;
+        }
+        options.onHistory(frame);
+      });
+      const receive = (event: MessageEvent) => {
         if (closed || source !== created) return;
         const id = typeof event.lastEventId === "string" && event.lastEventId.length > 0 ? event.lastEventId : null;
-        if (id !== null) lastEventId = id;
         const parsed = parseNotification(event.data);
         if (parsed === undefined) return;
+        if (id !== null) lastEventId = id;
         if (parsed.kind === "stream.resync") {
           options.onResync(parsed.reason);
           return;
         }
         if (parsed.kind === "server.shutdown") options.onShutdown?.(parsed.reason);
         options.onEvent(parsed);
-      });
+      };
+      created.addEventListener("message", receive);
+      for (const kind of NOTIFICATION_KINDS) created.addEventListener(kind, receive);
     })();
   };
 
