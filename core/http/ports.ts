@@ -26,6 +26,7 @@ export interface MissionPort {
 }
 
 export interface AgentCatalogPort {
+  instances?(): readonly {kind:AgentKind;id:string}[];
   list(): AgentDescriptor[];
   get(kind: AgentKind): AgentDescriptor | undefined;
   models(kind: AgentKind): ModelCatalogEntry[] | undefined;
