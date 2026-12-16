@@ -1,3 +1,4 @@
+import { checkWorkspace } from "../bots/protection.ts";
 import { realpathSync, statSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import type { AdapterStartRequest } from "../../packages/contracts/adapter.ts";
@@ -14,6 +15,8 @@ export function workspacePolicy(db: Database, workspaceId: string, environment: 
     WHERE w.id = ? AND p.environment_id = ?`).get(workspaceId, environment.id);
   const cwd = row?.directory;
   if (typeof cwd !== "string" || !isAbsolute(cwd)) throw new CommandError("invalid_request", "workspace unavailable");
+  try { checkWorkspace(cwd, !!db.prepare("SELECT 1 FROM sqlite_master WHERE name='managed_worktrees'").get() && !!db.prepare("SELECT 1 FROM managed_worktrees WHERE workspace_id=?").get(workspaceId)); }
+  catch { throw new CommandError("invalid_request", "工作区不可用或与 core 数据目录重叠"); }
   try {
     if (realpathSync(cwd) === cwd && statSync(cwd).isDirectory()) return { workspaceId, cwd, permissions: "native-default" };
   } catch {

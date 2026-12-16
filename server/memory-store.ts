@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
-import { createHash } from "node:crypto";
+import { MEMORY_INDEX, MemoryStoreError, parseMemoryPath, hashMemoryText, type MemoryDocRef } from "../core/bots/memory.ts";
+export { MEMORY_INDEX, MemoryStoreError, parseMemoryPath, hashMemoryText, type MemoryDocRef, type MemoryDocKind, type MemoryStoreErrorCode } from "../core/bots/memory.ts";
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, unlinkSync } from "node:fs";
 import { dirname, join, sep } from "node:path";
 
@@ -14,54 +15,7 @@ import {
   workspaceDir,
 } from "./workspace.ts";
 
-export const MEMORY_INDEX = "MEMORY.md";
-
-export type MemoryDocKind = "index" | "topic" | "log";
-
-export interface MemoryDocRef {
-  path: string;
-  kind: MemoryDocKind;
-  name: string;
-}
-
-export type MemoryStoreErrorCode = "path" | "conflict" | "too-large" | "forbidden";
-
-export class MemoryStoreError extends Error {
-  readonly status: number;
-  readonly code: MemoryStoreErrorCode;
-  readonly currentHash?: string;
-  readonly current?: string;
-  constructor(code: MemoryStoreErrorCode, status: number, message: string, conflict?: { currentHash: string; current: string }) {
-    super(message);
-    this.name = "MemoryStoreError";
-    this.code = code;
-    this.status = status;
-    if (conflict) {
-      this.currentHash = conflict.currentHash;
-      this.current = conflict.current;
-    }
-  }
-}
-
 const BOT_ID = /^[\w-]{1,128}$/;
-
-function pathError(path: string): MemoryStoreError {
-  return new MemoryStoreError("path", 400, `not a memory file: ${JSON.stringify(path)} — use MEMORY.md, memory/<topic>.md or memory/log/<day>.md`);
-}
-
-/** An allowlist of three shapes, not a sanitiser: anything else would be an arbitrary file read. */
-export function parseMemoryPath(path: string): MemoryDocRef {
-  if (typeof path !== "string" || !path) throw pathError(path);
-  if (path === MEMORY_INDEX) return { path, kind: "index", name: MEMORY_INDEX };
-  const parts = path.split("/");
-  if (parts.length === 2 && parts[0] === "memory" && isMemoryTopicName(parts[1])) {
-    return { path, kind: "topic", name: parts[1] };
-  }
-  if (parts.length === 3 && parts[0] === "memory" && parts[1] === "log" && isMemoryTopicName(parts[2])) {
-    return { path, kind: "log", name: parts[2] };
-  }
-  throw pathError(path);
-}
 
 function assertBotId(botId: string): void {
   if (!BOT_ID.test(botId)) throw new MemoryStoreError("path", 400, "invalid bot id");
@@ -99,10 +53,6 @@ export function resolveMemoryPath(botId: string, path: string): string {
     if (error instanceof MemoryStoreError) throw error;
   }
   return absolute;
-}
-
-export function hashMemoryText(text: string): string {
-  return createHash("sha256").update(text, "utf8").digest("hex");
 }
 
 export interface MemoryCapacity {

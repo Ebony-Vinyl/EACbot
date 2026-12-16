@@ -1,3 +1,5 @@
+import { protectData } from "../bots/protection.ts";
+import { BotHomes } from "../bots/home.ts";
 import { cleanupReviews } from "../review/cleanup.ts";
 import { Workspaces } from "../workspaces/service.ts";
 import { HerdrSessions } from "../herdr/sessions.ts";
@@ -29,6 +31,7 @@ import type { ChildLike, SpawnFn } from "../agents/transport/types.ts";
 const dataDir = process.env.EAC_CORE_DATA_DIR ?? join(process.cwd(), ".eacbot-core");
 void cleanupReviews().catch(() => console.warn("无法清理过期差异临时目录"));
 mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+protectData(dataDir);
 
 /** The adapter contract names signals as strings; Node's child only accepts
  * its own signal union. Everything else on the child is structurally what the
@@ -62,7 +65,9 @@ const herdr = local ? new HerdrSessions(computers.terminals.service, local, data
 const staticRoot = join(process.cwd(), "dist");
 const identity = new IdentityService();
 
+const bots = new BotHomes(dataDir, (kind, id) => runtime.contextValue.resolveInstance?.(kind, id));
 const server = await startServer({
+  bots,
   snapshots: runtime.snapshots,
   workspaces: new Workspaces(runtime.contextValue.db, join(dataDir, "worktrees")),
   runtime,
@@ -97,6 +102,7 @@ for (const skipped of production?.skipped ?? []) {
 
 const shutdown = async (): Promise<void> => {
   await server.shutdown();
+  bots.db.close();
   herdr?.close();
   computers.terminals.close();
   if (production !== null) production.close();
