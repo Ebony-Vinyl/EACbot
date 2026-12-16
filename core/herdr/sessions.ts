@@ -2,7 +2,7 @@ import { readHerdrImage } from "./images.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import type { HerdrSession, HerdrConversation, HerdrCommandReceipt, HerdrStatus } from "../../packages/agent-protocol/herdr.ts";
+import type { HerdrSession, HerdrConversation, HerdrCommandReceipt, HerdrStatus } from "../../packages/contracts/herdr.ts";
 import type { EnvironmentRecord, ToolName } from "../environments/types.ts";
 import type { TerminalService } from "../terminal/service.ts";
 import type { Status } from "../terminal/types.ts";

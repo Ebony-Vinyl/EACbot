@@ -1,4 +1,4 @@
-import type { TerminalKind } from "../../packages/agent-protocol/terminal.ts";
+import type { TerminalKind } from "../../packages/contracts/terminal.ts";
 import { ToolError } from "./errors.ts";
 import type { TokenSigner } from "./scope.ts";
 

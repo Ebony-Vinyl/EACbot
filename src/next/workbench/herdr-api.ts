@@ -1,4 +1,4 @@
-import type { HerdrCommandReceipt, HerdrConversation, HerdrSession } from "../../../packages/agent-protocol/herdr";
+import type { HerdrCommandReceipt, HerdrConversation, HerdrSession } from "../../../packages/contracts/herdr";
 import { apiClient, newCommandId } from "../foundation/api";
 
 export const herdrApi = {

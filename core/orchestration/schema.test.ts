@@ -3,10 +3,10 @@ import { describe, expect, it } from "vitest";
 import { TOOL_NAMES } from "./types.ts";
 import { TOOL_SCHEMA_LIST, isToolName, toolSchema } from "./schemas.ts";
 import { TOOL_ERROR_CODES, toErrorBody, ToolError } from "./errors.ts";
-import { CommandError } from "../../packages/agent-protocol/commands.ts";
+import { CommandError } from "../../packages/contracts/commands.ts";
 import { MissionNotFoundError, RevisionConflictError, RunNotFoundError } from "../missions/errors.ts";
-import { SecretFieldError } from "../../packages/agent-protocol/guards.ts";
-import { IllegalTransitionError } from "../../packages/agent-protocol/mission-status.ts";
+import { SecretFieldError } from "../../packages/contracts/guards.ts";
+import { IllegalTransitionError } from "../../packages/contracts/mission-status.ts";
 import { createToolFixture, type Fixture } from "./fixture.ts";
 import { afterEach } from "vitest";
 

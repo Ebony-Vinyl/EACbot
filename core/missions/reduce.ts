@@ -1,7 +1,7 @@
-import type { AdapterEvent } from "../../packages/agent-protocol/events.ts";
-import type { Mission } from "../../packages/agent-protocol/mission.ts";
-import { canTransition, type MissionStatus } from "../../packages/agent-protocol/mission-status.ts";
-import { canTransitionRun, type RunStatus } from "../../packages/agent-protocol/run.ts";
+import type { AdapterEvent } from "../../packages/contracts/events.ts";
+import type { Mission } from "../../packages/contracts/mission.ts";
+import { canTransition, type MissionStatus } from "../../packages/contracts/mission-status.ts";
+import { canTransitionRun, type RunStatus } from "../../packages/contracts/run.ts";
 
 /** What applying one event does to the mission. An absent `status` means the
  * event is recorded without moving the mission. */

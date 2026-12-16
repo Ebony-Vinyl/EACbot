@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { glob, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { HerdrMessage } from "../../packages/agent-protocol/herdr.ts";
+import type { HerdrMessage } from "../../packages/contracts/herdr.ts";
 import { readRollout } from "./rollout.ts";
 
 /** Resolve an exact native session label or files held by the terminal process tree, never the newest file in a shared cwd. */

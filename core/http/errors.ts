@@ -1,4 +1,4 @@
-import { CommandError } from "../../packages/agent-protocol/commands.ts";
+import { CommandError } from "../../packages/contracts/commands.ts";
 import { IdentityError } from "../identity/errors.ts";
 import { MissionNotFoundError, RevisionConflictError, RunNotFoundError } from "../missions/errors.ts";
 

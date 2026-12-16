@@ -1,4 +1,4 @@
-import type { HerdrSession } from "../../../packages/agent-protocol/herdr";
+import type { HerdrSession } from "../../../packages/contracts/herdr";
 import type { DaozaiActionRequest, DaozaiWorkItem } from "../../../shared/daozai";
 import { daozaiWorkItemSchema } from "../../../shared/daozai";
 import { herdrApi } from "@/next/workbench/herdr-api";

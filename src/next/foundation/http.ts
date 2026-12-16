@@ -4,7 +4,7 @@
  *
  * Wire shapes here mirror `core/http/errors.ts` (`ErrorEnvelope`) and
  * `core/identity/scopes.ts` (`PermissionScope`), which are not part of
- * `packages/agent-protocol`. */
+ * `packages/contracts`. */
 
 import { useEffect, useSyncExternalStore } from "react";
 

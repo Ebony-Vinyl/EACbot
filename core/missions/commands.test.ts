@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { CommandError } from "../../packages/agent-protocol/commands.ts";
+import { CommandError } from "../../packages/contracts/commands.ts";
 import { requestHash, stableStringify } from "./command-registry.ts";
 import { commandId, createFixture, createMission, environment, type Fixture } from "./fixture.ts";
 

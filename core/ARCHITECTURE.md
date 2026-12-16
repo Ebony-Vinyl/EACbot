@@ -4,7 +4,7 @@
 
 ## Boundaries
 
-- `packages/agent-protocol/`: versioned public wire contracts shared with clients and adapters.
+- `packages/contracts/`: versioned public wire contracts shared with clients and adapters.
 - `core/missions/`: the only task authority. Terminal/OSC 7501 state never mutates missions.
 - `core/agents/`: native agent transports, capabilities, install/model descriptors, and scoped orchestration tools.
 - `core/environments/`: user-owned SSH environments and private environment agent; no provider-specific commercial integration.

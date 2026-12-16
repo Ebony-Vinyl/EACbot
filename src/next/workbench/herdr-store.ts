@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import type { HerdrSession } from "../../../packages/agent-protocol/herdr";
+import type { HerdrSession } from "../../../packages/contracts/herdr";
 import { authSnapshot, subscribeAuth } from "../foundation/http";
 import { herdrApi } from "./herdr-api";
 import { subscribeMissionNotifications, type MissionDomainState } from "../foundation/mission-store";

@@ -1,10 +1,10 @@
-import type { AgentCapabilities, AgentKind, ModelRef } from "../../packages/agent-protocol/agents.ts";
-import type { ApprovalStatus, Artifact, ArtifactKind } from "../../packages/agent-protocol/artifact.ts";
-import type { EnvironmentKind } from "../../packages/agent-protocol/environment.ts";
-import type { MissionError } from "../../packages/agent-protocol/mission.ts";
-import type { MissionStatus } from "../../packages/agent-protocol/mission-status.ts";
-import type { NativeOutcome, PendingControl, RunStatus } from "../../packages/agent-protocol/run.ts";
-import type { TerminalKind } from "../../packages/agent-protocol/terminal.ts";
+import type { AgentCapabilities, AgentKind, ModelRef } from "../../packages/contracts/agents.ts";
+import type { ApprovalStatus, Artifact, ArtifactKind } from "../../packages/contracts/artifact.ts";
+import type { EnvironmentKind } from "../../packages/contracts/environment.ts";
+import type { MissionError } from "../../packages/contracts/mission.ts";
+import type { MissionStatus } from "../../packages/contracts/mission-status.ts";
+import type { NativeOutcome, PendingControl, RunStatus } from "../../packages/contracts/run.ts";
+import type { TerminalKind } from "../../packages/contracts/terminal.ts";
 import type { ToolErrorBody } from "./errors.ts";
 import type { PermissionLevel } from "./brief.ts";
 import type { TerminalRole } from "./tickets.ts";

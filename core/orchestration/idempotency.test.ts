@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { AgentAdapter } from "../../packages/agent-protocol/adapter.ts";
+import type { AgentAdapter } from "../../packages/contracts/adapter.ts";
 import { adapterOf, createToolFixture, toolMission, type Fixture } from "./fixture.ts";
 
 const open: Fixture[] = [];

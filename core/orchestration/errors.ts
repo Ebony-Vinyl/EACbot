@@ -1,6 +1,6 @@
-import { CommandError, type CommandErrorCode } from "../../packages/agent-protocol/commands.ts";
-import { EnvironmentRefError, SecretFieldError } from "../../packages/agent-protocol/guards.ts";
-import { IllegalTransitionError } from "../../packages/agent-protocol/mission-status.ts";
+import { CommandError, type CommandErrorCode } from "../../packages/contracts/commands.ts";
+import { EnvironmentRefError, SecretFieldError } from "../../packages/contracts/guards.ts";
+import { IllegalTransitionError } from "../../packages/contracts/mission-status.ts";
 import { MissionNotFoundError, RevisionConflictError, RunNotFoundError } from "../missions/errors.ts";
 
 /** Every failure a tool call can report. The list is closed: a caller can

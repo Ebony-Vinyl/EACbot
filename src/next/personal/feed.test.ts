@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { MissionLogEntry } from "../../../packages/agent-protocol/events.ts";
+import type { MissionLogEntry } from "../../../packages/contracts/events.ts";
 import { buildFeed, formatBytes, openQuestion, pendingApprovals } from "./feed.ts";
 
 let seq = 0;

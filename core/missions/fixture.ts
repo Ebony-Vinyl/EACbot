@@ -2,9 +2,9 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import type { AgentKind } from "../../packages/agent-protocol/agents.ts";
-import type { MissionCommand } from "../../packages/agent-protocol/commands.ts";
-import type { EnvironmentRef } from "../../packages/agent-protocol/environment.ts";
+import type { AgentKind } from "../../packages/contracts/agents.ts";
+import type { MissionCommand } from "../../packages/contracts/commands.ts";
+import type { EnvironmentRef } from "../../packages/contracts/environment.ts";
 import { FakeAdapterRegistry } from "./fake-registry.ts";
 import { MissionRuntime } from "./runtime.ts";
 

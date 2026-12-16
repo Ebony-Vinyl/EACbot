@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { AgentSession, ApprovalDecision, ApprovalOutcome } from "../agents/contracts.ts";
-import type { ResolveApprovalCommand } from "../../packages/agent-protocol/commands.ts";
+import type { ResolveApprovalCommand } from "../../packages/contracts/commands.ts";
 import { CoreAgentBridge } from "./bridge.ts";
 import { FakeCoreAdapter } from "./fake-core-adapter.ts";
 import { createMission } from "./fixture.ts";

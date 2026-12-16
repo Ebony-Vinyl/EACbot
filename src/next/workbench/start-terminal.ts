@@ -12,7 +12,7 @@
  */
 
 import { apiClient } from "../foundation/api.ts";
-import type { TerminalRef } from "../../../packages/agent-protocol/terminal.ts";
+import type { TerminalRef } from "../../../packages/contracts/terminal.ts";
 
 /** The tools the route accepts. A tool outside this set is refused by the
  * server, so the picker offers only these. */

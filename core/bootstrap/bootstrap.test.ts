@@ -12,7 +12,7 @@ import { InMemoryEnvironmentStore } from "./environments.ts";
 import { missionPort } from "./missions.ts";
 import { composeServer } from "./server.ts";
 import { startServer, type StartedServer } from "./start.ts";
-import type { TerminalRef } from "../../packages/agent-protocol/terminal.ts";
+import type { TerminalRef } from "../../packages/contracts/terminal.ts";
 import { capabilitiesFor } from "../missions/capabilities.ts";
 
 const open: (() => Promise<void> | void)[] = [];

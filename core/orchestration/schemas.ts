@@ -1,7 +1,7 @@
-import { AGENT_KINDS } from "../../packages/agent-protocol/agents.ts";
-import { APPROVAL_STATUSES } from "../../packages/agent-protocol/artifact.ts";
-import { MISSION_STATUSES } from "../../packages/agent-protocol/mission-status.ts";
-import { TERMINAL_KINDS } from "../../packages/agent-protocol/terminal.ts";
+import { AGENT_KINDS } from "../../packages/contracts/agents.ts";
+import { APPROVAL_STATUSES } from "../../packages/contracts/artifact.ts";
+import { MISSION_STATUSES } from "../../packages/contracts/mission-status.ts";
+import { TERMINAL_KINDS } from "../../packages/contracts/terminal.ts";
 import { PERMISSION_LEVELS } from "./brief.ts";
 import { TERMINAL_ROLES } from "./tickets.ts";
 import { TOOL_NAMES, type ToolName } from "./types.ts";

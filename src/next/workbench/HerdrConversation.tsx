@@ -3,7 +3,7 @@ import { ArrowUp, ChevronDown, Command, Copy, Square } from "lucide-react";
 import { CodexToolIcon } from "./CodexToolIcon";
 import { toolLabel, TOOL_GROUP_LABELS } from "./herdr-tool-presentation";
 import { HerdrMessageMarkdown } from "./HerdrMessageMarkdown";
-import type { HerdrConversation as Conversation, HerdrSession } from "../../../packages/agent-protocol/herdr";
+import type { HerdrConversation as Conversation, HerdrSession } from "../../../packages/contracts/herdr";
 import { herdrApi } from "./herdr-api";
 import { herdrStore } from "./herdr-store";
 

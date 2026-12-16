@@ -11,7 +11,7 @@ import {
   cancelMission, createMission, interruptMission, newCommandId, resolveApproval, resumeMission, steerMission,
   submitMissionInput,
 } from "../foundation/api.ts";
-import type { CommandResult } from "../../../packages/agent-protocol/commands.ts";
+import type { CommandResult } from "../../../packages/contracts/commands.ts";
 import type { ApprovalInput, CancelOptions, CreateMissionInput, MissionActions, MissionCommandInput, ReconcileInput } from "./port.ts";
 
 /** A command id for one attempt. A retry of the same intent reuses the id the

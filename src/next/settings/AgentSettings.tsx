@@ -10,7 +10,7 @@ import { t } from "@/lib/i18n";
  */
 import { useState, type ReactNode } from "react";
 
-import type { AgentDescriptor } from "../../../packages/agent-protocol/agents.ts";
+import type { AgentDescriptor } from "../../../packages/contracts/agents.ts";
 import { Card } from "@/components/ui/card";
 import { Field } from "@/components/ui/field";
 import { cn } from "@/lib/cn";

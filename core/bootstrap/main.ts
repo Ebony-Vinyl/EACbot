@@ -20,7 +20,7 @@ import { EnvironmentStorePort, InMemoryEnvironmentStore } from "./environments.t
 import { buildProductionComposition } from "./production.ts";
 import { startServer } from "./start.ts";
 import { workspaceOwnerMissionAccess } from "./missions.ts";
-import type { AgentKind } from "../../packages/agent-protocol/agents.ts";
+import type { AgentKind } from "../../packages/contracts/agents.ts";
 import type { AgentCatalogPort, EnvironmentPort } from "../http/ports.ts";
 import type { ChildLike, SpawnFn } from "../agents/transport/types.ts";
 

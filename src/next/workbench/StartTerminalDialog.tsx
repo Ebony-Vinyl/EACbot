@@ -8,7 +8,7 @@ import { t } from "@/lib/i18n";
 
 import { useState } from "react";
 
-import type { Mission } from "../../../packages/agent-protocol/mission.ts";
+import type { Mission } from "../../../packages/contracts/mission.ts";
 import { TERMINAL_TOOLS, isTerminalTool, toolForAgent, type TerminalTool } from "./start-terminal.ts";
 
 export interface StartTerminalDialogProps {

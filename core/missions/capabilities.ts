@@ -1,4 +1,4 @@
-import type { AgentCapabilities, AgentKind, SteerCapability } from "../../packages/agent-protocol/agents.ts";
+import type { AgentCapabilities, AgentKind, SteerCapability } from "../../packages/contracts/agents.ts";
 import { AGENT_REGISTRY } from "../agents/registry.ts";
 
 /** The protocol's view of an agent, derived from the one registry rather than kept beside it.

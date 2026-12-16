@@ -5,7 +5,7 @@
  * what a snapshot already says; it never infers a parent from a run, a
  * terminal or an event. */
 
-import type { Mission, MissionSummary } from "../../../packages/agent-protocol/mission.ts";
+import type { Mission, MissionSummary } from "../../../packages/contracts/mission.ts";
 import { isActive, needsInput, sortMissions } from "./status.ts";
 
 export interface MissionNode<T extends MissionLike = MissionLike> {

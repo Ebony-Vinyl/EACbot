@@ -1,5 +1,5 @@
-import type { AgentAdapter } from "../../packages/agent-protocol/adapter.ts";
-import type { AgentKind } from "../../packages/agent-protocol/agents.ts";
+import type { AgentAdapter } from "../../packages/contracts/adapter.ts";
+import type { AgentKind } from "../../packages/contracts/agents.ts";
 import { capabilitiesFor } from "./capabilities.ts";
 import { FakeAdapter, type FakeRunScript } from "./fake-adapter.ts";
 
@@ -39,7 +39,7 @@ export class FakeAdapterRegistry {
       attempt: number;
       resumeFromSessionId?: string;
     },
-    sink: { emit(event: import("../../packages/agent-protocol/events.ts").AdapterEvent): void },
+    sink: { emit(event: import("../../packages/contracts/events.ts").AdapterEvent): void },
     script?: FakeRunScript,
   ) {
     const adapter = this.adapter(kind);

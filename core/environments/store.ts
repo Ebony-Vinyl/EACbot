@@ -15,7 +15,7 @@ import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, re
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
-import { SECRET_FIELD_NAMES } from "../../packages/agent-protocol/environment.ts";
+import { SECRET_FIELD_NAMES } from "../../packages/contracts/environment.ts";
 import {
   DuplicateEnvironmentError,
   EnvironmentRevisionConflictError,

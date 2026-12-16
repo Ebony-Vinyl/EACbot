@@ -1,4 +1,5 @@
-import type { AgentDescriptor, AgentKind, ModelCatalogEntry, ModelRef } from "../../packages/agent-protocol/agents.ts";
+import { qualifiedModelId } from "../../packages/contracts/model.ts";
+import type { AgentDescriptor, AgentKind, ModelCatalogEntry, ModelRef } from "../../packages/contracts/agents.ts";
 import type { AgentCatalogPort } from "../http/ports.ts";
 import type { ModelCatalogReading } from "../agents/catalog.ts";
 
@@ -161,7 +162,7 @@ export function catalogEntries(kind: AgentKind, reading: ModelCatalogReading): M
   return reading.options.map((option) => ({
     ref: {
       agent: kind,
-      model: `${option.ref.providerId}/${option.ref.modelId}`,
+      model: qualifiedModelId(option.ref),
       ...(option.label !== "" ? { label: option.label } : {}),
     },
   }));

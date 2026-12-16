@@ -16,5 +16,5 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": [".", "../../packages/agent-protocol"], "exclude": ["*.test.ts"]
+  "include": [".", "../../packages/contracts"], "exclude": ["*.test.ts"]
 }

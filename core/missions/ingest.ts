@@ -1,9 +1,9 @@
-import type { AgentCapabilities, AgentKind } from "../../packages/agent-protocol/agents.ts";
-import type { CommandResult } from "../../packages/agent-protocol/commands.ts";
-import type { AdapterEvent } from "../../packages/agent-protocol/events.ts";
-import { assertAdapterEvent } from "../../packages/agent-protocol/guards.ts";
-import { isTerminalMissionStatus } from "../../packages/agent-protocol/mission-status.ts";
-import { isTerminalRunStatus } from "../../packages/agent-protocol/run.ts";
+import type { AgentCapabilities, AgentKind } from "../../packages/contracts/agents.ts";
+import type { CommandResult } from "../../packages/contracts/commands.ts";
+import type { AdapterEvent } from "../../packages/contracts/events.ts";
+import { assertAdapterEvent } from "../../packages/contracts/guards.ts";
+import { isTerminalMissionStatus } from "../../packages/contracts/mission-status.ts";
+import { isTerminalRunStatus } from "../../packages/contracts/run.ts";
 import type { CommandRegistry } from "./command-registry.ts";
 import type { Database } from "./db.ts";
 import { inTransaction } from "./db.ts";

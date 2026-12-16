@@ -8,9 +8,9 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import type { AgentDescriptor, ModelCatalogEntry } from "../../../packages/agent-protocol/agents.ts";
-import type { Mission, MissionTreeNode } from "../../../packages/agent-protocol/mission.ts";
-import type { MissionLogEntry } from "../../../packages/agent-protocol/events.ts";
+import type { AgentDescriptor, ModelCatalogEntry } from "../../../packages/contracts/agents.ts";
+import type { Mission, MissionTreeNode } from "../../../packages/contracts/mission.ts";
+import type { MissionLogEntry } from "../../../packages/contracts/events.ts";
 import { apiClient, isApiError } from "../foundation/http.ts";
 import type { Notification } from "../foundation/notifications.ts";
 import { useLiveEvents } from "../foundation/use-live-events.ts";

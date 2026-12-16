@@ -9,8 +9,8 @@ import { t } from "@/lib/i18n";
 
 import { useState } from "react";
 
-import type { Mission } from "../../../packages/agent-protocol/mission.ts";
-import type { MissionLogEntry as LogEntry } from "../../../packages/agent-protocol/events.ts";
+import type { Mission } from "../../../packages/contracts/mission.ts";
+import type { MissionLogEntry as LogEntry } from "../../../packages/contracts/events.ts";
 import type { MissionNode } from "./mission-tree.ts";
 import { eventDetail, eventLabel, type LogView } from "./event-log.ts";
 import { isActive, isSettled, missionLabel, missionTone, needsInput } from "./status.ts";

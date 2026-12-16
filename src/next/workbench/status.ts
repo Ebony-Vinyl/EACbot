@@ -8,9 +8,9 @@ import { t } from "@/lib/i18n";
  * passed where a mission status is expected.
  */
 
-import type { MissionStatus } from "../../../packages/agent-protocol/mission-status.ts";
-import { isTerminalMissionStatus } from "../../../packages/agent-protocol/mission-status.ts";
-import type { Mission } from "../../../packages/agent-protocol/mission.ts";
+import type { MissionStatus } from "../../../packages/contracts/mission-status.ts";
+import { isTerminalMissionStatus } from "../../../packages/contracts/mission-status.ts";
+import type { Mission } from "../../../packages/contracts/mission.ts";
 
 export type ChipTone = "neutral" | "accent" | "success" | "warning" | "danger";
 

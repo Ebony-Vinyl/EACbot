@@ -15,7 +15,7 @@
  * from a default, because a person chooses a model and a sign-in method from
  * these rows.
  */
-import type { AgentDescriptor, AuthMode, ModelCatalogEntry } from "../../../packages/agent-protocol/agents.ts";
+import type { AgentDescriptor, AuthMode, ModelCatalogEntry } from "../../../packages/contracts/agents.ts";
 
 export interface AgentModelsResponse {
   readonly agent: string;

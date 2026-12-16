@@ -29,7 +29,7 @@ import {
 } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
 
-import { AGENT_KINDS, AUTH_MODES, type AgentKind } from "../../packages/agent-protocol/agents.ts";
+import { AGENT_KINDS, AUTH_MODES, type AgentKind } from "../../packages/contracts/agents.ts";
 import { ALLOWED_ENV_NAMES, isBillingName, isControlPlaneName, type AuthMode } from "../agents/env.ts";
 import { parseModelIdString } from "../agents/models.ts";
 import { agentDescriptor } from "../agents/registry.ts";

@@ -4,7 +4,7 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { AgentDescriptor } from "../../../packages/agent-protocol/agents.ts";
+import type { AgentDescriptor } from "../../../packages/contracts/agents.ts";
 
 
 const wire = vi.hoisted(() => ({

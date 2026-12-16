@@ -5,8 +5,8 @@
  * forces the same refetch, because a gap means the view may be wrong. */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { AgentDescriptor } from "../../packages/agent-protocol/agents.ts";
-import type { Mission } from "../../packages/agent-protocol/mission.ts";
+import type { AgentDescriptor } from "../../packages/contracts/agents.ts";
+import type { Mission } from "../../packages/contracts/mission.ts";
 import { apiClient, getAgents, getMissions, useAuth } from "./foundation/api.ts";
 import { authToken, isApiError, type ApiError } from "./foundation/http.ts";
 import { useLiveEvents, type LiveEventsState } from "./foundation/use-live-events.ts";

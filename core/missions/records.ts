@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
 
-import type { Approval, ApprovalStatus, Artifact, ArtifactKind } from "../../packages/agent-protocol/artifact.ts";
-import type { MissionInboxItem, PendingMissionApproval } from "../../packages/agent-protocol/mission.ts";
-import type { CommandResult } from "../../packages/agent-protocol/commands.ts";
-import { CommandError } from "../../packages/agent-protocol/commands.ts";
-import type { RunApprovalRequestedEvent, RunWaitingInputEvent } from "../../packages/agent-protocol/events.ts";
-import type { TerminalKind, TerminalRef } from "../../packages/agent-protocol/terminal.ts";
+import type { Approval, ApprovalStatus, Artifact, ArtifactKind } from "../../packages/contracts/artifact.ts";
+import type { MissionInboxItem, PendingMissionApproval } from "../../packages/contracts/mission.ts";
+import type { CommandResult } from "../../packages/contracts/commands.ts";
+import { CommandError } from "../../packages/contracts/commands.ts";
+import type { RunApprovalRequestedEvent, RunWaitingInputEvent } from "../../packages/contracts/events.ts";
+import type { TerminalKind, TerminalRef } from "../../packages/contracts/terminal.ts";
 import type { Database } from "./db.ts";
 import { approvalFromRow, artifactFromRow, inboxFromRow, integer, terminalFromRow, text, type Row } from "./rows.ts";
 

@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
 
-import type { AgentKind, ModelRef } from "../../packages/agent-protocol/agents.ts";
-import type { EnvironmentRef } from "../../packages/agent-protocol/environment.ts";
-import { assertEnvironmentRef } from "../../packages/agent-protocol/guards.ts";
-import type { Mission, MissionTreeNode } from "../../packages/agent-protocol/mission.ts";
-import { assertTransition, isTerminalMissionStatus, type MissionStatus } from "../../packages/agent-protocol/mission-status.ts";
-import type { Run, RunStatus } from "../../packages/agent-protocol/run.ts";
-import type { PendingControl } from "../../packages/agent-protocol/run.ts";
+import type { AgentKind, ModelRef } from "../../packages/contracts/agents.ts";
+import type { EnvironmentRef } from "../../packages/contracts/environment.ts";
+import { assertEnvironmentRef } from "../../packages/contracts/guards.ts";
+import type { Mission, MissionTreeNode } from "../../packages/contracts/mission.ts";
+import { assertTransition, isTerminalMissionStatus, type MissionStatus } from "../../packages/contracts/mission-status.ts";
+import type { Run, RunStatus } from "../../packages/contracts/run.ts";
+import type { PendingControl } from "../../packages/contracts/run.ts";
 import { inTransaction, type Database } from "./db.ts";
 import { MissionNotFoundError, RevisionConflictError, RunNotFoundError } from "./errors.ts";
 import { integer, json, missionFromRow, runFromRow, text, type Row } from "./rows.ts";

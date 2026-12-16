@@ -7,8 +7,8 @@ import {
   legalTargets,
   MISSION_STATUSES,
   type MissionStatus,
-} from "../../packages/agent-protocol/mission-status.ts";
-import { canTransitionRun, isTerminalRunStatus, RUN_STATUSES } from "../../packages/agent-protocol/run.ts";
+} from "../../packages/contracts/mission-status.ts";
+import { canTransitionRun, isTerminalRunStatus, RUN_STATUSES } from "../../packages/contracts/run.ts";
 
 const TERMINAL: MissionStatus[] = ["succeeded", "failed", "cancelled"];
 

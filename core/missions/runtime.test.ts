@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { CommandError } from "../../packages/agent-protocol/commands.ts";
-import { findSecretFields } from "../../packages/agent-protocol/guards.ts";
+import { CommandError } from "../../packages/contracts/commands.ts";
+import { findSecretFields } from "../../packages/contracts/guards.ts";
 import { FakeAdapter } from "./fake-adapter.ts";
 import { commandId, createFixture, createMission, type Fixture } from "./fixture.ts";
 
