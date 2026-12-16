@@ -97,6 +97,7 @@ export class MissionRuntime {
       },
     };
     inTransaction(this.db, () => {
+      this.db.exec("CREATE TABLE IF NOT EXISTS recovery_checks(run_id TEXT PRIMARY KEY REFERENCES runs(id))");
       this.db.exec("CREATE TABLE IF NOT EXISTS interrupted_on_restart(run_id TEXT PRIMARY KEY REFERENCES runs(id))");
       const rows = this.db.prepare("SELECT id, mission_id FROM runs WHERE status='running'").all();
       for (const row of rows) {
@@ -117,12 +118,16 @@ export class MissionRuntime {
   }
 
   withRecovery(mission: Mission): Mission {
-    if (mission.status !== "interrupted") return mission;
+    const settled = isTerminalMissionStatus(mission.status);
+    if (mission.status !== "interrupted" && (!settled || mission.parentMissionId)) return mission;
     const run = this.store.latestRun(mission.id);
     if (!run) return mission;
+    const check = !!this.db.prepare("SELECT 1 FROM interrupted_on_restart WHERE run_id=?").get(run.id);
+    const checked = !!this.db.prepare("SELECT 1 FROM recovery_checks WHERE run_id=?").get(run.id);
+    if (settled && (!run.nativeSessionId || run.controlPending || (mission.status === "succeeded" && !checked && !check))) return mission;
     const blocked = run.controlPending ? "有尚未确认的控制操作" : !run.nativeSessionId ? "没有原生会话游标" :
       !this.context.resumeSupported?.(mission) ? "该 Agent 暂不支持安全的只读续接" : undefined;
-    return {...mission,recovery:{runId:run.id,...(blocked ? {blocked} : {})}};
+    return {...mission,recovery:{runId:run.id,normal:settled || !(check || checked),...(blocked ? {blocked} : {})}};
   }
 
   get contextValue(): MissionContext {
@@ -441,10 +446,13 @@ export class MissionRuntime {
         await this.snapshots.begin(run.id, policy.workspaceId, policy.cwd);
         if (this.store.requireMission(missionId).activeRunId !== run.id || isTerminalRunStatus(this.store.requireRun(run.id).status)) return;
       }
+      const readOnlyResume = !!this.db.prepare("SELECT 1 FROM recovery_checks WHERE run_id=?").get(run.id) ||
+        !!this.db.prepare("SELECT 1 FROM interrupted_on_restart WHERE run_id=?").get(run.id);
       const handle = await adapter.resume(
         {
           missionId: mission.id,
           runId: run.id,
+          readOnlyResume,
           afterSequence: run.lastAdapterSeq,
           prompt: message?.trim() || (mission.prompt.trim() === RESUME_MESSAGE ? "只汇报当前进展，等待主人指示。" : RESUME_MESSAGE),
           ...(mission.model !== undefined ? { model: mission.model } : {}),

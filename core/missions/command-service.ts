@@ -137,20 +137,35 @@ function interruptRun(ctx: MissionContext, command: Extract<MissionCommand, { ty
 
 function resumeMission(ctx: MissionContext, command: Extract<MissionCommand, { type: "mission.resume" }>): CommandResult {
   const mission = requireRevision(ctx, command.missionId, command.expectedRevision);
-  if (mission.status !== "interrupted") throw new CommandError("illegal_transition", "only an interrupted mission resumes");
+  const settled = isTerminalMissionStatus(mission.status);
+  if (mission.status !== "interrupted" && (!settled || mission.parentMissionId || command.restart)) {
+    throw new CommandError("illegal_transition", "this mission cannot resume");
+  }
   if (!command.restart) requireCapability(ctx, mission.agent, "resume");
 
   const previous = ctx.store.latestRun(mission.id);
   if (!previous) throw new CommandError("invalid_request", "the mission has no run to resume");
-  if (!command.restart && (previous.status !== "interrupted" || previous.controlPending || !ctx.resumeSupported?.(mission) || command.message?.trim() === mission.prompt.trim())) {
+  const crashed = !!ctx.db.prepare("SELECT 1 FROM interrupted_on_restart WHERE run_id=?").get(previous.id);
+  const recovery = crashed || !!ctx.db.prepare("SELECT 1 FROM recovery_checks WHERE run_id=?").get(previous.id);
+  const check = recovery && !settled;
+  if (mission.status === "succeeded" && !recovery) {
+    throw new CommandError("illegal_transition","no completed recovery check");
+  }
+  const modeMismatch = command.normalPermissions !== undefined && command.normalPermissions !== !check;
+  if (!command.restart && (modeMismatch || (settled && (!command.normalPermissions || !command.message?.trim())))) {
+    throw new CommandError("invalid_request","confirm the current permission mode and provide a new message");
+  }
+  if (!command.restart && ((!settled && previous.status !== "interrupted") || previous.controlPending || !ctx.resumeSupported?.(mission) || command.message?.trim() === mission.prompt.trim())) {
     throw new CommandError("invalid_request", "safe resume requires a new message and a confirmed session");
   }
   if (!command.restart && !previous.nativeSessionId) {
     throw new CommandError("invalid_request", "the interrupted run kept no native session");
   }
 
-  ctx.store.applyAuthorityStatus(mission.id, "resuming", ctx.now());
+  if (settled) ctx.store.reopenForFollowUp(mission,ctx.now());
+  else ctx.store.applyAuthorityStatus(mission.id, "resuming", ctx.now());
   const run = ctx.store.acceptRun({ missionId: mission.id, commandId: command.commandId, now: ctx.now() });
+  if (check && !command.restart) ctx.db.prepare("INSERT INTO recovery_checks VALUES (?)").run(run.id);
   if (!command.restart && previous.nativeSessionId) ctx.store.updateRun(run.id, {
     resumeOfRunId: previous.id,
     nativeSessionId: previous.nativeSessionId,

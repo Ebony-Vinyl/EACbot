@@ -212,7 +212,7 @@ describe("the core/agents bridge", () => {
     const created = f.core.inputs.at(-1)!;
     expect(created.prompt).not.toBe(f.runtime.store.requireMission(missionId).prompt);
     expect(created.prompt).toContain("不要重复已完成的操作");
-    expect(created.readOnlyResume).toBe(true);
+    expect(created.readOnlyResume).toBe(false);
     expect(created.resumeCursor).toBe(`native-${firstRunId}`);
     const newRun = f.runtime.store.requireRun(resumed.runId!);
     expect(newRun.resumeOfRunId).toBe(firstRunId);
@@ -457,7 +457,7 @@ describe("the core/agents bridge", () => {
   });
 });
 
-it("uses a new read-only message and waits for approval instead of replaying work", async () => {
+it("uses a new ordinary follow-up and waits for approval instead of replaying work", async () => {
   const f = bridgedRuntime({ script: { holdOpen: true } });
   const missionId = await createMission(f,{prompt:"original operation"});
   await settle();
@@ -466,7 +466,7 @@ it("uses a new read-only message and waits for approval instead of replaying wor
   f.core.next({holdOpen:true});
   await f.runtime.execute({type:"mission.resume",commandId:"continue",missionId,expectedRevision:current().revision,message:"inspect only"});
   await settle();
-  expect(f.core.inputs.at(-1)).toMatchObject({prompt:"inspect only",readOnlyResume:true});
+  expect(f.core.inputs.at(-1)).toMatchObject({prompt:"inspect only",readOnlyResume:false});
   f.core.sessions.at(-1)!.emit({type:"approval.requested",requestId:"permission",title:"write"});
   await settle();
   expect(f.runtime.records.approvalsFor(missionId)).toMatchObject([{action:"write",status:"pending"}]);

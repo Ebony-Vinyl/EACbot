@@ -92,6 +92,8 @@ describe("Codex adapter", () => {
     const session = await adapter(fake).create({ sessionId: "conv-2", prompt: "hi", resumeCursor: "thread-old" });
     const methods = fake.children[0]!.lines.map((line) => line.method).filter(Boolean);
     expect(methods).toContain("thread/resume");
+    expect(fake.children[0]!.lines.find(line => line.method === "thread/resume")?.params)
+      .toMatchObject({sandbox:"workspace-write",approvalPolicy:"on-request"});
     expect(methods).not.toContain("thread/start");
     expect(session.nativeSessionId).toBe("thread-old");
   });

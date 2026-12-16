@@ -31,7 +31,7 @@ export interface MissionError {
 export const RESUME_MESSAGE = "上次运行在中途被中断。请先检查工作区当前状态，说明哪些已完成、哪些未完成，然后等待指示，不要重复已完成的操作。";
 
 export interface Mission {
-  readonly recovery?: { runId: string; blocked?: string };
+  readonly recovery?: { runId: string; normal?: boolean; blocked?: string };
   readonly threadId?: string;
   readonly workspaceId?: string;
   readonly agentInstanceId?: string;
