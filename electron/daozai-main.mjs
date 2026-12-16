@@ -140,7 +140,13 @@ export function installDaozai({ app, ipcMain, prefs, authority, processManager, 
     return { ok: true };
   };
   handle("desktop:status", event => { authority.assertOwner(event); return processManager.status(); });
-  handle("desktop:get-prefs", event => { authority.assertOwner(event); return prefs.get(); });
+  handle("desktop:get-prefs", async event => {
+    if (closed) return;
+    authority.assertOwner(event);
+    const value = await prefs.get();
+    if (closed || event.sender?.isDestroyed?.()) return;
+    return value;
+  });
   handle("desktop:set-prefs", async (event, patch) => {
     authority.assertOwner(event);
     const result = prefs.set(patch);

@@ -205,7 +205,15 @@ export function DaozaiBridge() {
       releaseStatus = desktop.onStatus(() => { void readPreferences(); });
       void readPreferences();
     });
-    return () => { active = false; preferenceVersion += 1; releaseStatus?.(); cleanup?.(); };
+    const close = () => {
+      if (!active) return;
+      active = false;
+      preferenceVersion += 1;
+      releaseStatus?.();
+      cleanup?.();
+    };
+    window.addEventListener("pagehide", close);
+    return () => { window.removeEventListener("pagehide", close); close(); };
   }, [dispatch]);
   useEffect(() => { coordinator.current?.schedule(); }, [state, inbox, missions, herdr, music.playback, liveVersion]);
   return null;
