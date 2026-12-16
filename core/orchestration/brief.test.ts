@@ -30,7 +30,7 @@ describe("a brief is structured fields, never a transcript", () => {
         "create_mission",
         {
           agent: "hermes",
-          environment: { id: "env", label: "pc", kind: "local", authMode: "local" },
+          environment: { id: "local", label: "pc", kind: "local", authMode: "local" },
           brief: { ...validBrief, [key]: [{ role: "user", content: "my private plans" }] },
         },
         f.claims(),
@@ -46,7 +46,7 @@ describe("a brief is structured fields, never a transcript", () => {
       "create_mission",
       {
         agent: "hermes",
-        environment: { id: "env", label: "pc", kind: "local", authMode: "local" },
+        environment: { id: "local", label: "pc", kind: "local", authMode: "local" },
         brief: validBrief,
         conversation: "the whole chat",
       },
@@ -114,7 +114,7 @@ describe("a brief is structured fields, never a transcript", () => {
       "create_mission",
       {
         agent: "hermes",
-        environment: { id: "env", label: "pc", kind: "local", authMode: "local" },
+        environment: { id: "local", label: "pc", kind: "local", authMode: "local" },
         brief: {
           objective: "do what I said in the chat",
           doneWhen: ["it is done"],

@@ -87,7 +87,7 @@ it("drains committed completions and locks overlapping and active workspaces", a
   const { root, write } = setup();
   const { runtime } = f;
   const db = runtime.contextValue.db;
-  const ws = await new Workspaces(db, join(f.dir, "storage")).register(root, "env-1", true);
+  const ws = await new Workspaces(db, join(f.dir, "storage")).register(root, "local", true);
   const create = async (id: string) => {
     const result = await runtime.execute({ type: "mission.create", commandId: id, title: id, prompt: id, agent: "codex", environment: environment({kind:"local"}), workspaceId: ws.workspaceId });
     return runtime.store.latestRun(result.missionId)!.id;
@@ -140,7 +140,7 @@ it("never classifies formerly ignored files as new additions", async () => {
 it("keeps completed refs across restart and expires the oldest of 31 finished runs", async () => {
   const { root, write } = setup();
   const db = f.runtime.contextValue.db;
-  const ws = await new Workspaces(db, join(f.dir, "storage")).register(root, "env-1", true);
+  const ws = await new Workspaces(db, join(f.dir, "storage")).register(root, "local", true);
   const { snapshots } = f.runtime;
   const storage = join(f.dir, "turn-snapshots");
   const shadow = new Shadow(storage, ws.workspaceId, root);
@@ -166,7 +166,7 @@ it("keeps completed refs across restart and expires the oldest of 31 finished ru
 it("recognizes an incomplete rollback on restart, skips untouched files and protects later edits", async () => {
   const { root, write, read } = setup();
   const db = f.runtime.contextValue.db;
-  const ws = await new Workspaces(db, join(f.dir,"managed")).register(root,"env-1",true);
+  const ws = await new Workspaces(db, join(f.dir,"managed")).register(root,"local",true);
   const shadow = new Shadow(join(f.dir,"turn-snapshots"),ws.workspaceId,root);
   for (const side of ["before","after"]) {
     write("a",side); write("b",side);

@@ -15,7 +15,7 @@ it("keeps the first recovery read-only, then allows confirmed edits on the same 
     await git(dir,"init","-b","main",root);
     const file = join(root,"sample");
     writeFileSync(file,"base");
-    const workspace = await new Workspaces(f.runtime.contextValue.db,join(dir,"storage")).register(root,"env-1");
+    const workspace = await new Workspaces(f.runtime.contextValue.db,join(dir,"storage")).register(root,"local");
     const missionId = await createMission(f,{agent:"codex",workspaceId:workspace.workspaceId,environment:environment({kind:"local"}),prompt:"original"});
     const cursor = f.runtime.store.latestRun(missionId)!.nativeSessionId;
     expect(cursor).toBeTruthy();

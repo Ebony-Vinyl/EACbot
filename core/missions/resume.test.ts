@@ -242,9 +242,9 @@ describe("recovery after a crash", () => {
       prompt: "do the thing",
       agent: "hermes",
       environment: {
-        id: "env-1",
+        id: "local",
         label: "test computer",
-        kind: "ssh",
+        kind: "local",
         host: "127.0.0.1",
         user: "tester",
         authMode: "subscription",

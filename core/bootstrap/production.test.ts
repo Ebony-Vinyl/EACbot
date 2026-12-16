@@ -375,7 +375,7 @@ describe("a mission on a configured instance", () => {
       title: "demo",
       prompt: "do the thing",
       agent: "pi",
-      environment: { id: "env-1", label: "box", kind: "ssh", authMode: "subscription" },
+      environment: { id: "local", label: "box", kind: "local", authMode: "subscription" },
     });
     await new Promise((resolve) => setTimeout(resolve, 50));
 
@@ -403,7 +403,7 @@ describe("a mission on a configured instance", () => {
         title: "demo",
         prompt: "go",
         agent: "codex",
-        environment: { id: "env-1", label: "box", kind: "ssh", authMode: "subscription" },
+        environment: { id: "local", label: "box", kind: "local", authMode: "subscription" },
       }),
     ).rejects.toThrow(/no adapter registered for codex/u);
   });
@@ -432,7 +432,7 @@ describe("a mission on a configured instance", () => {
       title: "demo",
       prompt: "go",
       agent: "pi",
-      environment: { id: "env-1", label: "box", kind: "ssh", authMode: "subscription" },
+      environment: { id: "local", label: "box", kind: "local", authMode: "subscription" },
     });
     await new Promise((resolve) => setTimeout(resolve, 50));
     const setModel = f.spawn.children[0]!.framesOfType("set_model")[0];

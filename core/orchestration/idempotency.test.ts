@@ -25,7 +25,7 @@ describe("idempotent commands", () => {
     const args = {
       commandId: "same-create",
       agent: "hermes",
-      environment: { id: "env", label: "pc", kind: "local", authMode: "local" },
+      environment: { id: "local", label: "pc", kind: "local", authMode: "local" },
       brief: { objective: "one task", doneWhen: ["done"], permissionLevel: "read-only", source: { kind: "owner" } },
     };
     const first = await f.tools.call("create_mission", args, f.claims());
@@ -42,7 +42,7 @@ describe("idempotent commands", () => {
     const args = {
       commandId: "echo-me",
       agent: "hermes",
-      environment: { id: "env", label: "pc", kind: "local", authMode: "local" },
+      environment: { id: "local", label: "pc", kind: "local", authMode: "local" },
       brief: { objective: "one task", doneWhen: ["done"], permissionLevel: "read-only", source: { kind: "owner" } },
     };
     const first = await f.tools.call("create_mission", args, f.claims());
@@ -59,7 +59,7 @@ describe("idempotent commands", () => {
     const base = {
       commandId: "collide",
       agent: "hermes",
-      environment: { id: "env", label: "pc", kind: "local", authMode: "local" },
+      environment: { id: "local", label: "pc", kind: "local", authMode: "local" },
       brief: { objective: "one task", doneWhen: ["done"], permissionLevel: "read-only", source: { kind: "owner" } },
     };
     await f.tools.call("create_mission", base, f.claims());
@@ -78,7 +78,7 @@ describe("idempotent commands", () => {
       "create_mission",
       {
         agent: "hermes",
-        environment: { id: "env", label: "pc", kind: "local", authMode: "local" },
+        environment: { id: "local", label: "pc", kind: "local", authMode: "local" },
         brief: { objective: "one task", doneWhen: ["done"], permissionLevel: "read-only", source: { kind: "owner" } },
       },
       f.claims(),
@@ -96,7 +96,7 @@ describe("idempotent commands", () => {
     const args = {
       commandId: "racing",
       agent: "hermes",
-      environment: { id: "env", label: "pc", kind: "local", authMode: "local" },
+      environment: { id: "local", label: "pc", kind: "local", authMode: "local" },
       brief: { objective: "one task", doneWhen: ["done"], permissionLevel: "read-only", source: { kind: "owner" } },
     };
     const outcomes = await Promise.all(Array.from({ length: 6 }, () => f.tools.call("create_mission", args, f.claims())));

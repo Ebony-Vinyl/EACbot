@@ -220,3 +220,5 @@ EAC_CORE_DATA_DIR=/absolute/core-dir node --experimental-strip-types core/bootst
 普通启动的组合或环境发现错误不会写入 trial.readonly，排除原因后可直接重启。只有带升级快照的试用失败，或 SQLite、关键表、设备隔离自检失败才会锁定。停止所有 core，备份整个目录，确认没有 restore.pending 或 trial.pending。检查 trial.readonly 的 previous 和 id。若记录了快照编号，核对 core-snapshots 下该代的 manifest 和两库，必要时按上节恢复该代。没有编号时先离线检查两库和故障原因，不能随意选另一代。确认完整、版本匹配且已排除原因后，只移走数据目录下的 trial.readonly，再启动。恢复将丢弃快照之后的数据。
 
 最低读取版本由结构兼容性决定。core.4 开始历史直接读取 mission_events，旧程序只查 turn_items 会漏掉已归档历史，降级前须恢复原快照。每次启动最多回收 30 天前的 10000 条重复事件索引、5000 条已完成命令的发件箱记录，保留事件、命令和未决状态。只删除超过 30 天且对应已结束任务的空目录。未登记的空 Bot 骨架移至同级数据根下 orphan- 开头的隔离目录，保留供核查。
+
+扫描离线副本时，父线程在 core 数据目录的 import-scratch 下为每次扫描创建独立的 0700 目录，线程退出后回收。扫描超过 10 分钟会请求停止。强杀后的残留由下次持锁启动清理。未发布的旧构建可能在系统临时目录留下 eac-import-*。停止所有扫描后，请逐个核对创建时间、归属和内容，只手动移除确认属于此次导入的残留目录，不要按前缀批量删除。
