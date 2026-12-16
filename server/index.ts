@@ -113,7 +113,7 @@ import { chartRenderer, compileChart, dataEngine, validateVegaLite } from "./dat
 import { BUILT_IN_DATA_SYSTEM_PROMPT } from "./data/instructions.ts";
 import { DATA_INTERNAL_MCP_PATH, dataRpc } from "./data/rpc.ts";
 import { removeRetiredAppFiles } from "./retired-apps.ts"; import { createEmailRoutes } from "./routes/email.ts"; import { createEmailHost, EMAIL_INTERNAL_MCP_PATH } from "./email/host.ts"; import { createEmailService } from "./email/service.ts"; import { createPostizRoutes } from "./routes/postiz.ts"; import { createPostiz } from "./postiz/service.ts";
-import { createHealthHost, HEALTH_INTERNAL_MCP_PATH } from "./health/host.ts";
+import {builtinFeatures,ownerTrigger,provenTrigger} from "./host/builtin-features.ts"; import { createHealthHost, HEALTH_INTERNAL_MCP_PATH } from "./health/host.ts";
 import type { HealthOwner } from "./health/audience.ts";
 import { createHomeHost, HOME_INTERNAL_MCP_PATH } from "./home/host.ts";
 import { homePolicyForBot } from "./home/policy.ts";
@@ -1948,7 +1948,7 @@ const directTurnGenerationByThread = new Map<string, string>();
 const directRequestOwners = new Map<string, {
   generation: string; messageId?: string; generations: Set<string>; turnId: string | null; stopped?: boolean;
   automation?: RoutineRunTrigger;
-  origin?: WorkOrigin; personLine?: true; kind?: TurnKind;
+  ownerFeature?: boolean; origin?: WorkOrigin; personLine?: true; kind?: TurnKind;
   gmailDrafts?: Set<string>;
 }>();
 
@@ -2883,13 +2883,13 @@ const phones = createPhones({
 
 // Health is one person's: on a shared workspace nobody's health is this server's to hold.
 const healthOwner: HealthOwner | null = HOSTED_WORKSPACE || CLOUD_TEAM ? null : CLOUD_OWNER_KEY ? `member:${CLOUD_OWNER_KEY}` : "owner";
-const healthHost = createHealthHost({
+const features=builtinFeatures(DATA_DIR,({botId,threadId,generation})=>!!directRequestOwners.get(threadId)?.ownerFeature && turnOrigin({threadId,generation}).kind==="user" && !!healthOwner && !CLOUD_TEAM && !outsideDrivenThread(threadId) && !cloudGuestDriven(threadId) && !botApiThread(threadId) && !proactive.fence.confines(threadId) && !store.groupByThread(threadId) && !store.taskByThread(botId,threadId)?.platformContext); const healthHost = features.plugin("health",()=>createHealthHost({
   dataDir: DATA_DIR,
   owner: () => healthOwner,
   audienceOf: (threadId) => teamHost.audienceOf(threadId),
   personOf: (threadId) => threadPersonKey(threadId) ?? null,
   botAllows: (botId) => store.bot(botId)?.healthTools !== false,
-  active: (turn) => internalCapabilityIsActive(turn as InternalCapability),
+  active: (turn) => features.allowed("health",turn) && internalCapabilityIsActive(turn as InternalCapability),
   ownerOrAdmin,
   mint: (turn) => mintInternalCapability({ ...turn, kind: "health", depth: 0, skillAuthoring: false, createdBots: 0, openedThreads: 0 }),
   harnessUrl: `http://127.0.0.1:${PORT}`,
@@ -2906,18 +2906,18 @@ const healthHost = createHealthHost({
       : null;
   },
   now: () => new Date().toISOString(),
-});
-const homeHost = createHomeHost({
+}));
+const homeHost = features.plugin("home",()=>createHomeHost({
   dataDir: DATA_DIR,
   config: () => cfg.home,
   botPolicy: (botId) => homePolicyForBot(store.bot(botId), cfg.home?.botAccess ?? "read"),
-  active: (turn) => internalCapabilityIsActive(turn as InternalCapability),
+  active: (turn) => features.allowed("home",turn) && internalCapabilityIsActive(turn as InternalCapability),
   ownerOrAdmin,
   mint: (turn) => mintInternalCapability({ ...turn, kind: "home", depth: 0, skillAuthoring: false, createdBots: 0, openedThreads: 0 }),
   harnessUrl: `http://127.0.0.1:${PORT}`,
   now: () => new Date().toISOString(),
-});
-const musicHost = createMusicHost({ dataDir: DATA_DIR, config: () => cfg.music, botAccess: (botId) => (store.bot(botId) as { musicAccess?: "off" | "read" | "control" } | null)?.musicAccess ?? cfg.music?.botAccess ?? "read", active: (turn) => internalCapabilityIsActive(turn as InternalCapability), ownerOrAdmin, mint: (turn) => mintInternalCapability({ ...turn, kind: "music", depth: 0, skillAuthoring: false, createdBots: 0, openedThreads: 0 }), harnessUrl: `http://127.0.0.1:${PORT}`, broadcast: (frame) => broadcast(frame as Parameters<typeof broadcast>[0]), now: () => new Date().toISOString() });
+}));
+const musicHost = features.plugin("music",()=>createMusicHost({ dataDir: DATA_DIR, config: () => cfg.music, botAccess: (botId) => (store.bot(botId) as { musicAccess?: "off" | "read" | "control" } | null)?.musicAccess ?? cfg.music?.botAccess ?? "read", active: (turn) => features.allowed("music",turn) && internalCapabilityIsActive(turn as InternalCapability), ownerOrAdmin, mint: (turn) => mintInternalCapability({ ...turn, kind: "music", depth: 0, skillAuthoring: false, createdBots: 0, openedThreads: 0 }), harnessUrl: `http://127.0.0.1:${PORT}`, broadcast: (frame) => broadcast(frame as Parameters<typeof broadcast>[0]), now: () => new Date().toISOString() }));
 const cloudPlanTier = createCloudPlanTier({ dataDir: DATA_DIR, cloudHome: Boolean(CLOUD_HOME), changed: () => broadcast({ kind: "config", ...configStatus() }) }); const botLimit = createBotLimit({ starter: () => cloudPlanTier.starter(), bots: () => store.bots }); let cloudPower: CloudPower | null = null; // The sleep handshake of a plan that sleeps (server/cloud-power.ts), made just before the server listens.
 const { cloudHealth, cloudSigned } = createCloudSignedHost({ cloudHome: CLOUD_HOME, sessions, power: () => cloudPower, box: () => botBox.report(), teamAdmin: teamAdminHost(), policyChanged: nudgeCloudTeamPolicy, plan: (cancelled) => routineHolds?.plan(cancelled), planTier: (tier) => cloudPlanTier.set(tier), memberLeft: (email) => leaveTeam ? leaveTeam(email).then((result) => { botApi.manager.revokeMintedBy(personKey({ id: "", email })); teamOwners.left(email); teamMessages.inbox.forget(personKey({ id: "", email })); forgetSetupPresser(store, personKey({ id: "", email })); devsReports.forget(personKey({ id: "", email })); return result; }) : Promise.reject(new Error("not a team")), health: { store, bus, dataDir: DATA_DIR, eventsDir: EVENTS_DIR, version: serverVersion(), image: process.env.EAC_CLOUD_IMAGE,
   engines: () => registry.instances().map((instance) => ({ instanceId: instance.instanceId, driverKind: instance.driverKind, snapshot: registry.knownSnapshot(instance.instanceId) })),
@@ -7922,7 +7922,7 @@ async function beginTurn(
     (requestMessageId ? previousRequest.messageId === requestMessageId : opts?.cardContinuation) ? previousRequest.origin : undefined;
   const requestOrigin = requestWorkOrigin({ trigger: opts?.automationSource, guest: guestConfined, handed: opts?.origin, continued,
     line: !continuation && requestMessageId === userMessage.id ? userMessage : undefined });
-  directRequestOwners.set(threadId, { generation: dispatchClaimId, messageId: requestMessageId,
+  directRequestOwners.set(threadId, { ownerFeature:provenTrigger(opts?.trigger), generation: dispatchClaimId, messageId: requestMessageId,
     gmailDrafts: opts?.coordination ? gmailDrafts.forNode(opts.coordination.id) :
       continuation && previousRequest && !previousRequest.stopped && (!requestMessageId || previousRequest.messageId === requestMessageId)
         ? previousRequest.gmailDrafts ?? new Set<string>() : new Set<string>(),
@@ -12212,7 +12212,7 @@ ROUTES.push(createBotMessageRoutes({
   routines: () => routines,
   fromPhone: phones.fromPhone, notePhoneSend: phones.noteSend,
   desktopManaged: DESKTOP_MANAGED, cloudHome: Boolean(CLOUD_HOME), DirectSendRefused,
-  acceptDirectSend, directSendRefusal, startTurn, usageTriggerFor, messageSender, cloudGuestSendRefusal, cloudThreadRefusal, resolveAccessRequest: (threadId, requestId, behavior, message) => lendingLifts?.resolve(threadId, requestId, behavior) ?? accessRequests.resolve(threadId, requestId, behavior, message), relayRefusal: CLOUD_TEAM ? (bot, email) => relayedSendRefusal(bot, email, Boolean(email && teamOwners.people?.list().some((one) => one.email === email && one.role !== "member"))) : undefined,
+  acceptDirectSend, directSendRefusal, startTurn, usageTriggerFor:auth=>ownerTrigger(auth,usageTriggerFor(auth)), messageSender, cloudGuestSendRefusal, cloudThreadRefusal, resolveAccessRequest: (threadId, requestId, behavior, message) => lendingLifts?.resolve(threadId, requestId, behavior) ?? accessRequests.resolve(threadId, requestId, behavior, message), relayRefusal: CLOUD_TEAM ? (bot, email) => relayedSendRefusal(bot, email, Boolean(email && teamOwners.people?.list().some((one) => one.email === email && one.role !== "member"))) : undefined,
   noAiRefusal: noAiNotice.refusal, cardAnswerRefusal, commandRememberRefusal, requestBehavior, requestedTaskBot, botForThread, threadBusy,
   botAtThreadCapacity, parksBehindCoordination, activeGroupTurnForBot, runningTurnInstance, engineSteersImages, resolveReplyTarget,
   turnSelection, policyModelRefusal, clearUnattended, drainQueuedSends, answeringCardAs, resolveAndSendTrust, resolveAndSendTeamSetup, resolveAndSendMcp,
@@ -12280,7 +12280,7 @@ ROUTES.push(createBotLifecycleRoutes({
 ROUTES.push(createBotSkillsRoutes({ store, cfg, listBotSkills, readBotSkillFile, stagedSkillListing }));
 ROUTES.push(createEmailRoutes({ service: emailService }));
 ROUTES.push(phones.routes);
-ROUTES.push(healthHost.routes, homeHost.routes, musicHost.routes);
+ROUTES.push(features.route,healthHost.routes, homeHost.routes, musicHost.routes);
 ROUTES.push(createSkillShareRoutes({ enabled: () => skillsHost.mode() !== "off", botExists: (id) => Boolean(store.bot(id)),
   cardRefusal: (auth, threadId, requestId) => cardAnswerRefusal(auth, threadId, requestId, "allow"), shareFromReceipt: skillsHost.shareFromReceipt, shareFromBot: skillsHost.shareFromBot }));
 ROUTES.push(createTeamContextRoutes({ store, teamMemory }));
