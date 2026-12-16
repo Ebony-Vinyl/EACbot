@@ -1,3 +1,4 @@
+import {ArchiveControls,ArchiveMessages} from "./ArchiveControls";
 import { useEffect, useState } from "react";
 import { apiClient } from "../../../packages/client-runtime/api";
 type Report = {
@@ -12,6 +13,8 @@ type Report = {
 type Row = {
   id: string;
   old: string;
+  active?: boolean;
+  changed?: boolean;
   kind: string;
   owner: string;
   title: string;
@@ -126,7 +129,7 @@ export function LegacyImport() {
   }
   return (
     <details>
-      <summary>导入旧数据 · 只读档案</summary>
+      <summary>导入旧数据与激活</summary>
       <p>
         选择主机上的离线副本。原文件不会被修改。切换后新增内容不会写回旧库。
       </p>
@@ -210,6 +213,7 @@ export function LegacyImport() {
             <strong>
               {names[r.kind]} · {r.title}
             </strong>
+            {r.kind==="bot"&&<ArchiveControls key={r.id+source+String(copy)+version} row={r} source={copy?source:""} done={()=>refresh(v=>v+1)}/>}
             {r.drift && <p>人格镜像不同，切换前保留两份</p>}
             {r.original && (
               <p>
@@ -241,6 +245,7 @@ export function LegacyImport() {
         <>
           <button onClick={() => select("")}>关闭历史</button>
           <History key={thread} id={thread} />
+          {rows.some(b=>b.kind==="bot"&&b.active&&b.owner===rows.find(t=>t.id===thread)?.owner)&&<ArchiveMessages key={"new"+thread} id={thread}/>}
         </>
       )}
     </details>

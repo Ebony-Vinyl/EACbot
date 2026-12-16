@@ -244,6 +244,10 @@ export function registerLegacy(router: Router, bots: BotHomes) {
           return {
             id: row.id,
             old: row.old_id,
+            ...(row.kind==="bot"?{
+              active:!!bots.activation(String(row.id)),
+              changed:!!db.prepare("SELECT 1 FROM archive_versions WHERE bot=? AND first<>latest").get(row.id!),
+            }:{}),
             kind: row.kind,
             owner: row.owner,
             title: String(
