@@ -196,7 +196,7 @@ describe("parents and parallel children", () => {
       cascade: true,
     });
 
-    expect(result.affectedMissionIds?.sort()).toEqual([parentId, ...children, nested].sort());
+    expect(result.affectedMissionIds?.toSorted()).toEqual([parentId, ...children, nested].sort());
     for (const id of [parentId, ...children, nested]) {
       const mission = f.runtime.store.requireMission(id);
       expect(mission.status).toBe("cancelled");

@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -200,7 +201,7 @@ describe("adding a computer", () => {
   });
 
   it("passes no identity file to ssh when the record has no reference", () => {
-    const record = { ...draft(), id: "e", status: "unknown" as const, lastSeen: null, capabilities: { os: null, arch: null, shell: null, homeDir: null, diskFreeBytes: null, nonRoot: null }, tools: [], createdAt: "", updatedAt: "", revision: 1 };
+    const record = { ...draft(), port: 22, identityFileRef: null, id: "e", status: "unknown" as const, lastSeen: null, capabilities: { os: null, arch: null, shell: null, homeDir: null, diskFreeBytes: null, nonRoot: null }, tools: [], createdAt: "", updatedAt: "", revision: 1 };
     expect(targetOf(record).identityFile).toBeNull();
   });
 });
@@ -319,7 +320,7 @@ describe("adding a computer the person has not connected to before", () => {
       { label: "laptop", host: "laptop.example", user: "me", knownHostsFile: KNOWN_HOSTS },
       { runner: scanner([HOST_KEY]).runner, writeKnownHosts: () => {} },
     ).catch((caught: unknown) => caught as HostKeyConfirmationRequiredError);
-    expect(error).toBeInstanceOf(HostKeyConfirmationRequiredError);
+    assert(error instanceof HostKeyConfirmationRequiredError);
     expect(error.scannedFingerprints).toEqual([FINGERPRINT]);
     expect(store.list()).toEqual([]);
   });

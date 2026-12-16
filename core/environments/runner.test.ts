@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -69,7 +70,7 @@ describe("the real spawn runner", () => {
     const error = await defaultSshRunner(callWith(["-e", "setTimeout(()=>{},60000)"], { timeoutMs: 250 })).catch(
       (caught: unknown) => caught as Error,
     );
-    expect(error).toBeInstanceOf(SshFailureError);
+    assert(error instanceof SshFailureError);
     expect(error.message).toContain("timed out");
   });
 
@@ -83,7 +84,7 @@ describe("the real spawn runner", () => {
   it("reports a program that cannot start at all as a typed failure", async () => {
     const call: SshCall = { plan: { command: "/nonexistent/definitely-not-here", args: [] }, timeoutMs: 2_000 };
     const error = await defaultSshRunner(call).catch((caught: unknown) => caught as Error);
-    expect(error).toBeInstanceOf(SshFailureError);
+    assert(error instanceof SshFailureError);
     expect(error.message).toContain("cannot start");
   });
 

@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import { describe, expect, it } from "vitest";
 
@@ -82,7 +83,7 @@ describe("a first connection with no fingerprint", () => {
       knownHostsFile: "/var/lib/eacbot/known_hosts",
       writeKnownHosts: () => {},
     }).catch((caught: unknown) => caught as HostKeyConfirmationRequiredError);
-    expect(error).toBeInstanceOf(HostKeyConfirmationRequiredError);
+    assert(error instanceof HostKeyConfirmationRequiredError);
     expect(error.scannedFingerprints).toEqual([fingerprintOf(found)]);
   });
 
@@ -102,7 +103,7 @@ describe("a first connection with no fingerprint", () => {
       knownHostsFile: "/k",
       writeKnownHosts: () => {},
     }).catch((caught: unknown) => caught as HostKeyConfirmationRequiredError);
-    expect(error).toBeInstanceOf(HostKeyConfirmationRequiredError);
+    assert(error instanceof HostKeyConfirmationRequiredError);
     expect(error.scannedFingerprints).toEqual([]);
   });
 });
